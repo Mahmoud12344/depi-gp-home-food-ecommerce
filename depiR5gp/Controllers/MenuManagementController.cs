@@ -91,6 +91,10 @@ public class MenuManagementController(
 
         ValidateImageFile(model.ImageFile);
         await ValidateTaxonomyAsync(model);
+        if (model.OriginalPrice.HasValue && model.OriginalPrice.Value <= model.Price)
+        {
+            ModelState.AddModelError(nameof(model.OriginalPrice), "Original price must be higher than the selling price to show a discount.");
+        }
 
         if (!ModelState.IsValid)
         {
@@ -111,6 +115,7 @@ public class MenuManagementController(
             Name = model.Name.Trim(),
             Description = string.IsNullOrWhiteSpace(model.Description) ? null : model.Description.Trim(),
             Price = model.Price,
+            OriginalPrice = model.OriginalPrice,
             CategoryId = model.CategoryId,
             CuisineId = model.CuisineId,
             IsAvailable = model.IsAvailable,
@@ -150,6 +155,7 @@ public class MenuManagementController(
             Name = dish.Name,
             Description = dish.Description,
             Price = dish.Price,
+            OriginalPrice = dish.OriginalPrice,
             CategoryId = dish.CategoryId,
             CuisineId = dish.CuisineId,
             IsAvailable = dish.IsAvailable,
@@ -178,6 +184,10 @@ public class MenuManagementController(
 
         ValidateImageFile(model.ImageFile);
         await ValidateTaxonomyAsync(model);
+        if (model.OriginalPrice.HasValue && model.OriginalPrice.Value <= model.Price)
+        {
+            ModelState.AddModelError(nameof(model.OriginalPrice), "Original price must be higher than the selling price to show a discount.");
+        }
 
         if (!ModelState.IsValid)
         {
@@ -201,6 +211,7 @@ public class MenuManagementController(
         dish.Name = model.Name.Trim();
         dish.Description = string.IsNullOrWhiteSpace(model.Description) ? null : model.Description.Trim();
         dish.Price = model.Price;
+        dish.OriginalPrice = model.OriginalPrice;
         dish.CategoryId = model.CategoryId;
         dish.CuisineId = model.CuisineId;
         dish.IsAvailable = model.IsAvailable;

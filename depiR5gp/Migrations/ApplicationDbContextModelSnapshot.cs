@@ -427,6 +427,12 @@ namespace depiR5gp.Migrations
                     b.Property<bool>("IsAcceptingOrders")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsStripeOnboarded")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_stripe_onboarded");
+
                     b.Property<string>("KitchenName")
                         .IsRequired()
                         .HasMaxLength(150)
@@ -450,6 +456,11 @@ namespace depiR5gp.Migrations
                         .HasColumnType("nvarchar(30)")
                         .HasDefaultValue("Pending")
                         .HasColumnName("status");
+
+                    b.Property<string>("StripeAccountId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("stripe_account_id");
 
                     b.Property<int>("UserId")
                         .HasColumnType("int")
@@ -576,6 +587,11 @@ namespace depiR5gp.Migrations
                         .HasMaxLength(150)
                         .HasColumnType("nvarchar(150)")
                         .HasColumnName("name");
+
+                    b.Property<decimal?>("OriginalPrice")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("decimal(10,2)")
+                        .HasColumnName("original_price");
 
                     b.Property<decimal>("Price")
                         .HasPrecision(10, 2)
@@ -794,11 +810,26 @@ namespace depiR5gp.Migrations
                         .HasColumnType("datetime2")
                         .HasColumnName("created_at");
 
+                    b.Property<string>("CustomerName")
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)")
+                        .HasColumnName("customer_name");
+
+                    b.Property<string>("CustomerPhone")
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .HasColumnName("customer_phone");
+
                     b.Property<string>("DeliveryAddress")
                         .IsRequired()
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)")
                         .HasColumnName("delivery_address");
+
+                    b.Property<string>("OrderNotes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("order_notes");
 
                     b.Property<string>("PaymentMethod")
                         .IsRequired()
@@ -815,6 +846,11 @@ namespace depiR5gp.Migrations
                         .HasColumnType("nvarchar(30)")
                         .HasDefaultValue("Pending")
                         .HasColumnName("payment_status");
+
+                    b.Property<string>("PickupSlot")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("pickup_slot");
 
                     b.Property<decimal>("PointsDiscount")
                         .ValueGeneratedOnAdd()
@@ -975,6 +1011,19 @@ namespace depiR5gp.Migrations
                         .HasColumnType("int")
                         .HasColumnName("changed_by_user_id");
 
+                    b.Property<string>("EventKind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasDefaultValue("OrderStatus")
+                        .HasColumnName("event_kind");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("note");
+
                     b.Property<int>("OrderId")
                         .HasColumnType("int")
                         .HasColumnName("order_id");
@@ -985,11 +1034,20 @@ namespace depiR5gp.Migrations
                         .HasColumnType("nvarchar(30)")
                         .HasColumnName("status");
 
+                    b.Property<string>("StripeEventId")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("stripe_event_id");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ChangedByUserId");
 
                     b.HasIndex("OrderId");
+
+                    b.HasIndex("StripeEventId")
+                        .IsUnique()
+                        .HasFilter("[stripe_event_id] IS NOT NULL");
 
                     b.ToTable("OrderStatusHistories", (string)null);
                 });
@@ -1111,6 +1169,10 @@ namespace depiR5gp.Migrations
                         .HasColumnType("int")
                         .HasColumnName("chef_profile_id");
 
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("decided_at");
+
                     b.Property<string>("IdempotencyKey")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)")
@@ -1127,6 +1189,11 @@ namespace depiR5gp.Migrations
                         .HasColumnType("nvarchar(100)")
                         .HasColumnName("reference");
 
+                    b.Property<string>("RejectionReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)")
+                        .HasColumnName("rejection_reason");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -1134,6 +1201,11 @@ namespace depiR5gp.Migrations
                         .HasColumnType("nvarchar(30)")
                         .HasDefaultValue("Pending")
                         .HasColumnName("status");
+
+                    b.Property<string>("StripeTransferId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .HasColumnName("stripe_transfer_id");
 
                     b.HasKey("Id");
 
@@ -1201,6 +1273,10 @@ namespace depiR5gp.Migrations
                         .HasColumnType("datetime2")
                         .HasColumnName("decided_at");
 
+                    b.Property<int?>("DecidedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("decided_by_user_id");
+
                     b.Property<string>("Decision")
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)")
@@ -1225,6 +1301,11 @@ namespace depiR5gp.Migrations
                         .HasColumnType("datetime2")
                         .HasColumnName("requested_at");
 
+                    b.Property<string>("ResultLog")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)")
+                        .HasColumnName("result_log");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -1243,6 +1324,8 @@ namespace depiR5gp.Migrations
                         .HasColumnName("user_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DecidedByUserId");
 
                     b.HasIndex("OrderId");
 
@@ -2100,6 +2183,11 @@ namespace depiR5gp.Migrations
 
             modelBuilder.Entity("depiR5gp.Models.Refunds.RefundRequest", b =>
                 {
+                    b.HasOne("depiR5gp.Models.Users.AppUser", "DecidedByUser")
+                        .WithMany()
+                        .HasForeignKey("DecidedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("depiR5gp.Models.Orders.Order", "Order")
                         .WithMany("RefundRequests")
                         .HasForeignKey("OrderId")
@@ -2111,6 +2199,8 @@ namespace depiR5gp.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.Navigation("DecidedByUser");
 
                     b.Navigation("Order");
 

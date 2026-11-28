@@ -1,123 +1,49 @@
 @*
   HoverRevealCards Component Partial
   Used in: Views/Home/Index.cshtml
-  Displays interactive culinary category cards with a focus/hover-reveal depth effect.
+  Displays interactive culinary category cards with real database dish counts.
 *@
+@{
+    var counts = ViewBag.CategoryCounts as Dictionary<string, int> ?? new Dictionary<string, int>();
+    int GetCount(string slug) => counts.TryGetValue(slug, out int c) ? c : 0;
+    string DishCountLabel(int c) => $"{c} {(c == 1 ? "Dish" : "Dishes")}";
 
-<!-- TODO(backend): Loop through active categories (e.g., Model.Categories); bind CategoryId, CategoryName, ImageUrl, and DishesCount -->
+    var categories = new[]
+    {
+        (Slug: "egyptian", Title: "Traditional Egyptian", Alt: "Traditional Egyptian Cuisine", Img: "https://images.unsplash.com/photo-1541832676-9b763b0239ab?w=800&auto=format&fit=crop&q=80"),
+        (Slug: "tagines", Title: "Clay Tagines", Alt: "Clay Tagines", Img: "https://images.unsplash.com/photo-1544025162-d76694265947?w=800&auto=format&fit=crop&q=80"),
+        (Slug: "bakery", Title: "Artisan Bakery", Alt: "Artisan Bakery & Feteer", Img: "https://images.unsplash.com/photo-1509440159596-0249088772ff?w=800&auto=format&fit=crop&q=80"),
+        (Slug: "alexandrian", Title: "Alexandrian Seafood", Alt: "Alexandrian Seafood & Liver", Img: "https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?w=800&auto=format&fit=crop&q=80"),
+        (Slug: "desserts", Title: "Oriental Desserts", Alt: "Oriental Desserts", Img: "https://images.unsplash.com/photo-1587314168485-3236d6710814?w=800&auto=format&fit=crop&q=80")
+    };
+}
+
 <div role="list"
      aria-label="Handcrafted Dishes By Category"
      class="hover-reveal-group group grid w-full grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 sm:gap-6">
-
-    <!-- BEGIN SAMPLE -->
-    <!-- 1. Traditional Egyptian -->
-    <a href="/Dishes?category=egyptian"
-       role="listitem"
-       aria-label="Traditional Egyptian, 12 Dishes"
-       class="hover-reveal-card relative h-80 cursor-pointer overflow-hidden rounded-2xl bg-neutral-900 shadow-xl transition-all duration-500 ease-in-out border border-black/10 dark:border-white/10 block">
-        <img src="https://images.unsplash.com/photo-1541832676-9b763b0239ab?w=800&auto=format&fit=crop&q=80"
-             alt="Traditional Egyptian Cuisine"
-             loading="lazy"
-             class="absolute inset-0 w-full h-full object-cover pointer-events-none transition-transform duration-700 ease-out" />
-        <div class="absolute inset-0 pointer-events-none"
-             style="background: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);">
-        </div>
-        <div class="absolute bottom-0 inset-x-0 p-6 text-white text-start z-10 pointer-events-none flex flex-col justify-end">
-            <p class="text-xs font-semibold uppercase tracking-widest text-amber-300 mb-1 drop-shadow-sm">
-                12 Dishes
-            </p>
-            <h3 class="text-xl font-bold uppercase tracking-tight text-white drop-shadow-md leading-tight">
-                Traditional Egyptian
-            </h3>
-        </div>
-    </a>
-
-    <!-- 2. Clay Tagines -->
-    <a href="/Dishes?category=tagines"
-       role="listitem"
-       aria-label="Clay Tagines, 8 Dishes"
-       class="hover-reveal-card relative h-80 cursor-pointer overflow-hidden rounded-2xl bg-neutral-900 shadow-xl transition-all duration-500 ease-in-out border border-black/10 dark:border-white/10 block">
-        <img src="https://images.unsplash.com/photo-1544025162-d76694265947?w=800&auto=format&fit=crop&q=80"
-             alt="Clay Tagines"
-             loading="lazy"
-             class="absolute inset-0 w-full h-full object-cover pointer-events-none transition-transform duration-700 ease-out" />
-        <div class="absolute inset-0 pointer-events-none"
-             style="background: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);">
-        </div>
-        <div class="absolute bottom-0 inset-x-0 p-6 text-white text-start z-10 pointer-events-none flex flex-col justify-end">
-            <p class="text-xs font-semibold uppercase tracking-widest text-amber-300 mb-1 drop-shadow-sm">
-                8 Dishes
-            </p>
-            <h3 class="text-xl font-bold uppercase tracking-tight text-white drop-shadow-md leading-tight">
-                Clay Tagines
-            </h3>
-        </div>
-    </a>
-
-    <!-- 3. Artisan Bakery -->
-    <a href="/Dishes?category=bakery"
-       role="listitem"
-       aria-label="Artisan Bakery, 9 Dishes"
-       class="hover-reveal-card relative h-80 cursor-pointer overflow-hidden rounded-2xl bg-neutral-900 shadow-xl transition-all duration-500 ease-in-out border border-black/10 dark:border-white/10 block">
-        <img src="https://images.unsplash.com/photo-1509440159596-0249088772ff?w=800&auto=format&fit=crop&q=80"
-             alt="Artisan Bakery & Feteer"
-             loading="lazy"
-             class="absolute inset-0 w-full h-full object-cover pointer-events-none transition-transform duration-700 ease-out" />
-        <div class="absolute inset-0 pointer-events-none"
-             style="background: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);">
-        </div>
-        <div class="absolute bottom-0 inset-x-0 p-6 text-white text-start z-10 pointer-events-none flex flex-col justify-end">
-            <p class="text-xs font-semibold uppercase tracking-widest text-amber-300 mb-1 drop-shadow-sm">
-                9 Dishes
-            </p>
-            <h3 class="text-xl font-bold uppercase tracking-tight text-white drop-shadow-md leading-tight">
-                Artisan Bakery
-            </h3>
-        </div>
-    </a>
-
-    <!-- 4. Alexandrian Seafood -->
-    <a href="/Dishes?category=alexandrian"
-       role="listitem"
-       aria-label="Alexandrian Seafood, 6 Dishes"
-       class="hover-reveal-card relative h-80 cursor-pointer overflow-hidden rounded-2xl bg-neutral-900 shadow-xl transition-all duration-500 ease-in-out border border-black/10 dark:border-white/10 block">
-        <img src="https://images.unsplash.com/photo-1534422298391-e4f8c172dddb?w=800&auto=format&fit=crop&q=80"
-             alt="Alexandrian Seafood & Liver"
-             loading="lazy"
-             class="absolute inset-0 w-full h-full object-cover pointer-events-none transition-transform duration-700 ease-out" />
-        <div class="absolute inset-0 pointer-events-none"
-             style="background: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);">
-        </div>
-        <div class="absolute bottom-0 inset-x-0 p-6 text-white text-start z-10 pointer-events-none flex flex-col justify-end">
-            <p class="text-xs font-semibold uppercase tracking-widest text-amber-300 mb-1 drop-shadow-sm">
-                6 Dishes
-            </p>
-            <h3 class="text-xl font-bold uppercase tracking-tight text-white drop-shadow-md leading-tight">
-                Alexandrian Seafood
-            </h3>
-        </div>
-    </a>
-
-    <!-- 5. Oriental Desserts -->
-    <a href="/Dishes?category=desserts"
-       role="listitem"
-       aria-label="Oriental Desserts, 14 Dishes"
-       class="hover-reveal-card relative h-80 cursor-pointer overflow-hidden rounded-2xl bg-neutral-900 shadow-xl transition-all duration-500 ease-in-out border border-black/10 dark:border-white/10 block">
-        <img src="https://images.unsplash.com/photo-1587314168485-3236d6710814?w=800&auto=format&fit=crop&q=80"
-             alt="Oriental Desserts"
-             loading="lazy"
-             class="absolute inset-0 w-full h-full object-cover pointer-events-none transition-transform duration-700 ease-out" />
-        <div class="absolute inset-0 pointer-events-none"
-             style="background: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);">
-        </div>
-        <div class="absolute bottom-0 inset-x-0 p-6 text-white text-start z-10 pointer-events-none flex flex-col justify-end">
-            <p class="text-xs font-semibold uppercase tracking-widest text-amber-300 mb-1 drop-shadow-sm">
-                14 Dishes
-            </p>
-            <h3 class="text-xl font-bold uppercase tracking-tight text-white drop-shadow-md leading-tight">
-                Oriental Desserts
-            </h3>
-        </div>
-    </a>
-    <!-- END SAMPLE -->
+    @foreach (var cat in categories)
+    {
+        int count = GetCount(cat.Slug);
+        string label = DishCountLabel(count);
+        <a href="/Dishes?category=@cat.Slug"
+           role="listitem"
+           aria-label="@cat.Title, @label"
+           class="hover-reveal-card relative h-80 cursor-pointer overflow-hidden rounded-2xl bg-neutral-900 shadow-xl transition-all duration-500 ease-in-out border border-black/10 dark:border-white/10 block">
+            <img src="@cat.Img"
+                 alt="@cat.Alt"
+                 loading="lazy"
+                 class="absolute inset-0 w-full h-full object-cover pointer-events-none transition-transform duration-700 ease-out" />
+            <div class="absolute inset-0 pointer-events-none"
+                 style="background: linear-gradient(to top, rgba(0, 0, 0, 0.92) 0%, rgba(0, 0, 0, 0.45) 55%, transparent 100%);">
+            </div>
+            <div class="absolute bottom-0 inset-x-0 p-6 text-white text-start z-10 pointer-events-none flex flex-col justify-end">
+                <p class="text-xs font-semibold uppercase tracking-widest text-amber-300 mb-1 drop-shadow-sm">
+                    @label
+                </p>
+                <h3 class="text-xl font-bold uppercase tracking-tight text-white drop-shadow-md leading-tight">
+                    @cat.Title
+                </h3>
+            </div>
+        </a>
+    }
 </div>

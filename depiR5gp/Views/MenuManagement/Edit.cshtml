@@ -84,10 +84,16 @@
                     <span asp-validation-for="Name" class="text-rose-600 text-xs mt-1 block"></span>
                 </div>
                 <div>
-                    <label asp-for="Price" class="block text-xs font-medium text-[var(--color-text)] mb-1.5">Price (EGP)</label>
+                    <label asp-for="Price" class="block text-xs font-medium text-[var(--color-text)] mb-1.5">Selling Price (EGP)</label>
                     <input asp-for="Price" type="number" step="0.50" min="1"
                            class="w-full px-3.5 py-2.5 bg-[var(--color-card-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border)] rounded-xl focus:border-[var(--color-primary)] focus:outline-hidden" />
                     <span asp-validation-for="Price" class="text-rose-600 text-xs mt-1 block"></span>
+                </div>
+                <div>
+                    <label asp-for="OriginalPrice" class="block text-xs font-medium text-[var(--color-text)] mb-1.5">Original Price Before Discount (Optional)</label>
+                    <input asp-for="OriginalPrice" type="number" step="0.50" min="1" placeholder="Leave blank if no discount"
+                           class="w-full px-3.5 py-2.5 bg-[var(--color-card-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border)] rounded-xl focus:border-[var(--color-primary)] focus:outline-hidden" />
+                    <span asp-validation-for="OriginalPrice" class="text-rose-600 text-xs mt-1 block"></span>
                 </div>
             </div>
         </div>
