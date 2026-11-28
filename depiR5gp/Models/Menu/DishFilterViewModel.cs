@@ -9,6 +9,7 @@ public class DishFilterViewModel
     public string? Search { get; set; }
     [FromQuery(Name = "category")] public string? CategoryParam { get; set; }
     public int? CuisineId { get; set; }
+    public int? ChefId { get; set; }
     public string? CategorySlug { get; set; }
     public string? Area { get; set; }
     public decimal? MinPrice { get; set; }
@@ -50,6 +51,7 @@ public class DishFilterViewModel
         }
 
         if (!PickupAreas.IsValid(Area)) Area = null;          // بيحوّل "all" لـ null كمان
+        if (ChefId <= 0) ChefId = null;
         if (MinPrice < 0) MinPrice = null;
         if (MaxPrice < 0) MaxPrice = null;
         if (MinPrice > MaxPrice) (MinPrice, MaxPrice) = (MaxPrice, MinPrice);
@@ -57,15 +59,16 @@ public class DishFilterViewModel
     }
 
     public bool HasActiveFilters => Search != null || CuisineId != null || CategorySlug != null
-                                    || Area != null || MinPrice != null || MaxPrice != null;
+                                    || ChefId != null || Area != null || MinPrice != null || MaxPrice != null;
 
-    // بيبني لينك الصفحة من غير فلتر معين (للـ chips): "search" | "category" | "area" | "price"
+    // بيبني لينك الصفحة من غير فلتر معين (للـ chips): "search" | "category" | "chef" | "area" | "price"
     public string BuildUrl(string? without = null)
     {
         var parts = new List<string>();
         void Add(string k, string? v) { if (!string.IsNullOrEmpty(v)) parts.Add($"{k}={Uri.EscapeDataString(v)}"); }
         if (without != "search") Add("search", Search);
         if (without != "category") Add("category", CuisineId?.ToString(CultureInfo.InvariantCulture) ?? CategorySlug);
+        if (without != "chef") Add("chefId", ChefId?.ToString(CultureInfo.InvariantCulture));
         if (without != "area") Add("area", Area);
         if (without != "price")
         {

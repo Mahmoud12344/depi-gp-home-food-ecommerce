@@ -22,6 +22,7 @@ public class DishRepository(ApplicationDbContext context) : GenericRepository<Di
                           || d.Cuisine.Name.Contains(s)
                           || d.ChefProfile.KitchenName.Contains(s));
         if (f.CuisineId != null) q = q.Where(d => d.CuisineId == f.CuisineId);
+        if (f.ChefId != null) q = q.Where(d => d.ChefProfileId == f.ChefId);
         if (f.CategorySlug != null)
         {
             q = f.CategorySlug switch
