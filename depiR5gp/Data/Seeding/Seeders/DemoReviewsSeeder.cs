@@ -131,7 +131,10 @@ public class DemoReviewsSeeder : ISeeder
 
             if (existingOrder is null)
             {
-                var commissionRate = chefProfile.CommissionRate ?? 0.1500m;
+                var commissionRate = await context.DbContext.PlatformSettings
+                    .AsNoTracking()
+                    .Select(s => (decimal?)s.CommissionRate)
+                    .FirstOrDefaultAsync(context.CancellationToken) ?? 0.1500m;
                 var commissionAmount = Math.Round(item.OrderTotal * commissionRate, 2);
 
                 existingOrder = new Models.Orders.Order

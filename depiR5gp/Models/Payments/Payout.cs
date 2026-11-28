@@ -11,6 +11,9 @@ public class Payout
     public string? Reference { get; set; }
     public string? IdempotencyKey { get; set; }
     public bool IsSimulated { get; set; } = false;
+    public string? StripeTransferId { get; set; }
+    public string? RejectionReason { get; set; }
+    public DateTime? DecidedAt { get; set; }
 
     // Navigation Properties
     public virtual ChefProfile ChefProfile { get; set; } = null!;

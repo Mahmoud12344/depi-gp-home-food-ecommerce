@@ -40,7 +40,6 @@ public class ChefService(IUnitOfWork unitOfWork, IFileService fileService) : ICh
                 existingProfile.Status = "Pending";
                 existingProfile.RejectionReason = null;
                 existingProfile.HasAcceptedTerms = true;
-                existingProfile.CommissionRate = commissionRate;
 
                 foreach (var (file, docType) in documents)
                 {

@@ -7,7 +7,100 @@
     var inv = CultureInfo.InvariantCulture;
 }
 
-<div class="w-full space-y-6">
+<style>
+    .wallet-table-wrapper {
+        overflow: auto;
+        max-inline-size: 100%;
+        max-block-size: min(560px, 70vh);
+        container-type: inline-size;
+    }
+
+    .wallet-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    .wallet-table thead {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+        background: var(--color-surface-subtle);
+    }
+
+    .wallet-table tbody th[scope="row"] {
+        position: sticky;
+        inset-inline-start: 0;
+        z-index: 1;
+        background: var(--color-card-bg);
+    }
+
+    .wallet-table tbody tr:hover th[scope="row"],
+    .wallet-table tbody tr:hover td {
+        background: var(--color-surface-subtle);
+    }
+
+    @@container (width < 760px) {
+        .wallet-table,
+        .wallet-table thead,
+        .wallet-table tbody,
+        .wallet-table tr,
+        .wallet-table th,
+        .wallet-table td {
+            display: block;
+        }
+
+        .wallet-table thead {
+            display: none;
+        }
+
+        .wallet-table tbody tr {
+            margin-block-end: 1rem;
+            border: 1px solid var(--color-border);
+            border-radius: 1rem;
+            overflow: hidden;
+            background: var(--color-card-bg);
+        }
+
+        .wallet-table tbody th[scope="row"] {
+            position: sticky;
+            inset-block-start: 0;
+            z-index: 2;
+            background: var(--color-surface-subtle);
+            border-bottom: 1px solid var(--color-border-light);
+        }
+
+        .wallet-table td {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+            border-bottom: 1px solid var(--color-border-light);
+        }
+
+        .wallet-table td:last-child {
+            border-bottom: none;
+        }
+
+        .wallet-table td::before {
+            font-weight: 700;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--color-text-muted);
+            shrink: 0;
+        }
+
+        .wallet-table td:nth-child(2)::before { content: "Date & Time: "; }
+        .wallet-table td:nth-child(3)::before { content: "Type: "; }
+        .wallet-table td:nth-child(4)::before { content: "Gross: "; }
+        .wallet-table td:nth-child(5)::before { content: "Commission: "; }
+        .wallet-table td:nth-child(6)::before { content: "Net: "; }
+        .wallet-table td:nth-child(7)::before { content: "Balance: "; }
+    }
+</style>
+
+<div class="w-full space-y-6 pb-20">
     <!-- Page Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[var(--color-border)]">
         <div>
@@ -22,7 +115,18 @@
         <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl p-5 shadow-xs">
             <span class="text-xs text-[var(--color-text-muted)] font-semibold uppercase block">Available Balance</span>
             <strong class="text-2xl text-[var(--color-primary)] block mt-1">@Model.AvailableBalance.ToString("N2", inv) EGP</strong>
-            <span class="text-[11px] text-emerald-600 font-semibold mt-1 block">Ready for InstaPay Payout</span>
+            @if (Model.DebtCarriedForward > 0m)
+            {
+                <span class="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1 block">
+                    Carried Cash Commission Debt: @Model.DebtCarriedForward.ToString("N2", inv) EGP
+                </span>
+            }
+            else
+            {
+                <span class="text-[11px] text-emerald-600 font-semibold mt-1 block">
+                    @(Model.IsStripeOnboarded ? "Stripe Connect Ready" : "Connects Stripe on first payout")
+                </span>
+            }
         </div>
 
         <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl p-5 shadow-xs">
@@ -30,7 +134,7 @@
                 Commission Deducted (@Model.EffectiveCommissionPercent.ToString("0.#", inv)%)
             </span>
             <strong class="text-2xl text-[var(--color-text)] block mt-1">@Model.CurrentMonthCommission.ToString("N2", inv) EGP</strong>
-            <span class="text-[11px] text-[var(--color-text-muted)] mt-1 block">Current month platform operations</span>
+            <span class="text-[11px] text-[var(--color-text-muted)] mt-1 block">Current month platform rate</span>
         </div>
 
         <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl p-5 shadow-xs">
@@ -40,69 +144,112 @@
         </div>
     </div>
 
-    <!-- Instant Payout Trigger -->
-    <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+    @if (!string.IsNullOrWhiteSpace(Model.LatestRejectedPayoutReason))
+    {
+        <div class="bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 rounded-2xl p-4 text-xs text-rose-800 dark:text-rose-200">
+            <strong class="font-bold">Latest Payout Rejected:</strong> @Model.LatestRejectedPayoutReason
+        </div>
+    }
+
+    <!-- Instant Payout Trigger & Stripe Connect Setup -->
+    <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
             <h4 class="font-bold uppercase text-[var(--color-text)] text-sm">Request Balance Payout</h4>
-            <p class="text-xs text-[var(--color-text-muted)] mt-0.5">
-                Submit a payout transfer request for your current available balance (@Model.AvailableBalance.ToString("N2", inv) EGP).
-            </p>
+            @if (Model.HasPendingPayout)
+            {
+                <p class="text-xs text-amber-700 dark:text-amber-300 mt-0.5 font-medium">
+                    A payout request is currently pending Admin review. You can submit another request after it is processed.
+                </p>
+            }
+            else if (!Model.IsStripeOnboarded)
+            {
+                <p class="text-xs text-[var(--color-text-muted)] mt-0.5">
+                    Complete one-time Stripe Express onboarding to receive payouts for your available balance (@Model.AvailableBalance.ToString("N2", inv) EGP).
+                </p>
+            }
+            else
+            {
+                <p class="text-xs text-[var(--color-text-muted)] mt-0.5">
+                    Submit a payout transfer request for your current available balance (@Model.AvailableBalance.ToString("N2", inv) EGP).
+                </p>
+            }
         </div>
-        <form asp-controller="ChefDashboard" asp-action="RequestPayout" method="post">
-            @Html.AntiForgeryToken()
-            <button type="submit"
-                    disabled="@(Model.AvailableBalance <= 0m)"
-                    class="bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold uppercase px-6 py-2.5 rounded-full transition-all shadow-xs cursor-pointer">
-                <span>Transfer Balance Now</span>
-            </button>
-        </form>
+        <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            @if (!Model.IsStripeOnboarded)
+            {
+                <form asp-controller="ChefDashboard" asp-action="ConnectStripe" method="post">
+                    @Html.AntiForgeryToken()
+                    <button type="submit"
+                            class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold uppercase px-5 py-2.5 rounded-full transition-all shadow-xs cursor-pointer">
+                        <span>Setup Stripe Payout Account</span>
+                    </button>
+                </form>
+            }
+            <form asp-controller="ChefDashboard" asp-action="RequestPayout" method="post">
+                @Html.AntiForgeryToken()
+                <button type="submit"
+                        disabled="@(Model.HasPendingPayout || (Model.IsStripeOnboarded && Model.AvailableBalance <= 0m))"
+                        class="bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold uppercase px-6 py-2.5 rounded-full transition-all shadow-xs cursor-pointer">
+                    <span>@(Model.HasPendingPayout ? "Payout Pending" : "Transfer Balance Now")</span>
+                </button>
+            </form>
+        </div>
     </div>
 
     <!-- Financial Transaction Ledger Table -->
-    <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 shadow-xs space-y-4">
-        <h4 class="font-bold uppercase text-[var(--color-text)] text-sm">
-            Financial Transaction Ledger
-        </h4>
+    <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl shadow-xs overflow-hidden">
+        <div class="px-5 py-4 border-b border-[var(--color-border)] flex items-center justify-between gap-3">
+            <h4 id="wallet-ledger-caption" class="font-bold uppercase text-[var(--color-text)] text-sm">
+                Financial Transaction Ledger
+            </h4>
+            <span class="text-xs text-[var(--color-text-muted)]">@Model.LedgerRows.Count entries</span>
+        </div>
 
         @if (Model.LedgerRows.Count == 0)
         {
-            <p class="text-xs text-[var(--color-text-muted)] py-6 text-center">
+            <p class="text-xs text-[var(--color-text-muted)] py-8 text-center">
                 No completed order credits or payouts recorded yet.
             </p>
         }
         else
         {
-            <div class="overflow-x-auto">
-                <table class="w-full text-xs text-start">
+            <div tabindex="0" role="region" aria-labelledby="wallet-ledger-caption" class="wallet-table-wrapper">
+                <table class="wallet-table text-xs text-left">
                     <thead>
-                        <tr class="border-b border-[var(--color-border)] text-[var(--color-text-muted)] font-bold uppercase text-[10px]">
-                            <th class="pb-3 text-start">Date &amp; Time</th>
-                            <th class="pb-3 text-start">Reference #</th>
-                            <th class="pb-3 text-start">Type</th>
-                            <th class="pb-3 text-end">Gross (EGP)</th>
-                            <th class="pb-3 text-end">Commission</th>
-                            <th class="pb-3 text-end">Net (EGP)</th>
-                            <th class="pb-3 text-end">Balance</th>
+                        <tr class="border-b border-[var(--color-border)] text-[var(--color-text-muted)] font-bold uppercase text-[11px] tracking-wider">
+                            <th scope="col" class="px-4 py-3.5 whitespace-nowrap">Reference #</th>
+                            <th scope="col" class="px-4 py-3.5 whitespace-nowrap">Date &amp; Time</th>
+                            <th scope="col" class="px-4 py-3.5 whitespace-nowrap">Type</th>
+                            <th scope="col" class="px-4 py-3.5 text-right whitespace-nowrap">Gross (EGP)</th>
+                            <th scope="col" class="px-4 py-3.5 text-right whitespace-nowrap">Commission</th>
+                            <th scope="col" class="px-4 py-3.5 text-right whitespace-nowrap">Net (EGP)</th>
+                            <th scope="col" class="px-4 py-3.5 text-right whitespace-nowrap">Balance</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-[var(--color-border-light)] font-medium">
                         @foreach (var row in Model.LedgerRows)
                         {
                             var isPositive = row.NetDelta >= 0m;
-                            <tr class="hover:bg-[var(--color-surface-subtle)] transition-colors">
-                                <td class="py-3 text-[var(--color-text-muted)]">@row.OccurredAt.ToString("yyyy-MM-dd HH:mm", inv)</td>
-                                <td class="py-3 font-bold text-[var(--color-primary)]">@row.Reference</td>
-                                <td class="py-3 text-[var(--color-text)]">@row.TypeLabel</td>
-                                <td class="py-3 text-end">
+                            <tr class="transition-colors">
+                                <th scope="row" class="px-4 py-3.5 font-bold text-[var(--color-primary)] whitespace-nowrap">
+                                    @row.Reference
+                                </th>
+                                <td class="px-4 py-3.5 text-[var(--color-text-muted)] whitespace-nowrap">
+                                    @row.OccurredAt.ToString("yyyy-MM-dd HH:mm", inv)
+                                </td>
+                                <td class="px-4 py-3.5 text-[var(--color-text)] whitespace-nowrap">
+                                    @row.TypeLabel
+                                </td>
+                                <td class="px-4 py-3.5 text-right whitespace-nowrap">
                                     @(row.GrossAmount.HasValue ? row.GrossAmount.Value.ToString("N2", inv) : "—")
                                 </td>
-                                <td class="py-3 text-end text-neutral-400">
+                                <td class="px-4 py-3.5 text-right text-[var(--color-text-muted)] whitespace-nowrap">
                                     @(row.CommissionAmount.HasValue ? $"-{row.CommissionAmount.Value.ToString("N2", inv)}" : "—")
                                 </td>
-                                <td class="py-3 text-end font-bold @(isPositive ? "text-emerald-600" : "text-rose-600")">
+                                <td class="px-4 py-3.5 text-right font-bold whitespace-nowrap @(isPositive ? "text-emerald-600 dark:text-emerald-400" : "text-rose-600 dark:text-rose-400")">
                                     @(isPositive ? "+" : "")@row.NetDelta.ToString("N2", inv)
                                 </td>
-                                <td class="py-3 text-end font-bold text-[var(--color-text)]">
+                                <td class="px-4 py-3.5 text-right font-bold text-[var(--color-text)] whitespace-nowrap">
                                     @row.RunningBalance.ToString("N2", inv) EGP
                                 </td>
                             </tr>

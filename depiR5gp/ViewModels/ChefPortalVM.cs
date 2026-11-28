@@ -175,6 +175,8 @@ public class ChefLiveOrderCardVM
     public string PaymentMethod { get; set; } = "Cash";
     public decimal Total { get; set; }
     public DateTime CreatedAt { get; set; }
+    public DateTime? ReadyAtUtc { get; set; }
+    public bool CanForceComplete => Status == "Ready" && ReadyAtUtc.HasValue && (DateTime.UtcNow - ReadyAtUtc.Value) >= TimeSpan.FromHours(6);
     public List<ChefLiveOrderItemVM> Items { get; set; } = [];
 }
 
@@ -189,6 +191,7 @@ public class ChefHistoryOrderRowVM
     public string Reference { get; set; } = string.Empty;
     public string Status { get; set; } = string.Empty;
     public string DishSummary { get; set; } = string.Empty;
+    public int TotalQuantity { get; set; }
     public string CustomerName { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
     public decimal GrossTotal { get; set; }
@@ -233,8 +236,14 @@ public class ChefWalletLedgerRowVM
 public class ChefWalletVM
 {
     public decimal AvailableBalance { get; set; }
+    public decimal DebtCarriedForward { get; set; }
+    public decimal CardEarningsNet { get; set; }
+    public decimal CashCommissionOwed { get; set; }
     public decimal CurrentMonthCommission { get; set; }
     public decimal EffectiveCommissionPercent { get; set; } = 15m;
     public decimal TotalDisbursed { get; set; }
+    public bool HasPendingPayout { get; set; }
+    public bool IsStripeOnboarded { get; set; }
+    public string? LatestRejectedPayoutReason { get; set; }
     public List<ChefWalletLedgerRowVM> LedgerRows { get; set; } = [];
 }

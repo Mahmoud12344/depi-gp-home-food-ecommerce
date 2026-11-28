@@ -1,27 +1,30 @@
 @model depiR5gp.ViewModels.AdminDashboard.AdminPayoutsPageVM
 @using System.Globalization
 @{
-    ViewData["Title"] = "Cash & Payouts - Admin Portal";
+    ViewData["Title"] = "Chef Balances & Payouts - Admin Portal";
     ViewData["ActiveAdminTab"] = "payouts";
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
     var inv = CultureInfo.InvariantCulture;
     string CommissionPercentLabel() => Model.EffectiveCommissionPercent.ToString("0.##", inv) + "%";
     string FormatMoney(decimal amount) => $"{amount.ToString("N2", inv)} EGP";
-    var firstChefOption = Model.ChefPayoutOptions.FirstOrDefault();
-    var defaultPayoutAmount = (firstChefOption?.EligibleBalance ?? 0m).ToString("0.00", inv);
 }
 
-<script type="application/json" id="payouts-page-chefs-json">
-@Html.Raw(System.Text.Json.JsonSerializer.Serialize(Model.ChefPayoutOptions.ToDictionary(c => c.ChefProfileId.ToString(inv), c => c.EligibleBalance.ToString("0.00", inv))))
-</script>
-
 <div x-data="{
-    payoutBalances: JSON.parse(document.getElementById('payouts-page-chefs-json')?.textContent || '{}'),
-    selectedChefId: '@(firstChefOption?.ChefProfileId.ToString(inv) ?? "")',
-    payoutAmount: '@defaultPayoutAmount'
+    rejectModalOpen: false,
+    rejectPayoutId: 0,
+    rejectKitchenName: '',
+    rejectAmount: '',
+    rejectionReason: '',
+    openRejectModal(id, kitchen, amount) {
+        this.rejectPayoutId = id;
+        this.rejectKitchenName = kitchen;
+        this.rejectAmount = amount;
+        this.rejectionReason = '';
+        this.rejectModalOpen = true;
+    }
 }" class="w-full pb-24">
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-8">
-        <!-- Section 1: Cash Collections & Commission Reconciliation -->
+        <!-- Section 1: Chef Balances & Carried Debt (Shared Formula) -->
         <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-8 shadow-xs space-y-6">
             <div class="flex items-center gap-3">
                 <div class="w-11 h-11 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center shrink-0">
@@ -29,10 +32,10 @@
                 </div>
                 <div>
                     <h3 class="text-lg font-bold text-[var(--color-text)]">
-                        Cash Collections &amp; Commission Reconciliation
+                        Chef Balances &amp; Cash Commission Offset
                     </h3>
                     <p class="text-xs text-[var(--color-text-muted)]">
-                        Reconcile cash collected by chefs against the @CommissionPercentLabel() platform commission owed
+                        Shared balance formula: Card Net Earnings &minus; Cash Commission Owed (@CommissionPercentLabel()) &minus; Committed Payouts
                     </p>
                 </div>
             </div>
@@ -40,72 +43,63 @@
             <!-- Summary Banner -->
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                 <div class="p-3.5 bg-[var(--color-surface-subtle)] rounded-2xl border border-[var(--color-border-light)]">
-                    <span class="text-[10px] font-bold uppercase text-[var(--color-text-muted)] block">Total Cash Collected</span>
-                    <span class="text-base font-bold text-[var(--color-text)]">@FormatMoney(Model.TotalCashCollected)</span>
+                    <span class="text-[10px] font-bold uppercase text-[var(--color-text-muted)] block">Total Eligible Payout Liabilities</span>
+                    <span class="text-base font-bold text-emerald-600">@FormatMoney(Model.TotalEligibleLiabilities)</span>
                 </div>
                 <div class="p-3.5 bg-[var(--color-surface-subtle)] rounded-2xl border border-[var(--color-border-light)]">
-                    <span class="text-[10px] font-bold uppercase text-[var(--color-text-muted)] block">Platform Commission (@CommissionPercentLabel())</span>
-                    <span class="text-base font-bold text-[var(--color-primary)]">@FormatMoney(Model.TotalCashCommission)</span>
+                    <span class="text-[10px] font-bold uppercase text-[var(--color-text-muted)] block">Total Cash Commission Owed</span>
+                    <span class="text-base font-bold text-[var(--color-primary)]">@FormatMoney(Model.TotalCashCommissionOwed)</span>
                 </div>
                 <div class="p-3.5 bg-[var(--color-surface-subtle)] rounded-2xl border border-[var(--color-border-light)]">
-                    <span class="text-[10px] font-bold uppercase text-[var(--color-text-muted)] block">Pending Cash Offset</span>
-                    <span class="text-base font-bold text-amber-600">@FormatMoney(Model.PendingCashOffset)</span>
+                    <span class="text-[10px] font-bold uppercase text-[var(--color-text-muted)] block">Carried Debt Across Kitchens</span>
+                    <span class="text-base font-bold text-rose-600">@FormatMoney(Model.TotalCarriedDebt)</span>
                 </div>
             </div>
 
-            <!-- Chef Collections Ledger Table -->
-            <div class="border border-[var(--color-border)] rounded-2xl overflow-hidden text-xs">
+            <!-- Chef Balances Table -->
+            <div class="border border-[var(--color-border)] rounded-2xl overflow-x-auto text-xs">
                 <table class="w-full text-start">
                     <thead class="bg-[var(--color-surface-subtle)] border-b border-[var(--color-border)] font-bold text-[10px] uppercase text-[var(--color-text-muted)]">
                         <tr>
                             <th class="p-3 text-start">Kitchen / Chef</th>
-                            <th class="p-3 text-end">Cash Taken</th>
-                            <th class="p-3 text-end">Commission</th>
-                            <th class="p-3 text-center">Status</th>
-                            <th class="p-3 text-end">Action</th>
+                            <th class="p-3 text-end">Card Net</th>
+                            <th class="p-3 text-end">Cash Comm. Owed</th>
+                            <th class="p-3 text-end">Disbursed</th>
+                            <th class="p-3 text-end">Pending Req.</th>
+                            <th class="p-3 text-end">Available</th>
+                            <th class="p-3 text-end">Carried Debt</th>
+                            <th class="p-3 text-center">Stripe Connect</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-[var(--color-border-light)]">
-                        @if (!Model.CashRows.Any())
+                        @if (!Model.ChefPayoutOptions.Any())
                         {
                             <tr>
-                                <td colspan="5" class="p-4 text-center text-[var(--color-text-muted)]">No completed cash orders found.</td>
+                                <td colspan="8" class="p-4 text-center text-[var(--color-text-muted)]">No approved kitchens found.</td>
                             </tr>
                         }
                         else
                         {
-                            foreach (var row in Model.CashRows)
+                            foreach (var row in Model.ChefPayoutOptions)
                             {
                                 <tr>
                                     <td class="p-3 font-semibold text-[var(--color-text)]">@row.KitchenName</td>
-                                    <td class="p-3 text-end font-medium">@FormatMoney(row.CashCollected)</td>
-                                    <td class="p-3 text-end text-[var(--color-primary)] font-bold">@FormatMoney(row.TotalCommissionOwed)</td>
-                                    <td class="p-3 text-center">
-                                        @if (row.IsSettled)
-                                        {
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">Offset Settled</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">Awaiting Offset (@FormatMoney(row.PendingCommissionOffset))</span>
-                                        }
+                                    <td class="p-3 text-end">@FormatMoney(row.CardEarningsNet)</td>
+                                    <td class="p-3 text-end text-amber-600 font-semibold">@FormatMoney(row.CashCommissionOwed)</td>
+                                    <td class="p-3 text-end">@FormatMoney(row.TotalDisbursed)</td>
+                                    <td class="p-3 text-end">@FormatMoney(row.PendingRequestedAmount)</td>
+                                    <td class="p-3 text-end font-bold text-emerald-600">@FormatMoney(row.EligibleBalance)</td>
+                                    <td class="p-3 text-end font-bold @(row.DebtCarriedForward > 0m ? "text-rose-600" : "text-[var(--color-text-muted)]")">
+                                        @FormatMoney(row.DebtCarriedForward)
                                     </td>
-                                    <td class="p-3 text-end">
-                                        @if (row.IsSettled)
+                                    <td class="p-3 text-center">
+                                        @if (row.IsStripeOnboarded)
                                         {
-                                            <span class="text-xs text-[var(--color-text-muted)]">Audited</span>
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">Onboarded</span>
                                         }
                                         else
                                         {
-                                            <form method="post" action="/Admin/Payouts" class="inline">
-                                                @Html.AntiForgeryToken()
-                                                <input type="hidden" name="chefId" value="@row.ChefProfileId" />
-                                                <input type="hidden" name="actionType" value="ReconcileCash" />
-                                                <button type="submit"
-                                                        class="px-3 py-1 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] text-white font-bold text-[11px] cursor-pointer">
-                                                    Reconcile
-                                                </button>
-                                            </form>
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300">Not Linked</span>
                                         }
                                     </td>
                                 </tr>
@@ -116,7 +110,7 @@
             </div>
         </div>
 
-        <!-- Section 2: Disburse Chef Earnings & Payouts -->
+        <!-- Section 2: Chef Payout Requests & Stripe Connect Transfers -->
         <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-8 shadow-xs space-y-6">
             <div class="flex items-center gap-3">
                 <div class="w-11 h-11 rounded-2xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 flex items-center justify-center shrink-0">
@@ -124,137 +118,135 @@
                 </div>
                 <div>
                     <h3 class="text-lg font-bold text-[var(--color-text)]">
-                        Disburse Chef Earnings &amp; Payouts
+                        Chef Payout Requests &amp; Disbursement Log
                     </h3>
                     <p class="text-xs text-[var(--color-text-muted)]">
-                        Authorize and execute net earnings transfers via InstaPay GPA or bank wire
+                        Approve chef-requested payouts for the exact requested amount via Stripe Connect Transfer, or reject with a reason.
                     </p>
                 </div>
             </div>
 
-            <form method="post" action="/Admin/Payouts" class="space-y-4 text-xs">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="actionType" value="DisbursePayout" />
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5">
-                            Select Kitchen / Chef
-                        </label>
-                        <select name="chefId"
-                                x-model="selectedChefId"
-                                @@change="payoutAmount = payoutBalances[selectedChefId] || '0.00'"
-                                required
-                                class="w-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl px-3 py-2 text-[var(--color-text)] focus:outline-hidden focus:border-[var(--color-primary)]">
-                            @foreach (var chefOpt in Model.ChefPayoutOptions)
+            <div class="border border-[var(--color-border)] rounded-2xl overflow-x-auto">
+                <table class="w-full text-start text-xs">
+                    <thead class="bg-[var(--color-surface-subtle)] border-b border-[var(--color-border)] font-bold text-[10px] uppercase text-[var(--color-text-muted)]">
+                        <tr>
+                            <th class="p-3 text-start">Date</th>
+                            <th class="p-3 text-start">Kitchen</th>
+                            <th class="p-3 text-end">Requested Amount</th>
+                            <th class="p-3 text-start">Reference / Transfer</th>
+                            <th class="p-3 text-center">Status</th>
+                            <th class="p-3 text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-[var(--color-border-light)] text-[11px]">
+                        @if (!Model.PayoutHistory.Any())
+                        {
+                            <tr>
+                                <td colspan="6" class="p-4 text-center text-[var(--color-text-muted)]">No payout requests or disbursements recorded yet.</td>
+                            </tr>
+                        }
+                        else
+                        {
+                            foreach (var p in Model.PayoutHistory)
                             {
-                                <option value="@chefOpt.ChefProfileId">@chefOpt.KitchenName (Eligible: @FormatMoney(chefOpt.EligibleBalance))</option>
+                                <tr>
+                                    <td class="p-3 text-[var(--color-text-muted)] whitespace-nowrap">@p.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy", inv)</td>
+                                    <td class="p-3 font-semibold text-[var(--color-text)]">@p.KitchenName</td>
+                                    <td class="p-3 text-end font-bold text-emerald-600 whitespace-nowrap">@FormatMoney(p.Amount)</td>
+                                    <td class="p-3">
+                                        <span class="font-mono text-[11px] text-[var(--color-text)]">@p.ReferenceNote</span>
+                                        @if (!string.IsNullOrWhiteSpace(p.StripeTransferId))
+                                        {
+                                            <span class="block font-mono text-[10px] text-emerald-600">Transfer: @p.StripeTransferId</span>
+                                        }
+                                        @if (!string.IsNullOrWhiteSpace(p.RejectionReason))
+                                        {
+                                            <span class="block text-[10px] text-rose-600 mt-0.5">Reason: @p.RejectionReason</span>
+                                        }
+                                    </td>
+                                    <td class="p-3 text-center">
+                                        @if (p.Status == "Completed")
+                                        {
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">Completed</span>
+                                        }
+                                        else if (p.Status == "Rejected")
+                                        {
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300">Rejected</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">Pending</span>
+                                        }
+                                    </td>
+                                    <td class="p-3 text-end whitespace-nowrap">
+                                        @if (p.Status == "Pending")
+                                        {
+                                            <div class="inline-flex items-center gap-2">
+                                                <form method="post" action="/Admin/ApprovePayout" class="inline">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="payoutId" value="@p.PayoutId" />
+                                                    <button type="submit"
+                                                            class="px-3 py-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] cursor-pointer">
+                                                        Approve &amp; Transfer
+                                                    </button>
+                                                </form>
+                                                <button type="button"
+                                                        data-kitchen="@p.KitchenName"
+                                                        data-amount="@FormatMoney(p.Amount)"
+                                                        @@click="openRejectModal(@p.PayoutId, $el.dataset.kitchen, $el.dataset.amount)"
+                                                        class="px-3 py-1 rounded-full border border-rose-300 text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 font-bold text-[10px] cursor-pointer">
+                                                    Reject
+                                                </button>
+                                            </div>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-[var(--color-text-muted)]">@p.Status</span>
+                                        }
+                                    </td>
+                                </tr>
                             }
-                        </select>
-                    </div>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
 
-                    <div>
-                        <label class="block font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5">
-                            Transfer Channel
-                        </label>
-                        <select name="paymentMethod" required class="w-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl px-3 py-2 text-[var(--color-text)] focus:outline-hidden focus:border-[var(--color-primary)]">
-                            <option value="instapay">InstaPay GPA Instant Transfer (Egypt)</option>
-                            <option value="bank">Domestic Bank Wire (IBAN)</option>
-                            <option value="vodafone_cash">Smart Mobile Wallet (Vodafone Cash)</option>
-                        </select>
-                    </div>
+    <!-- Reject Payout Modal -->
+    <div x-cloak x-show="rejectModalOpen" style="display: none;"
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div @@click.away="rejectModalOpen = false"
+             class="w-full max-w-md bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 shadow-2xl space-y-4">
+            <div>
+                <h3 class="text-base font-bold text-[var(--color-text)]">Reject Payout Request</h3>
+                <p class="text-xs text-[var(--color-text-muted)] mt-0.5"
+                   x-text="`${rejectKitchenName} · ${rejectAmount}`"></p>
+            </div>
+
+            <form method="post" action="/Admin/RejectPayout" class="space-y-4 text-xs">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="payoutId" :value="rejectPayoutId" />
+                <div>
+                    <label for="payoutRejectReason" class="block font-semibold text-[var(--color-text)] mb-1">
+                        Optional Reason (shown to chef)
+                    </label>
+                    <textarea id="payoutRejectReason" name="rejectionReason" rows="3" maxlength="500"
+                              x-model="rejectionReason"
+                              placeholder="e.g. Stripe payout account verification pending..."
+                              class="w-full p-2.5 bg-[var(--color-bg)] border border-[var(--color-border)] rounded-xl text-xs text-[var(--color-text)] focus:border-[var(--color-primary)] focus:outline-hidden"></textarea>
                 </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5">
-                            Payout Amount (EGP)
-                        </label>
-                        <input type="number" name="amount" step="0.01" min="0.01" x-model="payoutAmount" required
-                               class="w-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl px-3 py-2 text-[var(--color-text)] focus:outline-hidden focus:border-[var(--color-primary)] font-bold text-sm" />
-                    </div>
-
-                    <div>
-                        <label class="block font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5">
-                            Batch Code / Reference
-                        </label>
-                        <input type="text" name="referenceNote" value="BATCH-@DateTime.UtcNow.ToString("yyyyMMdd")-PAYOUT" required
-                               class="w-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl px-3 py-2 text-[var(--color-text)] focus:outline-hidden focus:border-[var(--color-primary)] font-mono text-xs" />
-                    </div>
-                </div>
-
-                <div class="flex justify-end gap-3 pt-2">
+                <div class="flex justify-end gap-2">
+                    <button type="button" @@click="rejectModalOpen = false"
+                            class="px-4 py-2 rounded-full border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text-muted)] cursor-pointer">
+                        Cancel
+                    </button>
                     <button type="submit"
-                            class="px-5 py-2.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase tracking-wider transition-colors cursor-pointer shadow-sm">
-                        Authorize &amp; Disburse Payout
+                            class="px-5 py-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer">
+                        Confirm Rejection
                     </button>
                 </div>
             </form>
-
-            <!-- Payout History Log Table -->
-            <div class="space-y-2 pt-2 border-t border-[var(--color-border-light)] text-xs">
-                <h4 class="font-bold uppercase text-[var(--color-text)] text-xs">
-                    Recent Payout Disbursement Log
-                </h4>
-                <div class="border border-[var(--color-border)] rounded-2xl overflow-hidden">
-                    <table class="w-full text-start">
-                        <thead class="bg-[var(--color-surface-subtle)] border-b border-[var(--color-border)] font-bold text-[10px] uppercase text-[var(--color-text-muted)]">
-                            <tr>
-                                <th class="p-2.5 text-start">Date</th>
-                                <th class="p-2.5 text-start">Kitchen</th>
-                                <th class="p-2.5 text-end">Amount</th>
-                                <th class="p-2.5 text-start">Channel &amp; Ref</th>
-                                <th class="p-2.5 text-center">Status</th>
-                                <th class="p-2.5 text-end">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-[var(--color-border-light)] text-[11px]">
-                            @if (!Model.PayoutHistory.Any())
-                            {
-                                <tr>
-                                    <td colspan="6" class="p-4 text-center text-[var(--color-text-muted)]">No payout disbursements or chef payout requests recorded yet.</td>
-                                </tr>
-                            }
-                            else
-                            {
-                                foreach (var p in Model.PayoutHistory)
-                                {
-                                    <tr>
-                                        <td class="p-2.5 text-[var(--color-text-muted)]">@p.CreatedAt.ToLocalTime().ToString("MMM dd, yyyy", inv)</td>
-                                        <td class="p-2.5 font-semibold text-[var(--color-text)]">@p.KitchenName</td>
-                                        <td class="p-2.5 text-end font-bold text-emerald-600">@FormatMoney(p.Amount)</td>
-                                        <td class="p-2.5">@p.ChannelLabel · <span class="font-mono text-[10px] text-[var(--color-text-muted)]">@p.ReferenceNote</span></td>
-                                        <td class="p-2.5 text-center">
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold @(p.Status == "Completed" ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" : "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300")">@p.Status</span>
-                                        </td>
-                                        <td class="p-2.5 text-end">
-                                            @if (p.Status == "Pending")
-                                            {
-                                                <form method="post" action="/Admin/Payouts" class="inline">
-                                                    @Html.AntiForgeryToken()
-                                                    <input type="hidden" name="actionType" value="DisbursePayout" />
-                                                    <input type="hidden" name="chefId" value="@p.ChefProfileId" />
-                                                    <input type="hidden" name="payoutId" value="@p.PayoutId" />
-                                                    <input type="hidden" name="amount" value="@p.Amount.ToString("0.00", inv)" />
-                                                    <input type="hidden" name="paymentMethod" value="instapay" />
-                                                    <input type="hidden" name="referenceNote" value="@p.ReferenceNote" />
-                                                    <button type="submit"
-                                                            class="px-2.5 py-1 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[10px] cursor-pointer">
-                                                        Approve &amp; Disburse
-                                                    </button>
-                                                </form>
-                                            }
-                                            else
-                                            {
-                                                <span class="text-[var(--color-text-muted)]">Disbursed</span>
-                                            }
-                                        </td>
-                                    </tr>
-                                }
-                            }
-                        </tbody>
-                    </table>
-                </div>
-            </div>
         </div>
     </div>
 </div>

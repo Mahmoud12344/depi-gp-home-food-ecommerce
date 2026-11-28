@@ -23,6 +23,8 @@ public class ChefProfile
     public decimal? CommissionRate { get; set; }
     public string? Area { get; set; }
     public bool IsAcceptingOrders { get; set; } = true;
+    public string? StripeAccountId { get; set; }
+    public bool IsStripeOnboarded { get; set; } = false;
 
     // Navigation Properties
     public virtual AppUser User { get; set; } = null!;
