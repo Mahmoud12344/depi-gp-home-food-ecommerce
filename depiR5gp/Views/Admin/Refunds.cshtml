@@ -1,0 +1,154 @@
+@model List<depiR5gp.Models.Refunds.RefundRequest>
+@using System.Globalization
+@{
+    ViewData["Title"] = "Refund Queue - Admin Portal";
+    ViewData["ActiveAdminTab"] = "refunds";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var inv = CultureInfo.InvariantCulture;
+    var currentStatus = (ViewBag.CurrentStatus as string) ?? "Requested";
+
+    string TabClass(string tab) =>
+        string.Equals(currentStatus, tab, StringComparison.OrdinalIgnoreCase)
+            ? "bg-[var(--color-primary)] text-white shadow-xs"
+            : "bg-[var(--color-card-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]";
+
+    string BadgeClass(string status) => status switch
+    {
+        "Approved" => "bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-200",
+        "Rejected" => "bg-rose-100 text-rose-900 border-rose-300 dark:bg-rose-950 dark:text-rose-200",
+        _ => "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950 dark:text-amber-200"
+    };
+}
+
+<div x-data="{
+    rejectModalOpen: false,
+    rejectId: 0,
+    rejectRef: '',
+    openReject(id, refNo) {
+        this.rejectId = id;
+        this.rejectRef = refNo;
+        this.rejectModalOpen = true;
+    }
+}" class="w-full pb-24">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+            <div>
+                <h2 class="text-lg font-bold uppercase tracking-tight text-[var(--color-text)]">
+                    Card Refund Queue
+                </h2>
+                <p class="text-xs text-[var(--color-text-muted)] mt-0.5">
+                    Review automatically queued refunds for cancelled or rejected card orders and execute Stripe refunds.
+                </p>
+            </div>
+
+            <div class="flex items-center gap-2 flex-wrap">
+                @foreach (var tab in new[] { ("Requested", "Queued"), ("Approved", "Approved"), ("Rejected", "Rejected"), ("all", "All") })
+                {
+                    <a href="/Admin/Refunds?status=@tab.Item1"
+                       class="px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider transition-colors @TabClass(tab.Item1)">
+                        @tab.Item2
+                    </a>
+                }
+            </div>
+        </div>
+
+        @if (Model == null || Model.Count == 0)
+        {
+            <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-12 text-center space-y-2 shadow-xs">
+                <h3 class="text-base font-bold text-[var(--color-text)]">No refund requests in this queue</h3>
+                <p class="text-xs text-[var(--color-text-muted)]">All @currentStatus.ToLowerInvariant() refunds have been handled.</p>
+            </div>
+        }
+        else
+        {
+            <div class="space-y-4">
+                @foreach (var r in Model)
+                {
+                    var customerName = r.User != null ? $"{r.User.FirstName} {r.User.LastName}".Trim() : $"Customer #{r.UserId}";
+                    var kitchenName = r.Order?.ChefProfile?.KitchenName ?? $"Kitchen #{r.Order?.ChefProfileId}";
+                    var orderRef = r.Order?.Reference ?? $"#{r.OrderId}";
+
+                    <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 shadow-xs flex flex-col md:flex-row items-start md:items-center justify-between gap-5 text-xs">
+                        <div class="space-y-1.5 flex-1">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-[10px] font-bold uppercase tracking-widest border px-2.5 py-0.5 rounded-full @BadgeClass(r.Status)">
+                                    @(r.Status == "Requested" ? "Queued" : r.Status)
+                                </span>
+                                <span class="font-bold text-sm text-[var(--color-primary)]">#@orderRef</span>
+                                <span class="text-[var(--color-text-muted)]">· @r.RequestedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm", inv)</span>
+                            </div>
+
+                            <p class="text-[var(--color-text)] font-semibold">
+                                Customer: @customerName · Kitchen: @kitchenName ·
+                                <span class="text-[var(--color-primary)] font-bold">@r.Amount.ToString("N2", inv) EGP</span>
+                            </p>
+
+                            <p class="text-[var(--color-text-muted)]">
+                                <strong>Order Status:</strong> @(r.Order?.Status ?? "N/A") · <strong>Reason:</strong> @r.Reason
+                            </p>
+
+                            @if (!string.IsNullOrWhiteSpace(r.DecisionReason))
+                            {
+                                <p class="text-rose-600 dark:text-rose-400">
+                                    <strong>Admin Rejection Reason:</strong> @r.DecisionReason
+                                </p>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(r.ResultLog))
+                            {
+                                <p class="font-mono text-[11px] text-[var(--color-text-muted)]">
+                                    Log: @r.ResultLog
+                                </p>
+                            }
+                        </div>
+
+                        @if (r.Status == "Requested")
+                        {
+                            <div class="flex items-center gap-2 shrink-0">
+                                <button type="button"
+                                        @@click="openReject(@r.Id, '@orderRef')"
+                                        class="px-4 py-2 rounded-full border border-rose-300 dark:border-rose-800 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950 font-bold uppercase tracking-wider cursor-pointer">
+                                    Reject
+                                </button>
+
+                                <form method="post" action="/Admin/ApproveRefund" class="inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@r.Id" />
+                                    <button type="submit"
+                                            class="px-5 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold uppercase tracking-wider cursor-pointer shadow-xs">
+                                        Approve &amp; Refund
+                                    </button>
+                                </form>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <!-- Reject Refund Modal -->
+    <div x-show="rejectModalOpen" x-cloak style="display: none;"
+         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div @@click.away="rejectModalOpen = false"
+             class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-4">
+            <h3 class="text-base font-bold text-[var(--color-text)]">Reject Refund for #<span x-text="rejectRef"></span></h3>
+            <form method="post" action="/Admin/RejectRefund" class="space-y-4 text-xs">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" :value="rejectId" />
+                <div>
+                    <label class="block font-semibold text-[var(--color-text)] mb-1">Reason (Optional — shown to customer)</label>
+                    <textarea name="rejectionReason" rows="3" maxlength="1000"
+                              placeholder="Optional explanation for rejecting this refund..."
+                              class="w-full p-3 rounded-xl bg-white dark:bg-neutral-900 border border-[var(--color-border)] text-[var(--color-text)]"></textarea>
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" @@click="rejectModalOpen = false"
+                            class="px-4 py-2 rounded-full border border-[var(--color-border)] font-bold uppercase cursor-pointer">Cancel</button>
+                    <button type="submit"
+                            class="px-5 py-2 rounded-full bg-rose-600 hover:bg-rose-700 text-white font-bold uppercase cursor-pointer">Confirm Reject</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
