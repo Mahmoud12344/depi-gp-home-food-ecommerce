@@ -90,6 +90,16 @@ public class CartController(ApplicationDbContext context, UserManager<AppUser> u
         try
         {
             if (user is not null && guestToken is not null) await MergeGuestCartAsync(user.Id, guestToken);
+
+            // D5: One cart per customer with one chef. Block adding a dish from a different chef while the cart has items.
+            List<CartItem> existingItems = await GetOwnedItemsAsync(user?.Id, user is null ? guestToken : null);
+            CartItem? conflictingItem = existingItems.FirstOrDefault(x => x.Dish.ChefProfileId != dish.ChefProfileId);
+            if (conflictingItem is not null)
+            {
+                string existingKitchen = conflictingItem.Dish.ChefProfile?.KitchenName ?? "another kitchen";
+                return CartError($"Your cart already contains items from {existingKitchen}. You can only order from one kitchen per checkout. Please clear your cart first to order from {dish.ChefProfile.KitchenName}.");
+            }
+
             Cart cart = await GetOrCreateCartAsync(user?.Id, guestToken, dish.ChefProfileId);
             string presetKey = BuildPresetKey(optionIds, model.SelectedPortion ?? model.PortionOption);
             CartItem? item = cart.Items.FirstOrDefault(x => x.DishId == dish.Id && x.PresetKey == presetKey && (x.Note ?? string.Empty) == (note ?? string.Empty));
@@ -169,8 +179,25 @@ public class CartController(ApplicationDbContext context, UserManager<AppUser> u
     {
         List<Cart> guests = await context.Carts.Where(x => x.UserId == null && x.GuestToken == token).Include(x => x.Items).ThenInclude(x => x.Options).ToListAsync();
         List<Cart> users = await context.Carts.Where(x => x.UserId == userId && x.GuestToken == null).Include(x => x.Items).ThenInclude(x => x.Options).ToListAsync();
+        int? activeChefId = users.SelectMany(c => c.Items.Select(_ => (int?)c.ChefProfileId)).FirstOrDefault();
+
         foreach (Cart guest in guests)
         {
+            if (guest.Items.Count == 0)
+            {
+                context.Carts.Remove(guest);
+                continue;
+            }
+
+            if (activeChefId.HasValue && guest.ChefProfileId != activeChefId.Value)
+            {
+                // D5: Keep single-chef invariant when merging a guest cart into an existing user cart
+                context.CartItems.RemoveRange(guest.Items);
+                context.Carts.Remove(guest);
+                continue;
+            }
+
+            activeChefId ??= guest.ChefProfileId;
             Cart? target = users.FirstOrDefault(x => x.ChefProfileId == guest.ChefProfileId);
             if (target is null) { guest.UserId = userId; guest.GuestToken = null; users.Add(guest); continue; }
             foreach (CartItem source in guest.Items.ToList())

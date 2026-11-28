@@ -30,6 +30,7 @@
         {
         <div class="space-y-6">
                 <div class="p-4 bg-[var(--color-primary-light)] text-[var(--color-primary)] rounded-2xl border border-[var(--color-primary)]/20 flex items-center justify-between gap-3 text-xs">
+                    <span class="font-semibold">Single-kitchen checkout: all items in your cart are prepared together at one pickup counter.</span>
                     <form method="post" action="/Cart/Clear" class="inline">
                         @Html.AntiForgeryToken()
                         <button type="submit" class="text-xs font-semibold underline hover:opacity-80 cursor-pointer">Clear Cart</button>

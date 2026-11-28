@@ -10,10 +10,8 @@
 <div x-data="{
     simulatedStatus: '@order.Status',
     showCancelDialog: false,
-    showRefundModal: false,
     cancelReason: 'changed_mind',
     cancelNotes: '',
-    refundReason: 'cancelled',
     get currentStep() {
         switch(this.simulatedStatus) {
             case 'Pending': return 0;
@@ -84,9 +82,23 @@
                 </div>
 
                 <div class="flex flex-wrap items-center gap-2">
-                    <!-- Cancel Order Button (SCRUM-463) -->
+                    <!-- Confirm Pickup Button (D1b) -->
+                    @if (string.Equals(order.Status, "Ready", StringComparison.OrdinalIgnoreCase))
+                    {
+                        <form method="post" action="/Orders/ConfirmPickup" class="inline">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="orderId" value="@order.Id" />
+                            <button type="submit"
+                                    class="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-xs">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#check-circle-2"></use></svg>
+                                <span>Confirm Pickup</span>
+                            </button>
+                        </form>
+                    }
+
+                    <!-- Cancel Order Button (D6: Pending or Accepted) -->
                     <button type="button"
-                            x-show="simulatedStatus === 'Pending'"
+                            x-show="simulatedStatus === 'Pending' || simulatedStatus === 'Accepted'"
                             @@click="showCancelDialog = true"
                             class="inline-flex items-center gap-1.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/60 dark:hover:bg-rose-900 border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-2xs">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#x-circle"></use></svg>
@@ -114,16 +126,6 @@
                         }
                     }
 
-                    <!-- Request Refund Button (SCRUM-527, SCRUM-539) -->
-                    <button type="button"
-                            x-show="simulatedStatus === 'Cancelled' || simulatedStatus === 'Rejected'"
-                            x-cloak
-                            @@click="showRefundModal = true"
-                            class="inline-flex items-center gap-1.5 bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/60 dark:hover:bg-teal-900 border border-teal-300 dark:border-teal-700 text-teal-800 dark:text-teal-200 px-4 py-2 rounded-full text-xs font-bold uppercase tracking-wider transition-all cursor-pointer shadow-2xs">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#wallet"></use></svg>
-                        <span>Request Refund</span>
-                    </button>
-
                     <!-- Need Help / Support Button -->
                     <a href="/Support"
                        class="inline-flex items-center gap-1.5 bg-[var(--color-surface-subtle)] hover:bg-neutral-200 dark:hover:bg-neutral-800 border border-[var(--color-border)] text-[var(--color-text)] px-3.5 py-2 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer">
@@ -140,8 +142,11 @@
                 </div>
             </div>
 
-            <!-- Cancelled / Rejected Order Banner -->
-            <div x-show="simulatedStatus === 'Cancelled' || simulatedStatus === 'Rejected'" x-cloak class="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl p-5 text-rose-900 dark:text-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <!-- Cancelled / Rejected Order & Automatic Refund Status Banner -->
+            @{
+                var latestRefund = order.RefundRequests.OrderByDescending(r => r.RequestedAt).FirstOrDefault();
+            }
+            <div x-show="simulatedStatus === 'Cancelled' || simulatedStatus === 'Rejected'" x-cloak class="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl p-5 text-rose-900 dark:text-rose-200 space-y-3">
                 <div class="flex items-start gap-3">
                     <svg class="w-6 h-6 text-rose-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#x-circle"></use></svg>
                     <div>
@@ -150,12 +155,38 @@
                         {
                             <p class="text-xs text-rose-700 dark:text-rose-300 mt-0.5">Reason: @order.CancellationReason</p>
                         }
-                        else
-                        {
-                            <p class="text-xs text-rose-700 dark:text-rose-300 mt-0.5">Any online payment is eligible for a full refund.</p>
-                        }
                     </div>
                 </div>
+
+                @if (latestRefund is not null)
+                {
+                    <div class="p-3.5 rounded-xl bg-white/80 dark:bg-neutral-900/70 border border-rose-200 dark:border-rose-800/70 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <span class="font-bold uppercase tracking-wider text-[10px] text-[var(--color-text-muted)] block">Automatic Card Refund Status</span>
+                            <span class="font-semibold text-[var(--color-text)]">
+                                @if (latestRefund.Status == "Requested")
+                                {
+                                    <span>Queued for Admin review (@latestRefund.Amount.ToString("N2") EGP)</span>
+                                }
+                                else if (latestRefund.Status == "Approved")
+                                {
+                                    <span class="text-emerald-700 dark:text-emerald-400">Refund Approved &amp; Sent via Stripe (@latestRefund.Amount.ToString("N2") EGP)</span>
+                                }
+                                else
+                                {
+                                    <span class="text-rose-700 dark:text-rose-300">Refund Rejected@(string.IsNullOrWhiteSpace(latestRefund.DecisionReason) ? "" : $": {latestRefund.DecisionReason}")</span>
+                                }
+                            </span>
+                        </div>
+                        <span class="px-3 py-1 rounded-full text-[11px] font-bold uppercase w-fit @(latestRefund.Status == "Approved" ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200" : latestRefund.Status == "Rejected" ? "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200" : "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200")">
+                            @(latestRefund.Status == "Requested" ? "Queued" : latestRefund.Status)
+                        </span>
+                    </div>
+                }
+                else if (string.Equals(order.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase))
+                {
+                    <p class="text-xs text-rose-700 dark:text-rose-300">Cash on pickup order — no online payment was charged.</p>
+                }
             </div>
 
             <!-- 5-Step Visual Progress Bar (Hidden when cancelled/rejected) -->
@@ -346,7 +377,7 @@
                     <span>100% Full Refund Guarantee</span>
                 </div>
                 <p class="leading-relaxed">
-                    Because the chef has not started food preparation yet (Status: Pending), you are entitled to cancel for a 100% full refund with zero fees.
+                    Because the chef has not started food preparation yet (Pending / Accepted), you are entitled to cancel for a 100% full refund with zero fees.
                 </p>
             </div>
 
@@ -388,116 +419,6 @@
                     <button type="submit"
                             class="px-5 py-2.5 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer shadow-sm">
                         Confirm Cancellation
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-
-    <!-- Modal 3: Request Refund Modal (SCRUM-527 & SCRUM-539) -->
-    <div x-show="showRefundModal"
-         x-cloak
-         x-transition.opacity.duration.200ms
-         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-950/60 backdrop-blur-xs"
-         role="dialog"
-         aria-modal="true">
-
-        <div @@click.away="showRefundModal = false"
-             x-show="showRefundModal"
-             x-transition.scale.origin.center.duration.200ms
-             class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl space-y-6">
-
-            <div class="flex items-start justify-between gap-4">
-                <div class="flex items-center gap-3">
-                    <div class="w-11 h-11 rounded-2xl bg-teal-100 dark:bg-teal-950/60 text-teal-600 flex items-center justify-center shrink-0">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#wallet"></use></svg>
-                    </div>
-                    <div>
-                        <h3 class="text-lg font-bold text-[var(--color-text)]">
-                            Request Order Refund
-                        </h3>
-                        <p class="text-xs text-[var(--color-text-muted)]">Order #@order.Reference</p>
-                    </div>
-                </div>
-                <button type="button"
-                        @@click="showRefundModal = false"
-                        class="p-2 rounded-full text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors cursor-pointer">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#x"></use></svg>
-                </button>
-            </div>
-
-            <!-- Amount summary -->
-            <div class="bg-[var(--color-surface-subtle)] p-4 rounded-2xl border border-[var(--color-border-light)] flex items-center justify-between">
-                <div>
-                    <span class="text-xs text-[var(--color-text-muted)] block uppercase font-bold tracking-wider">Eligible Refund Amount</span>
-                    <span class="text-xl font-bold text-[var(--color-primary)]">@order.Total.ToString("N2") EGP</span>
-                </div>
-                <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-300">
-                    100% Full Reversal
-                </span>
-            </div>
-
-            <form method="get" action="/Support" class="space-y-4">
-                <input type="hidden" name="orderId" value="@order.Id" />
-
-                <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5">
-                        Reason for Refund
-                    </label>
-                    <select name="refundReason"
-                            x-model="refundReason"
-                            required
-                            class="w-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl px-3.5 py-2.5 text-xs text-[var(--color-text)] focus:outline-hidden focus:border-[var(--color-primary)]">
-                        <option value="cancelled">Order was cancelled before preparation started</option>
-                        <option value="chef_rejected">Chef rejected the order due to capacity</option>
-                        <option value="delay">Excessive delay / counter closed</option>
-                        <option value="quality">Food quality, temperature or packaging issue</option>
-                        <option value="missing_item">Missing items from order package</option>
-                    </select>
-                </div>
-
-                <!-- Refund destination options -->
-                <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-2">
-                        Refund Destination
-                    </label>
-                    <div class="space-y-2">
-                        <label class="flex items-start gap-3 p-3 rounded-xl border border-[var(--color-border)] cursor-pointer hover:border-[var(--color-primary)] transition-colors">
-                            <input type="radio" name="refundMethod" value="wallet" checked class="mt-1 text-[var(--color-primary)] focus:ring-[var(--color-primary)]">
-                            <div>
-                                <span class="block text-xs font-bold text-[var(--color-text)]">Platform Wallet Credit (Instant)</span>
-                                <span class="text-[11px] text-[var(--color-text-muted)]">Available instantly to spend on future meals from any home chef.</span>
-                            </div>
-                        </label>
-                        <label class="flex items-start gap-3 p-3 rounded-xl border border-[var(--color-border)] cursor-pointer hover:border-[var(--color-primary)] transition-colors">
-                            <input type="radio" name="refundMethod" value="original" class="mt-1 text-[var(--color-primary)] focus:ring-[var(--color-primary)]">
-                            <div>
-                                <span class="block text-xs font-bold text-[var(--color-text)]">Reverse to Original Payment Card</span>
-                                <span class="text-[11px] text-[var(--color-text-muted)]">Takes 3 to 5 business days depending on your issuing bank.</span>
-                            </div>
-                        </label>
-                    </div>
-                </div>
-
-                <div>
-                    <label class="block text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5">
-                        Details &amp; Evidence Note
-                    </label>
-                    <textarea name="details"
-                              rows="2"
-                              placeholder="Provide details to assist customer support..."
-                              class="w-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl p-3 text-xs text-[var(--color-text)] focus:outline-hidden focus:border-[var(--color-primary)]"></textarea>
-                </div>
-
-                <div class="flex items-center justify-end gap-3 pt-3 border-t border-[var(--color-border-light)]">
-                    <button type="button"
-                            @@click="showRefundModal = false"
-                            class="px-4 py-2.5 rounded-full border border-[var(--color-border)] hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer text-[var(--color-text)]">
-                        Cancel
-                    </button>
-                    <button type="submit"
-                            class="px-5 py-2.5 rounded-full bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer shadow-sm">
-                        Submit Refund Claim
                     </button>
                 </div>
             </form>

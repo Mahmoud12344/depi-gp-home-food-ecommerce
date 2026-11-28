@@ -1,30 +1,50 @@
+@model depiR5gp.ViewModels.CheckoutPageVM
+@using System.Globalization
 @{
     ViewData["Title"] = "Checkout";
+    var inv = CultureInfo.InvariantCulture;
+    string formattedTotal = Model.Subtotal.ToString("N2", inv);
 }
-<!-- Views/Checkout/Index.cshtml -->
-<!-- Ported from Views/Cart/Partials/_CheckoutPage.cshtml on main -->
-<!-- TODO(backend): Integrate with Payment Gateway (e.g. Stripe, Paymob) and Order Placement POST action -->
+
+<style>
+    .checkout-input:user-invalid {
+        border-color: #dc2626;
+    }
+
+    .checkout-input:user-valid {
+        border-color: #059669;
+    }
+
+    .checkout-field-error {
+        display: none;
+    }
+
+    .checkout-input:user-invalid + .checkout-field-error {
+        display: flex;
+    }
+</style>
 
 <div x-data="{
-    paymentMethod: 'card',
-    stripeSimValue: '1',
-    redeemPoints: false,
-    promoCode: '',
-    promoApplied: false,
-    customerName: 'Tamer Zaki',
-    customerPhone: '+20 100 234 5678',
-    customerEmail: 'tamer.zaki@example.com',
-    get loyaltyDiscount() {
-        return this.redeemPoints ? 68 : 0;
-    },
-    get promoDiscount() {
-        return this.promoApplied ? 50 : 0;
-    },
-    get grandTotal() {
-        return Math.max(0, 510 - this.loyaltyDiscount - this.promoDiscount);
+    paymentMethod: '@Model.PaymentMethod',
+    submitting: false,
+    handleSubmit(e) {
+        if (this.submitting) {
+            e.preventDefault();
+            return;
+        }
+        const form = e.target;
+        if (!form.checkValidity()) {
+            e.preventDefault();
+            const firstInvalid = form.querySelector(':invalid');
+            if (firstInvalid) {
+                firstInvalid.focus();
+                firstInvalid.reportValidity();
+            }
+            return;
+        }
+        this.submitting = true;
     }
-}"
-     class="w-full pb-24">
+}" class="w-full pb-24">
 
     <!-- Breadcrumb banner -->
     <div class="relative w-full bg-[var(--color-surface-subtle)] border-b border-[var(--color-border)] py-6 md:py-8 overflow-hidden">
@@ -43,194 +63,273 @@
                 Checkout &amp; Pickup
             </h1>
             <p class="text-xs sm:text-sm text-[var(--color-text-muted)] mt-1.5 leading-relaxed">
-                Review pickup counter &amp; select payment method
+                Confirm your contact details, pickup counter time, and preferred payment method.
             </p>
         </div>
     </div>
 
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-10">
-        <!-- TODO(backend): POST /Checkout saving Order, OrderItems, PaymentRecord, and redirecting to /Orders/Confirmation/{id} -->
-        <form method="post" action="/Checkout" class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10">
+        @if (!ViewData.ModelState.IsValid)
+        {
+            <div role="alert" aria-live="polite"
+                 class="mb-6 p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200 font-semibold">
+                <div asp-validation-summary="ModelOnly"></div>
+            </div>
+        }
+
+        <form id="checkout-form" method="post" action="/Checkout" novalidate @@submit="handleSubmit($event)"
+              class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
             @Html.AntiForgeryToken()
-            <input type="hidden" name="paymentMethod" :value="paymentMethod" />
-            <input type="hidden" name="redeemPoints" :value="redeemPoints" />
+            <input type="hidden" name="SubmissionToken" value="@Model.SubmissionToken" />
 
             <!-- Left Column: Form Details -->
-            <div class="lg:col-span-7 space-y-8">
+            <div class="lg:col-span-7 space-y-6">
                 <!-- 1. Contact Information -->
-                <!-- TODO(backend): Pre-populate customer name, phone, and email from authenticated User Claims / CustomerProfile -->
-                <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-7 shadow-xs space-y-4">
-                    <h2 class="text-sm font-bold uppercase tracking-wider text-[var(--color-text)] flex items-center gap-2">
-                        <span class="w-6 h-6 rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center text-xs">1</span>
+                <section class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl p-6 sm:p-7 shadow-xs space-y-5">
+                    <h2 class="text-sm font-bold uppercase tracking-wider text-[var(--color-text)] flex items-center gap-2.5">
+                        <span class="w-6 h-6 rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center text-xs font-bold">1</span>
                         <span>Contact Information</span>
                     </h2>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-                        <div>
-                            <label class="block font-semibold mb-1 text-[var(--color-text)]">Your Full Name</label>
-                            <input type="text" name="customerName" required x-model="customerName"
-                                   class="w-full p-3 bg-white dark:bg-neutral-900 text-[var(--color-text)] border border-[var(--color-border)] rounded-xl focus:border-[var(--color-primary)] focus:outline-hidden font-medium" />
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="space-y-1.5">
+                            <label for="CustomerName" class="block text-xs font-semibold text-[var(--color-text)]">
+                                Full Name <span class="text-rose-600" aria-hidden="true">*</span>
+                            </label>
+                            <input id="CustomerName"
+                                   type="text"
+                                   name="CustomerName"
+                                   value="@Model.CustomerName"
+                                   required
+                                   maxlength="150"
+                                   autocomplete="name"
+                                   enterkeyhint="next"
+                                   aria-invalid="false"
+                                   data-error="name-error"
+                                   class="checkout-input w-full px-3.5 py-2.5 min-h-[44px] bg-[var(--color-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border)] rounded-xl focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]" />
+                            <div id="name-error" class="checkout-field-error items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400">
+                                <span role="img" aria-label="Error">!</span>
+                                <span>Please enter your full name.</span>
+                            </div>
                         </div>
-                        <div>
-                            <label class="block font-semibold mb-1 text-[var(--color-text)]">Mobile Phone (for pickup calls)</label>
-                            <input type="tel" name="customerPhone" required x-model="customerPhone"
-                                   class="w-full p-3 bg-white dark:bg-neutral-900 text-[var(--color-text)] border border-[var(--color-border)] rounded-xl focus:border-[var(--color-primary)] focus:outline-hidden font-medium" />
+
+                        <div class="space-y-1.5">
+                            <label for="CustomerPhone" class="block text-xs font-semibold text-[var(--color-text)]">
+                                Mobile Phone <span class="text-rose-600" aria-hidden="true">*</span>
+                            </label>
+                            <input id="CustomerPhone"
+                                   type="tel"
+                                   name="CustomerPhone"
+                                   value="@Model.CustomerPhone"
+                                   required
+                                   maxlength="40"
+                                   autocomplete="tel"
+                                   inputmode="tel"
+                                   enterkeyhint="next"
+                                   aria-describedby="phone-hint"
+                                   aria-invalid="false"
+                                   data-error="phone-error"
+                                   class="checkout-input w-full px-3.5 py-2.5 min-h-[44px] bg-[var(--color-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border)] rounded-xl focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]" />
+                            <div id="phone-error" class="checkout-field-error items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400">
+                                <span role="img" aria-label="Error">!</span>
+                                <span>Please enter a valid mobile number for pickup updates.</span>
+                            </div>
+                            <span id="phone-hint" class="block text-[11px] text-[var(--color-text-muted)]">Used only for pickup handover coordination.</span>
                         </div>
-                        <div class="sm:col-span-2">
-                            <label class="block font-semibold mb-1 text-[var(--color-text)]">Email Address</label>
-                            <input type="email" name="customerEmail" required x-model="customerEmail"
-                                   class="w-full p-3 bg-white dark:bg-neutral-900 text-[var(--color-text)] border border-[var(--color-border)] rounded-xl focus:border-[var(--color-primary)] focus:outline-hidden font-medium" />
+
+                        <div class="sm:col-span-2 space-y-1.5">
+                            <label for="CustomerEmail" class="block text-xs font-semibold text-[var(--color-text)]">
+                                Email Address <span class="text-rose-600" aria-hidden="true">*</span>
+                            </label>
+                            <input id="CustomerEmail"
+                                   type="email"
+                                   name="CustomerEmail"
+                                   value="@Model.CustomerEmail"
+                                   required
+                                   autocomplete="email"
+                                   autocorrect="off"
+                                   autocapitalize="none"
+                                   spellcheck="false"
+                                   enterkeyhint="next"
+                                   aria-invalid="false"
+                                   data-error="email-error"
+                                   class="checkout-input w-full px-3.5 py-2.5 min-h-[44px] bg-[var(--color-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border)] rounded-xl focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]" />
+                            <div id="email-error" class="checkout-field-error items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400">
+                                <span role="img" aria-label="Error">!</span>
+                                <span>Enter an email address in the format name@example.com.</span>
+                            </div>
                         </div>
                     </div>
-                </div>
+                </section>
 
-                <!-- 2. Kitchen Pickup Details -->
-                <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-7 shadow-xs space-y-4">
-                    <h2 class="text-sm font-bold uppercase tracking-wider text-[var(--color-text)] flex items-center gap-2">
-                        <span class="w-6 h-6 rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center text-xs">2</span>
+                <!-- 2. Kitchen Pickup Details & Schedule -->
+                <section class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl p-6 sm:p-7 shadow-xs space-y-5">
+                    <h2 class="text-sm font-bold uppercase tracking-wider text-[var(--color-text)] flex items-center gap-2.5">
+                        <span class="w-6 h-6 rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center text-xs font-bold">2</span>
                         <span>Direct Kitchen Pickup Counter</span>
                     </h2>
-                    <div class="p-4 bg-[var(--color-surface-subtle)] rounded-2xl border border-[var(--color-border-light)] text-xs space-y-2">
+
+                    <div class="p-4 bg-[var(--color-surface-subtle)] rounded-xl border border-[var(--color-border-light)] text-xs space-y-2">
                         <div class="flex items-start gap-2.5">
                             <svg class="w-4 h-4 text-[var(--color-primary)] shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#map-pin"></use></svg>
                             <div>
-                                <span class="font-bold text-[var(--color-text)] block">Amina's Heritage Kitchen</span>
-                                <span class="text-[var(--color-text-muted)]">Bldg 14, Road 9, Degla, Maadi, Cairo (Ground Floor Domestic Kitchen Gate)</span>
+                                <span class="font-bold text-[var(--color-text)] block">@Model.KitchenName</span>
+                                <span class="text-[var(--color-text-muted)]">@Model.KitchenAddress</span>
                             </div>
                         </div>
-                        <div class="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-medium pt-1">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#check-circle-2"></use></svg>
-                            <span>Free direct kitchen counter pickup (0.00 EGP delivery)</span>
+                        <div class="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-medium pt-0.5">
+                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#check-circle-2"></use></svg>
+                            <span>Free direct kitchen counter pickup (0.00 EGP handover fee)</span>
                         </div>
                     </div>
-                </div>
+
+                    <div class="grid grid-cols-1 gap-4">
+                        <div class="space-y-1.5">
+                            <label for="PickupSlot" class="block text-xs font-semibold text-[var(--color-text)]">Pickup Time</label>
+                            <select id="PickupSlot" name="PickupSlot"
+                                    class="w-full px-3.5 py-2.5 min-h-[44px] bg-[var(--color-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border)] rounded-xl focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]">
+                                @foreach (var slot in Model.PickupSlotOptions)
+                                {
+                                    <option value="@slot.Value" selected="@(Model.PickupSlot == slot.Value)">@slot.Label</option>
+                                }
+                            </select>
+                        </div>
+
+                        <div class="space-y-1.5">
+                            <label for="OrderNotes" class="block text-xs font-semibold text-[var(--color-text)]">Order Notes for the Chef (Optional)</label>
+                            <textarea id="OrderNotes" name="OrderNotes" rows="3" maxlength="500"
+                                      placeholder="e.g., Mild spice, pack sauces separately, call on arrival..."
+                                      class="w-full px-3.5 py-2.5 bg-[var(--color-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border)] rounded-xl focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)] resize-y">@Model.OrderNotes</textarea>
+                        </div>
+                    </div>
+                </section>
 
                 <!-- 3. Payment Method -->
-                <!-- TODO(backend): Initialize Stripe PaymentIntent / Paymob session for Card payment, or register CashOnPickup transaction -->
-                <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-7 shadow-xs space-y-4">
-                    <h2 class="text-sm font-bold uppercase tracking-wider text-[var(--color-text)] flex items-center gap-2">
-                        <span class="w-6 h-6 rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center text-xs">3</span>
+                <section class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl p-6 sm:p-7 shadow-xs space-y-4">
+                    <h2 class="text-sm font-bold uppercase tracking-wider text-[var(--color-text)] flex items-center gap-2.5">
+                        <span class="w-6 h-6 rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center text-xs font-bold">3</span>
                         <span>Payment Method</span>
                     </h2>
 
-                    <div class="space-y-3">
-                        <!-- Card (Stripe Test Mode) -->
-                        <div :class="paymentMethod === 'card' ? 'border-[var(--color-primary)] bg-[var(--color-card-bg)]' : 'border-[var(--color-border)]'"
-                             class="border rounded-2xl p-4 transition-colors">
-                            <label @@click="paymentMethod = 'card'" class="flex items-center justify-between cursor-pointer">
-                                <div class="flex items-center gap-3">
-                                    <div class="w-4 h-4 rounded-full border flex items-center justify-center"
-                                         :class="paymentMethod === 'card' ? 'border-[var(--color-primary)]' : 'border-neutral-400'">
-                                        <div x-show="paymentMethod === 'card'" class="w-2 h-2 rounded-full bg-[var(--color-primary)]"></div>
-                                    </div>
-                                    <span class="text-xs font-bold uppercase text-[var(--color-text)]">Credit Card (Stripe Test Mode)</span>
-                                </div>
-                                <svg class="w-5 h-5 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#credit-card"></use></svg>
-                            </label>
+                    <fieldset class="space-y-3">
+                        <legend class="sr-only">Select a payment method</legend>
 
-                            @* PROTOTYPE-ONLY: BEGIN — Stripe Payment Outcome Simulator *@
-                            <!-- Testing instructions buttons -->
-                            <div x-show="paymentMethod === 'card'" class="mt-3.5 pt-3 border-t border-[var(--color-border-light)] text-xs text-[var(--color-text-muted)] space-y-2">
-                                <p class="font-semibold text-[var(--color-text)]">Testing Instruction (Select simulation):</p>
-                                <div class="grid grid-cols-3 gap-2">
-                                    <button type="button" @@click="stripeSimValue = '1'"
-                                            :class="stripeSimValue === '1' ? 'border-emerald-500 bg-emerald-100 text-emerald-950 dark:bg-emerald-950/90 dark:text-emerald-100' : 'border-[var(--color-border)]'"
-                                            class="p-2.5 rounded-xl border text-[11px] font-bold text-center cursor-pointer transition-all">1: Approved</button>
-                                    <button type="button" @@click="stripeSimValue = '2'"
-                                            :class="stripeSimValue === '2' ? 'border-rose-500 bg-rose-100 text-rose-950 dark:bg-rose-950/90 dark:text-rose-100' : 'border-[var(--color-border)]'"
-                                            class="p-2.5 rounded-xl border text-[11px] font-bold text-center cursor-pointer transition-all">2: Declined</button>
-                                    <button type="button" @@click="stripeSimValue = '3'"
-                                            :class="stripeSimValue === '3' ? 'border-amber-500 bg-amber-100 text-amber-950 dark:bg-amber-950/90 dark:text-amber-100' : 'border-[var(--color-border)]'"
-                                            class="p-2.5 rounded-xl border text-[11px] font-bold text-center cursor-pointer transition-all">3: Gateway Error</button>
+                        <label for="pm-card"
+                               :class="paymentMethod === 'card' ? 'border-[var(--color-primary)] bg-[var(--color-surface-subtle)]/60' : 'border-[var(--color-border)] hover:border-[var(--color-primary)]/60'"
+                               class="flex items-center justify-between gap-4 border rounded-xl p-4 cursor-pointer transition-colors">
+                            <div class="flex items-center gap-3">
+                                <input id="pm-card"
+                                       type="radio"
+                                       name="PaymentMethod"
+                                       value="card"
+                                       x-model="paymentMethod"
+                                       class="w-4 h-4 accent-[var(--color-primary)] cursor-pointer shrink-0" />
+                                <div>
+                                    <span class="text-xs font-bold uppercase text-[var(--color-text)] block">Credit / Debit Card</span>
+                                    <span class="text-[11px] text-[var(--color-text-muted)]">Pay securely online with Visa or Mastercard.</span>
                                 </div>
                             </div>
-                            @* PROTOTYPE-ONLY: END *@
-                        </div>
+                            <svg class="w-5 h-5 text-[var(--color-text-muted)] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#credit-card"></use></svg>
+                        </label>
 
-                        <!-- Cash On Pickup -->
-                        <div :class="paymentMethod === 'cash' ? 'border-[var(--color-primary)] bg-[var(--color-card-bg)]' : 'border-[var(--color-border)]'"
-                             class="border rounded-2xl p-4 transition-colors">
-                            <label @@click="paymentMethod = 'cash'" class="flex items-center justify-between cursor-pointer">
-                                <div class="flex items-center gap-3">
-                                    <div class="w-4 h-4 rounded-full border flex items-center justify-center"
-                                         :class="paymentMethod === 'cash' ? 'border-[var(--color-primary)]' : 'border-neutral-400'">
-                                        <div x-show="paymentMethod === 'cash'" class="w-2 h-2 rounded-full bg-[var(--color-primary)]"></div>
-                                    </div>
-                                    <span class="text-xs font-bold uppercase text-[var(--color-text)]">Cash On Pickup</span>
+                        <label for="pm-cash"
+                               :class="paymentMethod === 'cash' ? 'border-[var(--color-primary)] bg-[var(--color-surface-subtle)]/60' : 'border-[var(--color-border)] hover:border-[var(--color-primary)]/60'"
+                               class="flex items-center justify-between gap-4 border rounded-xl p-4 cursor-pointer transition-colors">
+                            <div class="flex items-center gap-3">
+                                <input id="pm-cash"
+                                       type="radio"
+                                       name="PaymentMethod"
+                                       value="cash"
+                                       x-model="paymentMethod"
+                                       class="w-4 h-4 accent-[var(--color-primary)] cursor-pointer shrink-0" />
+                                <div>
+                                    <span class="text-xs font-bold uppercase text-[var(--color-text)] block">Cash On Pickup</span>
+                                    <span class="text-[11px] text-[var(--color-text-muted)]">Pay at the kitchen counter when collecting your meal.</span>
                                 </div>
-                                <svg class="w-5 h-5 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#banknote"></use></svg>
-                            </label>
-                        </div>
-                    </div>
-                </div>
+                            </div>
+                            <svg class="w-5 h-5 text-[var(--color-text-muted)] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#banknote"></use></svg>
+                        </label>
+                    </fieldset>
+                </section>
             </div>
 
             <!-- Right Column: Order Summary Card -->
-            <div class="lg:col-span-5 bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-7 shadow-xs space-y-6 lg:sticky lg:top-24">
-                <h3 class="text-base font-bold uppercase tracking-tight text-[var(--color-text)]">
-                    Order Summary
-                </h3>
-
-                <!-- Cart Items List preview -->
-                <!-- TODO(backend): Loop through Model.Cart.Items -->
-                <div class="divide-y divide-[var(--color-border-light)] text-xs space-y-2">
-                    <!-- BEGIN SAMPLE -->
-                    <div class="pt-2 flex items-center justify-between">
-                        <div>
-                            <span class="font-bold text-[var(--color-text)]">Baladi Duck Molokhia with Vermicelli Rice</span>
-                            <span class="text-[var(--color-text-muted)] text-[11px]"> × 1</span>
-                        </div>
-                        <span class="font-semibold text-[var(--color-text)]">240.00 EGP</span>
-                    </div>
-                    <div class="pt-2 flex items-center justify-between">
-                        <div>
-                            <span class="font-bold text-[var(--color-text)]">Pigeon Stuffed with Spiced Freekeh</span>
-                            <span class="text-[var(--color-text-muted)] text-[11px]"> × 1</span>
-                        </div>
-                        <span class="font-semibold text-[var(--color-text)]">270.00 EGP</span>
-                    </div>
-                    <!-- END SAMPLE -->
+            <aside class="lg:col-span-5 bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl p-6 sm:p-7 shadow-xs space-y-5 lg:sticky lg:top-24">
+                <div class="flex items-center justify-between gap-2 pb-3 border-b border-[var(--color-border-light)]">
+                    <h3 class="text-base font-bold uppercase tracking-tight text-[var(--color-text)]">
+                        Order Summary
+                    </h3>
+                    <span class="text-xs text-[var(--color-text-muted)] font-medium">
+                        @Model.Items.Sum(i => i.Quantity) @(Model.Items.Sum(i => i.Quantity) == 1 ? "item" : "items")
+                    </span>
                 </div>
 
-                <!-- Loyalty Points & Promo Code (Visual-only with TODO(backend) per Rule 7) -->
-                <!-- TODO(backend): Validate promo code and customer loyalty points redemption server-side -->
-                <div class="space-y-3 pt-2 border-t border-[var(--color-border-light)] text-xs">
-                    <label class="flex items-center justify-between p-3 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 cursor-pointer">
-                        <div class="flex items-center gap-2.5">
-                            <input type="checkbox" x-model="redeemPoints" class="rounded text-[var(--color-primary)] focus:ring-[var(--color-primary)]" />
-                            <div>
-                                <span class="font-bold text-amber-950 dark:text-amber-100 block">Redeem 340 Loyalty Points</span>
-                                <span class="text-[10px] text-amber-800 dark:text-amber-300">Save 68.00 EGP on this order</span>
+                <!-- Real Cart Items List -->
+                <div class="divide-y divide-[var(--color-border-light)] text-xs">
+                    @foreach (var item in Model.Items)
+                    {
+                        <div class="py-3 first:pt-0 flex items-start justify-between gap-3">
+                            <div class="space-y-1 min-w-0">
+                                <div class="flex items-baseline gap-2 flex-wrap">
+                                    <span class="font-bold text-[var(--color-text)]">@item.DishName</span>
+                                    <span class="px-1.5 py-0.5 rounded-md bg-[var(--color-surface-subtle)] border border-[var(--color-border-light)] text-[11px] font-semibold text-[var(--color-text-muted)] whitespace-nowrap">
+                                        Qty @item.Quantity
+                                    </span>
+                                </div>
+                                @if (item.SelectedOptions.Count > 0)
+                                {
+                                    <p class="text-[11px] text-[var(--color-text-muted)]">@string.Join(" · ", item.SelectedOptions)</p>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(item.Note))
+                                {
+                                    <p class="text-[11px] italic text-[var(--color-text-muted)]">“@item.Note”</p>
+                                }
                             </div>
+                            <span class="font-semibold text-[var(--color-text)] shrink-0 whitespace-nowrap">@item.LineTotal.ToString("N2", inv) EGP</span>
                         </div>
-                        <span class="font-bold text-amber-900 dark:text-amber-200">-68.00 EGP</span>
-                    </label>
+                    }
                 </div>
 
                 <!-- Price breakdown -->
                 <div class="border-t border-[var(--color-border)] pt-4 space-y-2 text-xs">
                     <div class="flex justify-between text-[var(--color-text-muted)]">
-                        <span>Subtotal:</span>
-                        <span>510.00 EGP</span>
+                        <span>Subtotal</span>
+                        <span>@formattedTotal EGP</span>
                     </div>
-                    <div x-show="redeemPoints" x-cloak class="flex justify-between text-amber-700 dark:text-amber-400 font-semibold">
-                        <span>Loyalty Points Discount:</span>
-                        <span>-68.00 EGP</span>
-                    </div>
-                    <div class="flex justify-between text-emerald-600 font-semibold">
-                        <span>Pickup &amp; Handover Fee:</span>
+                    <div class="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
+                        <span>Pickup &amp; Handover Fee</span>
                         <span>0.00 EGP (FREE)</span>
                     </div>
                     <div class="flex justify-between text-base font-bold text-[var(--color-primary)] border-t border-[var(--color-border-light)] pt-3">
-                        <span>Total Payable:</span>
-                        <span x-text="grandTotal.toFixed(2) + ' EGP'">510.00 EGP</span>
+                        <span>Total Payable</span>
+                        <span>@formattedTotal EGP</span>
                     </div>
                 </div>
 
-                <button type="submit"
-                        class="w-full inline-flex items-center justify-center font-medium uppercase tracking-wider transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 select-none cursor-pointer rounded-full text-xs md:text-sm px-8 py-3.5 gap-2.5 shadow-md bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-hover)] active:scale-[0.98]">
-                    <span>Place Order &amp; Confirm Pickup</span>
-                </button>
-            </div>
+                <div class="space-y-2.5 pt-1">
+                    <button type="submit"
+                            :disabled="submitting"
+                            :aria-busy="submitting"
+                            class="w-full min-h-[48px] inline-flex items-center justify-center font-semibold uppercase tracking-wider transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 select-none cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed rounded-xl text-xs md:text-sm px-6 py-3.5 gap-2.5 shadow-sm bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-hover)] active:scale-[0.99]">
+                        <svg x-show="submitting" x-cloak class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                        </svg>
+                        <span x-show="!submitting"
+                              x-text="paymentMethod === 'card' ? 'Pay @formattedTotal EGP' : 'Place Order · @formattedTotal EGP'">
+                            Pay @formattedTotal EGP
+                        </span>
+                        <span x-show="submitting" x-cloak
+                              x-text="paymentMethod === 'card' ? 'Preparing Secure Payment...' : 'Placing Order...'">
+                        </span>
+                    </button>
+
+                    <p class="flex items-center justify-center gap-1.5 text-[11px] text-[var(--color-text-muted)] text-center">
+                        <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#shield-check"></use></svg>
+                        <span>Encrypted checkout · Card details are never stored on our servers</span>
+                    </p>
+                </div>
+            </aside>
         </form>
     </div>
 </div>

@@ -1,6 +1,8 @@
 using depiR5gp.Data;
 using depiR5gp.Data.Seeding;
 using depiR5gp.Models.Users;
+using depiR5gp.Options;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using depiR5gp.Services;
 using depiR5gp.Services.Implementation;
@@ -10,6 +12,29 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Explicitly ensure User Secrets are loaded in local environments (even if ASPNETCORE_ENVIRONMENT is not Development),
+// while Azure App Service overrides them via Environment Variables (Stripe__SecretKey, Stripe__WebhookSecret, App__BaseUrl).
+builder.Configuration.AddUserSecrets<Program>(optional: true);
+
+// Configure ForwardedHeaders for Azure App Service / reverse proxy HTTPS termination
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto | ForwardedHeaders.XForwardedHost;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
+// Stripe & App:BaseUrl portable configuration (reads from user-secrets locally or Azure App Service environment variables)
+builder.Services.AddOptions<StripeOptions>()
+    .Bind(builder.Configuration.GetSection(StripeOptions.SectionName))
+    .ValidateDataAnnotations();
+
+builder.Services.AddOptions<AppUrlOptions>()
+    .Bind(builder.Configuration.GetSection(AppUrlOptions.SectionName))
+    .ValidateDataAnnotations();
+
+builder.Services.AddScoped<IStripePaymentService, StripePaymentService>();
 
 // 1. Cross-platform DB Configuration (Windows / Linux Docker / Azure)
 builder.Configuration.AddJsonFile("appsettings.Local.json", optional: true, reloadOnChange: true);
@@ -55,6 +80,7 @@ builder.Services.Configure<SecurityStampValidatorOptions>(options =>
 
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IUserManagementService, UserManagementService>();
+builder.Services.AddScoped<IChefBalanceService, ChefBalanceService>();
 builder.Services.AddScoped<IAdminDashboardService, AdminDashboardService>();
 // Register Repositories & Unit of Work
 builder.Services.AddScoped(typeof(depiR5gp.Repositories.Interfaces.IGenericRepository<>), typeof(depiR5gp.Repositories.Implementations.GenericRepository<>));
@@ -203,6 +229,7 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+app.UseForwardedHeaders();
 app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
