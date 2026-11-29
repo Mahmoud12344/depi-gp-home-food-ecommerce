@@ -154,12 +154,16 @@
                                 </svg>
                             </a>
 
-                            <a href="/Chat" @@click.stop class="chef-list-btn-chat">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <use href="#message-circle"></use>
-                                </svg>
-                                <span>Chat with Chef</span>
-                            </a>
+                            <form method="post" action="/Chat/Start" @@click.stop class="inline">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="chefId" value="@c.Id" />
+                                <button type="submit" class="chef-list-btn-chat cursor-pointer">
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <use href="#message-circle"></use>
+                                    </svg>
+                                    <span>Chat with Chef</span>
+                                </button>
+                            </form>
                         </div>
                     </div>
                 </div>

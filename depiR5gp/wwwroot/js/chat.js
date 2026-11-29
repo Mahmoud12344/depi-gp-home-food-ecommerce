@@ -1,4 +1,4 @@
-﻿(function () {
+(function () {
     'use strict';
 
     const root = document.getElementById('chat-root');
@@ -16,6 +16,7 @@
     const els = {
         list: document.getElementById('chat-conversation-list'),
         messages: document.getElementById('chat-messages'),
+        empty: document.getElementById('chat-thread-empty'),
         typing: document.getElementById('chat-typing'),
         form: document.getElementById('chat-form'),
         input: document.getElementById('chat-input'),
@@ -85,6 +86,23 @@
         if (!els.banner) return;
         els.banner.textContent = text || '';
         els.banner.classList.toggle('hidden', !text);
+        els.banner.classList.toggle('is-hidden', !text);
+    }
+
+    function dateKey(iso) {
+        const d = new Date(iso);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function formatDateLabel(iso) {
+        const d = new Date(iso);
+        const now = new Date();
+        const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+        const target = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+        const diffDays = Math.round((today - target) / 86400000);
+        if (diffDays === 0) return 'Today';
+        if (diffDays === 1) return 'Yesterday';
+        return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined });
     }
 
     // ───────── message rendering ─────────
@@ -92,30 +110,29 @@
 
     function renderAttachment(a, mine) {
         if (a.isImage) {
-            const link = el('a', 'block');
+            const link = el('a', 'hc-chat-thumb-link');
             link.href = a.url;
             link.target = '_blank';
             link.rel = 'noopener';
-            const img = el('img', 'rounded-xl max-h-60 max-w-full object-cover');
+            const img = el('img', 'hc-chat-thumb');
             img.src = a.url;
             img.alt = a.fileName;
             img.loading = 'lazy';
             link.appendChild(img);
             return link;
         }
-        const link = el('a', 'flex items-center gap-2 p-2 rounded-xl border ' +
-            (mine ? 'border-white/30 hover:bg-white/10' : 'border-[var(--color-border)] hover:bg-[var(--color-surface-subtle)]'));
+        const link = el('a', 'hc-chat-file-card');
         link.href = a.url;
         link.setAttribute('download', a.fileName);
         link.appendChild(icon('file-text', 'w-4 h-4 shrink-0'));
         const info = el('span', 'min-w-0');
-        info.appendChild(el('span', 'block truncate font-semibold', a.fileName));
-        info.appendChild(el('span', 'block text-[10px] opacity-70', formatSize(a.sizeBytes)));
+        info.appendChild(el('span', 'block truncate font-semibold text-xs', a.fileName));
+        info.appendChild(el('span', 'block text-[11px] opacity-75', formatSize(a.sizeBytes)));
         link.appendChild(info);
         return link;
     }
 
-        function paintStatus(node, status) {
+    function paintStatus(node, status) {
         const holder = node.querySelector('[data-status]');
         if (!holder) return;
         if ((STATUS_RANK[status] ?? 0) < (STATUS_RANK[holder.dataset.status] ?? 0)) return; // never downgrade
@@ -129,33 +146,57 @@
 
     function renderMessage(m) {
         const mine = m.senderUserId === viewerId;
-        const wrap = el('div', 'flex flex-col text-xs ' + (mine ? 'items-end' : 'items-start'));
+        const wrap = el('div', 'hc-chat-msg-row ' + (mine ? 'is-mine' : 'is-theirs'));
         wrap.dataset.messageId = m.id;
+        wrap.dataset.senderId = m.senderUserId;
+        wrap.dataset.dateKey = dateKey(m.sentAt);
+        wrap.dataset.sentAt = m.sentAt;
         wrap.dataset.mine = String(mine);
 
-        const bubble = el('div', 'p-3.5 rounded-2xl max-w-md shadow-2xs space-y-1 ' + (mine
-            ? 'bg-[var(--color-primary)] text-white rounded-ee-xs'
-            : 'bg-[var(--color-card-bg)] text-[var(--color-text)] border border-[var(--color-border-light)] rounded-es-xs'));
+        const bubble = el('div', 'hc-chat-bubble');
 
         if (readOnly && senderNames[m.senderUserId]) {
-            bubble.appendChild(el('p', 'text-[10px] font-bold opacity-80', senderNames[m.senderUserId]));
+            bubble.appendChild(el('p', 'text-[11px] font-bold opacity-80', senderNames[m.senderUserId]));
         }
         (m.attachments || []).forEach(a => bubble.appendChild(renderAttachment(a, mine)));
-        if (m.text) bubble.appendChild(el('p', 'leading-relaxed whitespace-pre-wrap break-words', m.text));
+        if (m.text) bubble.appendChild(el('p', 'm-0', m.text));
 
-        const meta = el('div', 'flex items-center justify-end gap-1 text-[9px] ' +
-            (mine ? 'text-white/70' : 'text-[var(--color-text-muted)]'));
+        wrap.appendChild(bubble);
+
+        const meta = el('div', 'hc-chat-msg-meta');
         meta.appendChild(el('span', null, fmtTime(m.sentAt)));
         if (mine || readOnly) {
-            const status = el('span', 'inline-flex');
+            const status = el('span', 'hc-chat-msg-status');
             status.dataset.status = '';
             meta.appendChild(status);
         }
-        bubble.appendChild(meta);
-        wrap.appendChild(bubble);
+        wrap.appendChild(meta);
 
         paintStatus(wrap, m.status);
         return wrap;
+    }
+
+    function refreshGroupingAndDates() {
+        if (!els.messages) return;
+        els.messages.querySelectorAll('[data-date-pill]').forEach(p => p.remove());
+
+        let prevSender = null;
+        let prevDate = null;
+        els.messages.querySelectorAll('[data-message-id]').forEach(row => {
+            const key = row.dataset.dateKey;
+            const sender = row.dataset.senderId;
+
+            if (key !== prevDate) {
+                const pill = el('div', 'hc-chat-date-pill', formatDateLabel(row.dataset.sentAt));
+                pill.dataset.datePill = key;
+                els.messages.insertBefore(pill, row);
+                row.classList.remove('is-grouped');
+                prevDate = key;
+            } else {
+                row.classList.toggle('is-grouped', sender === prevSender);
+            }
+            prevSender = sender;
+        });
     }
 
     function isNearBottom() {
@@ -169,6 +210,7 @@
 
     function upsertMessage(m) {
         if (!els.messages || m.conversationId !== conversationId) return;
+        if (els.empty) els.empty.classList.add('hidden');
 
         const existing = nodes.get(m.id);
         if (existing) { paintStatus(existing, m.status); return; }
@@ -182,6 +224,7 @@
             if (parseInt(sibling.dataset.messageId, 10) > m.id) { before = sibling; break; }
         }
         els.messages.insertBefore(node, before);
+        refreshGroupingAndDates();
 
         if (before === null && (stick || m.senderUserId === viewerId)) scrollToBottom();
     }
@@ -200,7 +243,9 @@
         badge.textContent = String(count);
         badge.dataset.count = String(count);
         badge.classList.toggle('hidden', count <= 0);
+        badge.classList.toggle('is-hidden', count <= 0);
         badge.classList.toggle('inline-flex', count > 0);
+        item.classList.toggle('has-unread', count > 0);
     }
 
     function clearBadge(convId) {
@@ -283,7 +328,7 @@
         if (p.conversationId !== conversationId || p.userId === viewerId || !els.typing) return;
         clearTimeout(remoteTypingTimer);
         if (p.isTyping) {
-            els.typing.classList.remove('hidden');
+            els.typing.classList.remove('hidden', 'is-hidden');
             remoteTypingTimer = setTimeout(hideTyping, 4000);
         } else {
             hideTyping();
@@ -310,7 +355,9 @@
     let remoteTypingTimer = null;
     let lastTypingSent = 0;
 
-    function hideTyping() { if (els.typing) els.typing.classList.add('hidden'); }
+    function hideTyping() {
+        if (els.typing) els.typing.classList.add('hidden', 'is-hidden');
+    }
 
     function notifyTyping() {
         const now = Date.now();
@@ -327,7 +374,23 @@
 
     // ───────── composer ─────────
     if (els.form && !readOnly) {
-        els.input.addEventListener('input', () => { if (els.input.value) notifyTyping(); });
+        function syncComposer() {
+            els.input.style.height = 'auto';
+            els.input.style.height = Math.min(els.input.scrollHeight, 140) + 'px';
+            if (els.send) els.send.disabled = !els.input.value.trim();
+        }
+
+        els.input.addEventListener('input', () => {
+            syncComposer();
+            if (els.input.value.trim()) notifyTyping();
+        });
+
+        els.input.addEventListener('keydown', e => {
+            if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+                e.preventDefault();
+                if (els.input.value.trim()) els.form.requestSubmit();
+            }
+        });
 
         els.form.addEventListener('submit', async e => {
             e.preventDefault();
@@ -335,6 +398,7 @@
             if (!text) return;
 
             els.input.value = '';
+            syncComposer();
             clearTimeout(typingTimer);
             lastTypingSent = 0;
             invokeQuiet('Typing', conversationId, false);
@@ -344,9 +408,12 @@
                 await connection.invoke('SendMessage', conversationId, text);
             } catch (err) {
                 els.input.value = text;
+                syncComposer();
                 toast(errorText(err), 'error');
             }
         });
+
+        syncComposer();
 
         els.attach.addEventListener('click', () => els.fileInput.click());
 
@@ -379,7 +446,7 @@
             } catch (err) {
                 toast(err.message, 'error');
             } finally {
-                els.send.disabled = false;
+                syncComposer();
                 els.attach.disabled = false;
             }
         });

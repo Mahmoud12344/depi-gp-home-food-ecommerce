@@ -26,7 +26,8 @@ public class ConversationRepository(ApplicationDbContext context) : GenericRepos
     {
         return await _context.Conversations
             .AsNoTracking()
-            .Where(c => c.CustomerUserId == userId || c.ChefProfile.UserId == userId)
+            .Where(c => (c.CustomerUserId == userId || c.ChefProfile.UserId == userId)
+                        && c.Messages.Any())
             .OrderByDescending(c => c.LastMessageAt ?? c.CreatedAt)
             .Select(c => new ConversationListItemVM
             {
