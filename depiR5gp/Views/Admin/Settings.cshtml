@@ -22,29 +22,63 @@
     <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-8">
         <!-- TAB 5: Platform Settings -->
         <!-- TODO(backend): Bind PlatformSettings.CommissionRate and wire Save Rate form submission endpoint -->
-        <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-8 max-w-xl shadow-xs space-y-6">
+        <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-8 max-w-2xl shadow-xs space-y-6">
             <h3 class="text-sm font-bold uppercase tracking-wider text-[var(--color-text)]">
-                Global Platform Parameters
+                Global Platform &amp; Loyalty Parameters
             </h3>
 
-            <form method="post" action="/Admin/Settings" class="space-y-2 text-xs">
+            <form method="post" action="/Admin/Settings" class="space-y-4 text-xs">
                 @Html.AntiForgeryToken()
-                <label class="block font-semibold">Standard Platform Commission Rate (%)</label>
-                <div class="flex items-center gap-3">
+                <div>
+                    <label class="block font-semibold mb-1.5">Standard Platform Commission Rate (%)</label>
                     <input type="number"
                            name="CommissionRate"
+                           step="0.1"
                            min="5"
                            max="35"
                            x-model="commissionRate"
-                           class="w-24 p-2.5 bg-white dark:bg-neutral-900 text-[var(--color-text)] border border-[var(--color-border)] rounded-xl font-bold" />
+                           class="w-32 p-2.5 bg-white dark:bg-neutral-900 text-[var(--color-text)] border border-[var(--color-border)] rounded-xl font-bold" />
+                    <p class="text-[11px] text-[var(--color-text-muted)] mt-1">
+                        Agreed baseline for verified home kitchen orders across Cairo &amp; Giza.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-[var(--color-border-light)]">
+                    <div>
+                        <label class="block font-semibold mb-1.5">Max Points Cap (%)</label>
+                        <input type="number"
+                               name="PointsCapPercent"
+                               min="0"
+                               max="100"
+                               value="@(Model?.PointsCapPercent ?? 50)"
+                               class="w-full p-2.5 bg-white dark:bg-neutral-900 text-[var(--color-text)] border border-[var(--color-border)] rounded-xl font-bold" />
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1.5">EGP per 1 Pt Earned</label>
+                        <input type="number"
+                               name="EgpPerPointEarned"
+                               min="1"
+                               max="1000"
+                               value="@(Model?.EgpPerPointEarned ?? 10)"
+                               class="w-full p-2.5 bg-white dark:bg-neutral-900 text-[var(--color-text)] border border-[var(--color-border)] rounded-xl font-bold" />
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1.5">Value per Point (EGP)</label>
+                        <input type="number"
+                               name="EgpValuePerPoint"
+                               step="0.01"
+                               min="0.01"
+                               value="@((Model?.EgpValuePerPoint ?? 0.20m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))"
+                               class="w-full p-2.5 bg-white dark:bg-neutral-900 text-[var(--color-text)] border border-[var(--color-border)] rounded-xl font-bold" />
+                    </div>
+                </div>
+
+                <div class="pt-1">
                     <button type="submit"
-                            class="bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold uppercase tracking-wider px-4 py-2.5 rounded-full transition-colors cursor-pointer">
-                        Save Rate
+                            class="bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold uppercase tracking-wider px-5 py-2.5 rounded-full transition-colors cursor-pointer">
+                        Save Settings
                     </button>
                 </div>
-                <p class="text-[11px] text-[var(--color-text-muted)] mt-1">
-                    Agreed baseline for verified home kitchen orders across Cairo &amp; Giza.
-                </p>
             </form>
         </div>
 

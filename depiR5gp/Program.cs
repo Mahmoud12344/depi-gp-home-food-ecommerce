@@ -80,6 +80,7 @@ builder.Services.Configure<SecurityStampValidatorOptions>(options =>
 
 builder.Services.AddMemoryCache();
 builder.Services.AddScoped<IUserManagementService, UserManagementService>();
+builder.Services.AddScoped<ILoyaltyPointsService, LoyaltyPointsService>();
 builder.Services.AddScoped<IChefBalanceService, ChefBalanceService>();
 builder.Services.AddScoped<IAdminDashboardService, AdminDashboardService>();
 // Register Repositories & Unit of Work
@@ -172,7 +173,7 @@ try
                     [changed_at] datetime2 NOT NULL,
                     [reason] nvarchar(200) NULL,
                     CONSTRAINT [PK_UserStatusHistories] PRIMARY KEY ([id]),
-                    CONSTRAINT [CK_UserStatusHistories_status] CHECK (status IN ('Active', 'Suspended', 'Deleted')),
+                    CONSTRAINT [CK_UserStatusHistories_status] CHECK (status IN ('Active', 'Suspended', 'Deleted', 'SuspensionPending')),
                     CONSTRAINT [FK_UserStatusHistories_AppUsers_changed_by_user_id] FOREIGN KEY ([changed_by_user_id]) REFERENCES [AppUsers] ([id]) ON DELETE NO ACTION,
                     CONSTRAINT [FK_UserStatusHistories_AppUsers_user_id] FOREIGN KEY ([user_id]) REFERENCES [AppUsers] ([id]) ON DELETE NO ACTION
                 );

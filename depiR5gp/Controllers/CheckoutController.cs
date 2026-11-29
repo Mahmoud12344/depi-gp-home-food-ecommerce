@@ -19,6 +19,7 @@ public class CheckoutController(
     ApplicationDbContext context,
     UserManager<AppUser> userManager,
     IStripePaymentService stripePaymentService,
+    ILoyaltyPointsService loyaltyPointsService,
     ILogger<CheckoutController> logger) : Controller
 {
     [HttpGet]
@@ -39,7 +40,11 @@ public class CheckoutController(
             return RedirectToAction("Index", "Cart");
         }
 
-        var vm = BuildCheckoutPageVM(cart, user);
+        var settings = await context.PlatformSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync() ?? new Models.Platform.PlatformSettings();
+
+        var vm = BuildCheckoutPageVM(cart, user, settings, loyaltyPointsService);
         return View(vm);
     }
 
@@ -79,7 +84,10 @@ public class CheckoutController(
 
         // Validate dish and kitchen availability
         var chef = cart.ChefProfile;
-        if (chef.Status != "Approved" || chef.User.Status != UserStatus.Active || !chef.IsAcceptingOrders)
+        bool asapOpen = ChefAvailabilityHelper.IsOpenForAsap(chef);
+        var validSlots = BuildPickupSlotOptions(chef);
+
+        if (chef.Status != "Approved" || chef.User.Status != UserStatus.Active || validSlots.Count == 0)
         {
             ModelState.AddModelError(string.Empty, "This kitchen is currently unavailable for new orders.");
         }
@@ -92,35 +100,44 @@ public class CheckoutController(
             }
         }
 
-        var validSlots = BuildPickupSlotOptions(chef.WorkingHours);
-        string selectedSlot = string.IsNullOrWhiteSpace(model.PickupSlot) ? "ASAP" : model.PickupSlot.Trim();
-        if (!validSlots.Any(s => string.Equals(s.Value, selectedSlot, StringComparison.Ordinal)))
+        string selectedSlot = string.IsNullOrWhiteSpace(model.PickupSlot) ? (asapOpen ? "ASAP" : (validSlots.FirstOrDefault()?.Value ?? "ASAP")) : model.PickupSlot.Trim();
+        if (string.Equals(selectedSlot, "ASAP", StringComparison.OrdinalIgnoreCase) && !asapOpen)
         {
-            selectedSlot = "ASAP";
+            ModelState.AddModelError(nameof(model.PickupSlot), "ASAP pickup is currently closed. Please select a scheduled pickup slot during kitchen hours.");
         }
+        else if (!validSlots.Any(s => string.Equals(s.Value, selectedSlot, StringComparison.Ordinal)))
+        {
+            ModelState.AddModelError(nameof(model.PickupSlot), "Please select a valid pickup time slot.");
+        }
+
+        var settings = await context.PlatformSettings
+            .AsNoTracking()
+            .FirstOrDefaultAsync() ?? new Models.Platform.PlatformSettings();
 
         if (!ModelState.IsValid)
         {
-            var vm = BuildCheckoutPageVM(cart, user);
+            var vm = BuildCheckoutPageVM(cart, user, settings, loyaltyPointsService);
             vm.CustomerName = model.CustomerName;
             vm.CustomerPhone = model.CustomerPhone;
             vm.CustomerEmail = model.CustomerEmail;
             vm.PickupSlot = selectedSlot;
             vm.OrderNotes = model.OrderNotes;
             vm.PaymentMethod = isCard ? "card" : "cash";
+            vm.UsePoints = model.UsePoints;
             return View(vm);
         }
 
         // D13 / D13b: Snapshot current global commission rate from PlatformSettings
-        decimal commissionRate = await context.PlatformSettings
-            .AsNoTracking()
-            .Select(s => (decimal?)s.CommissionRate)
-            .FirstOrDefaultAsync() ?? 0.1500m;
+        decimal commissionRate = settings.CommissionRate;
         if (commissionRate > 1m) commissionRate = Math.Round(commissionRate / 100m, 4);
 
         decimal subtotal = cart.Items.Sum(i => i.Quantity * GetUnitPrice(i));
-        decimal commissionAmount = Math.Round(subtotal * commissionRate, 2, MidpointRounding.AwayFromZero);
-        decimal total = subtotal;
+        var (pointsToRedeem, pointsDiscount) = model.UsePoints
+            ? loyaltyPointsService.CalculateRedemption(subtotal, user.PointsBalance, settings)
+            : (0, 0m);
+
+        decimal total = Math.Max(0m, Math.Round(subtotal - pointsDiscount, 2, MidpointRounding.AwayFromZero));
+        decimal commissionAmount = Math.Round(total * commissionRate, 2, MidpointRounding.AwayFromZero);
 
         string reference = $"HC-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
         string normalizedMethod = isCard ? "Card" : "Cash";
@@ -133,7 +150,7 @@ public class CheckoutController(
             Reference = reference,
             SubmissionToken = submissionToken,
             Subtotal = subtotal,
-            PointsDiscount = 0.00m,
+            PointsDiscount = pointsDiscount,
             Total = total,
             CommissionRate = commissionRate,
             CommissionAmount = commissionAmount,
@@ -194,6 +211,11 @@ public class CheckoutController(
         context.Orders.Add(order);
         await context.SaveChangesAsync();
 
+        if (pointsToRedeem > 0)
+        {
+            await loyaltyPointsService.RecordRedemptionAsync(order, user, pointsToRedeem);
+        }
+
         if (isCard)
         {
             try
@@ -215,13 +237,14 @@ public class CheckoutController(
                 await context.SaveChangesAsync();
 
                 ModelState.AddModelError(string.Empty, "Online card payment is temporarily unavailable due to a connection issue. Please try again in a moment or select Cash On Pickup.");
-                var retryVm = BuildCheckoutPageVM(cart, user);
+                var retryVm = BuildCheckoutPageVM(cart, user, settings, loyaltyPointsService);
                 retryVm.CustomerName = model.CustomerName;
                 retryVm.CustomerPhone = model.CustomerPhone;
                 retryVm.CustomerEmail = model.CustomerEmail;
                 retryVm.PickupSlot = selectedSlot;
                 retryVm.OrderNotes = model.OrderNotes;
                 retryVm.PaymentMethod = "card";
+                retryVm.UsePoints = model.UsePoints;
                 return View(retryVm);
             }
         }
@@ -249,7 +272,11 @@ public class CheckoutController(
     private static decimal GetUnitPrice(Models.Cart.CartItem item) =>
         item.Dish.Price + item.Options.Sum(o => o.DishOption?.ExtraPrice ?? 0m);
 
-    private static CheckoutPageVM BuildCheckoutPageVM(Models.Cart.Cart cart, AppUser user)
+    private static CheckoutPageVM BuildCheckoutPageVM(
+        Models.Cart.Cart cart,
+        AppUser user,
+        Models.Platform.PlatformSettings settings,
+        ILoyaltyPointsService loyaltyPointsService)
     {
         var items = cart.Items.OrderBy(i => i.Id).Select(x => new CheckoutItemVM
         {
@@ -266,6 +293,9 @@ public class CheckoutController(
                 .ToList()
         }).ToList();
 
+        decimal subtotal = items.Sum(i => i.LineTotal);
+        var (maxPts, maxDiscount) = loyaltyPointsService.CalculateRedemption(subtotal, user.PointsBalance, settings);
+
         return new CheckoutPageVM
         {
             SubmissionToken = Guid.NewGuid().ToString("N"),
@@ -275,25 +305,31 @@ public class CheckoutController(
             CustomerName = $"{user.FirstName} {user.LastName}".Trim(),
             CustomerPhone = user.PhoneNumber ?? string.Empty,
             CustomerEmail = user.Email ?? string.Empty,
-            Subtotal = items.Sum(i => i.LineTotal),
+            Subtotal = subtotal,
+            AvailablePointsBalance = user.PointsBalance,
+            MaxRedeemablePoints = maxPts,
+            MaxPointsDiscountEgp = maxDiscount,
+            PointsCapPercent = settings.PointsCapPercent,
             Items = items,
-            PickupSlotOptions = BuildPickupSlotOptions(cart.ChefProfile.WorkingHours)
+            PickupSlotOptions = BuildPickupSlotOptions(cart.ChefProfile)
         };
     }
 
-    private static List<PickupSlotOptionVM> BuildPickupSlotOptions(ICollection<ChefWorkingHours> workingHours)
+    private static List<PickupSlotOptionVM> BuildPickupSlotOptions(ChefProfile chef)
     {
-        var options = new List<PickupSlotOptionVM>
+        var options = new List<PickupSlotOptionVM>();
+        if (ChefAvailabilityHelper.IsOpenForAsap(chef))
         {
-            new() { Value = "ASAP", Label = "ASAP (Freshly prepared, ~45 mins)" }
-        };
+            options.Add(new() { Value = "ASAP", Label = "ASAP (Freshly prepared, ~45 mins)" });
+        }
 
+        var workingHours = chef.WorkingHours;
         if (workingHours.Count == 0)
         {
             return options;
         }
 
-        var now = DateTime.Now;
+        var now = ChefAvailabilityHelper.GetCairoNow();
         var hoursByDay = workingHours.ToDictionary(w => w.DayOfWeek);
 
         for (int dayOffset = 0; dayOffset < 7; dayOffset++)

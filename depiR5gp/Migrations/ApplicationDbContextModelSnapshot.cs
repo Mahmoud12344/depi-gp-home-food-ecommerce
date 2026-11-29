@@ -439,6 +439,10 @@ namespace depiR5gp.Migrations
                         .HasColumnType("nvarchar(150)")
                         .HasColumnName("kitchen_name");
 
+                    b.Property<bool?>("ManualAvailabilityOverride")
+                        .HasColumnType("bit")
+                        .HasColumnName("manual_availability_override");
+
                     b.Property<string>("PhotoUrl")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)")
@@ -1234,6 +1238,25 @@ namespace depiR5gp.Migrations
                         .HasDefaultValue(0.1500m)
                         .HasColumnName("commission_rate");
 
+                    b.Property<int>("EgpPerPointEarned")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(10)
+                        .HasColumnName("egp_per_point_earned");
+
+                    b.Property<decimal>("EgpValuePerPoint")
+                        .ValueGeneratedOnAdd()
+                        .HasPrecision(10, 4)
+                        .HasColumnType("decimal(10,4)")
+                        .HasDefaultValue(0.2000m)
+                        .HasColumnName("egp_value_per_point");
+
+                    b.Property<int>("PointsCapPercent")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(50)
+                        .HasColumnName("points_cap_percent");
+
                     b.Property<int>("RefundWindowHours")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")
@@ -1786,7 +1809,7 @@ namespace depiR5gp.Migrations
 
                     b.ToTable("UserStatusHistories", null, t =>
                         {
-                            t.HasCheckConstraint("CK_UserStatusHistories_status", "status IN ('Active', 'Suspended', 'Deleted')");
+                            t.HasCheckConstraint("CK_UserStatusHistories_status", "status IN ('Active', 'Suspended', 'Deleted', 'SuspensionPending')");
                         });
                 });
 

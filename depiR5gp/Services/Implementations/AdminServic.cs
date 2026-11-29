@@ -12,11 +12,16 @@ namespace depiR5gp.Services.Implementation
     {
         private readonly IUnitOfWork _unitOfWork;
         private readonly IStripePaymentService _stripePaymentService;
+        private readonly ILoyaltyPointsService _loyaltyPointsService;
 
-        public AdminService(IUnitOfWork unitOfWork, IStripePaymentService stripePaymentService)
+        public AdminService(
+            IUnitOfWork unitOfWork,
+            IStripePaymentService stripePaymentService,
+            ILoyaltyPointsService loyaltyPointsService)
         {
             _unitOfWork = unitOfWork;
             _stripePaymentService = stripePaymentService;
+            _loyaltyPointsService = loyaltyPointsService;
         }
 
         public async Task<List<ChefProfile>> GetChefApplicationsAsync(string? status = null)
@@ -37,6 +42,7 @@ namespace depiR5gp.Services.Implementation
             chefProfile.Status = "Approved";
             chefProfile.ApprovalNotes = approvalNotes?.Trim();
             chefProfile.RejectionReason = null;
+            chefProfile.IsAcceptingOrders = true;
 
             _unitOfWork.Chefs.Update(chefProfile);
             await _unitOfWork.SaveChangesAsync();
@@ -94,6 +100,7 @@ namespace depiR5gp.Services.Implementation
             }
 
             await _unitOfWork.SaveChangesAsync();
+            await _loyaltyPointsService.HandleApprovedCardRefundAsync(refund.OrderId);
             return (true, $"Refund for Order #{refund.Order.Reference} ({refund.Amount:N2} EGP) processed in Stripe ({refundId}).");
         }
 

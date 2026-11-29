@@ -32,6 +32,11 @@ public sealed class CheckoutPageVM
     public string? OrderNotes { get; set; }
     public string PaymentMethod { get; set; } = "card";
     public decimal Subtotal { get; set; }
+    public int AvailablePointsBalance { get; set; }
+    public int MaxRedeemablePoints { get; set; }
+    public decimal MaxPointsDiscountEgp { get; set; }
+    public int PointsCapPercent { get; set; } = 50;
+    public bool UsePoints { get; set; }
     public List<CheckoutItemVM> Items { get; set; } = [];
     public List<PickupSlotOptionVM> PickupSlotOptions { get; set; } = [];
 }
@@ -58,6 +63,8 @@ public sealed class CheckoutSubmitVM
 
     [Required]
     public string PaymentMethod { get; set; } = "card";
+
+    public bool UsePoints { get; set; }
 
     [StringLength(64)]
     public string? SubmissionToken { get; set; }

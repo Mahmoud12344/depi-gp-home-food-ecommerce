@@ -18,7 +18,9 @@ public class ChefDashboardController(
     IFileService fileService,
     IChefService chefService,
     IChefBalanceService chefBalanceService,
-    IStripePaymentService stripePaymentService) : Controller
+    IStripePaymentService stripePaymentService,
+    IUserManagementService userManagementService,
+    ILoyaltyPointsService loyaltyPointsService) : Controller
 {
     private static readonly string[] DayNames =
         ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -345,6 +347,11 @@ public class ChefDashboardController(
         }
 
         await context.SaveChangesAsync();
+        if (string.Equals(order.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase))
+        {
+            await loyaltyPointsService.AwardOrderEarnedPointsAsync(order.Id);
+        }
+        await userManagementService.CompleteDeferredChefSuspensionIfReadyAsync(order.ChefProfileId);
         TempData["SuccessMessage"] = $"Order #{order.Reference} has been force-completed.";
         return RedirectToAction(nameof(Orders));
     }
@@ -842,7 +849,10 @@ public class ChefDashboardController(
                 : RedirectToAction("Index", "Dashboard");
         }
 
-        chef.IsAcceptingOrders = !chef.IsAcceptingOrders;
+        bool currentlyOpen = ChefAvailabilityHelper.IsOpenForAsap(chef);
+        bool nextState = !currentlyOpen;
+        chef.ManualAvailabilityOverride = nextState;
+        chef.IsAcceptingOrders = nextState;
         await context.SaveChangesAsync();
 
         var msg = chef.IsAcceptingOrders

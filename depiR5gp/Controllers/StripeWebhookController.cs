@@ -1,5 +1,6 @@
 using depiR5gp.Data;
 using depiR5gp.Options;
+using depiR5gp.Services.Interfaces;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -14,6 +15,7 @@ namespace depiR5gp.Controllers;
 public class StripeWebhookController(
     ApplicationDbContext context,
     IOptions<StripeOptions> stripeOptions,
+    ILoyaltyPointsService loyaltyPointsService,
     ILogger<StripeWebhookController> logger) : ControllerBase
 {
     private readonly StripeOptions _stripeOptions = stripeOptions.Value;
@@ -110,6 +112,7 @@ public class StripeWebhookController(
                 }
 
                 await context.SaveChangesAsync(cancellationToken);
+                await loyaltyPointsService.AwardOrderEarnedPointsAsync(order.Id, cancellationToken);
             }
         }
         else if (string.Equals(stripeEvent.Type, EventTypes.CheckoutSessionExpired, StringComparison.Ordinal))
@@ -122,6 +125,7 @@ public class StripeWebhookController(
                     order.Payment.Status = "Expired";
                 }
                 await context.SaveChangesAsync(cancellationToken);
+                await loyaltyPointsService.AwardOrderEarnedPointsAsync(order.Id, cancellationToken);
             }
         }
 

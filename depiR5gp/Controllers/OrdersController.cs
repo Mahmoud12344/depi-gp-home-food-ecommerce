@@ -15,7 +15,9 @@ namespace depiR5gp.Controllers;
 public class OrdersController(
     ApplicationDbContext context,
     UserManager<AppUser> userManager,
-    IStripePaymentService stripePaymentService) : Controller
+    IStripePaymentService stripePaymentService,
+    IUserManagementService userManagementService,
+    ILoyaltyPointsService loyaltyPointsService) : Controller
 {
     public async Task<IActionResult> Confirmation(int id, string? session_id = null)
     {
@@ -103,6 +105,7 @@ public class OrdersController(
         }
 
         await context.SaveChangesAsync();
+        await loyaltyPointsService.AwardOrderEarnedPointsAsync(order.Id);
     }
 
     [HttpPost]
@@ -204,6 +207,11 @@ public class OrdersController(
         }
 
         await context.SaveChangesAsync();
+        if (string.Equals(order.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase))
+        {
+            await loyaltyPointsService.AwardOrderEarnedPointsAsync(order.Id);
+        }
+        await userManagementService.CompleteDeferredChefSuspensionIfReadyAsync(order.ChefProfileId);
         TempData["SuccessMessage"] = $"Order #{order.Reference} marked as Completed. Enjoy your meal!";
         return RedirectToAction(nameof(Track), new { id = orderId });
     }

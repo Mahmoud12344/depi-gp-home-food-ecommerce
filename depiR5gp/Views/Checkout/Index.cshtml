@@ -26,6 +26,11 @@
 
 <div x-data="{
     paymentMethod: '@Model.PaymentMethod',
+    usePoints: @(Model.UsePoints ? "true" : "false"),
+    subtotal: @Model.Subtotal.ToString("0.00", inv),
+    maxDiscount: @Model.MaxPointsDiscountEgp.ToString("0.00", inv),
+    get activeDiscount() { return this.usePoints ? this.maxDiscount : 0; },
+    get finalTotal() { return Math.max(0, this.subtotal - this.activeDiscount).toFixed(2); },
     submitting: false,
     handleSubmit(e) {
         if (this.submitting) {
@@ -290,11 +295,38 @@
                     }
                 </div>
 
+                <!-- Loyalty Points Redemption -->
+                @if (Model.MaxRedeemablePoints > 0)
+                {
+                    <div class="p-3.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-subtle)]/70 text-xs">
+                        <label for="UsePointsSwitch" class="flex items-center justify-between gap-3 cursor-pointer">
+                            <div>
+                                <div class="font-bold text-[var(--color-text)]">
+                                    Redeem @Model.MaxRedeemablePoints pts (&minus;@Model.MaxPointsDiscountEgp.ToString("N2", inv) EGP)
+                                </div>
+                                <div class="text-[11px] text-[var(--color-text-muted)]">
+                                    Balance: @Model.AvailablePointsBalance pts · Up to @Model.PointsCapPercent% of subtotal
+                                </div>
+                            </div>
+                            <input id="UsePointsSwitch"
+                                   type="checkbox"
+                                   name="UsePoints"
+                                   value="true"
+                                   x-model="usePoints"
+                                   class="w-4 h-4 rounded accent-[var(--color-primary)] cursor-pointer shrink-0" />
+                        </label>
+                    </div>
+                }
+
                 <!-- Price breakdown -->
                 <div class="border-t border-[var(--color-border)] pt-4 space-y-2 text-xs">
                     <div class="flex justify-between text-[var(--color-text-muted)]">
                         <span>Subtotal</span>
                         <span>@formattedTotal EGP</span>
+                    </div>
+                    <div x-show="usePoints && activeDiscount > 0" x-cloak class="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
+                        <span>Loyalty Points Discount</span>
+                        <span x-text="`-${activeDiscount.toFixed(2)} EGP`"></span>
                     </div>
                     <div class="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
                         <span>Pickup &amp; Handover Fee</span>
@@ -302,7 +334,7 @@
                     </div>
                     <div class="flex justify-between text-base font-bold text-[var(--color-primary)] border-t border-[var(--color-border-light)] pt-3">
                         <span>Total Payable</span>
-                        <span>@formattedTotal EGP</span>
+                        <span x-text="`${finalTotal} EGP`">@formattedTotal EGP</span>
                     </div>
                 </div>
 
@@ -316,7 +348,7 @@
                             <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
                         </svg>
                         <span x-show="!submitting"
-                              x-text="paymentMethod === 'card' ? 'Pay @formattedTotal EGP' : 'Place Order · @formattedTotal EGP'">
+                              x-text="paymentMethod === 'card' ? `Pay ${finalTotal} EGP` : `Place Order · ${finalTotal} EGP`">
                             Pay @formattedTotal EGP
                         </span>
                         <span x-show="submitting" x-cloak

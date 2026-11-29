@@ -171,6 +171,9 @@ public class AdminController : Controller
     public async Task<IActionResult> Settings(
         string? actionType,
         decimal? commissionRate,
+        int? pointsCapPercent,
+        int? egpPerPointEarned,
+        decimal? egpValuePerPoint,
         string? question,
         string? category,
         string? answer,
@@ -226,6 +229,16 @@ public class AdminController : Controller
             return RedirectToAction(nameof(Settings));
         }
 
+        int capPct = pointsCapPercent ?? 50;
+        int egpPerPt = egpPerPointEarned ?? 10;
+        decimal valPerPt = egpValuePerPoint ?? 0.20m;
+
+        if (capPct is < 0 or > 100 || egpPerPt <= 0 || valPerPt <= 0m)
+        {
+            TempData["ErrorMessage"] = "Loyalty parameters must be positive (cap 0-100%, EGP per point > 0, point value > 0).";
+            return RedirectToAction(nameof(Settings));
+        }
+
         decimal decimalRate = Math.Round(commissionRate.Value / 100m, 4);
         var settingsList = await _unitOfWork.PlatformSettingRepository.GetAllAsync();
         var settings = settingsList.FirstOrDefault();
@@ -235,6 +248,9 @@ public class AdminController : Controller
             settings = new PlatformSettings
             {
                 CommissionRate = decimalRate,
+                PointsCapPercent = capPct,
+                EgpPerPointEarned = egpPerPt,
+                EgpValuePerPoint = Math.Round(valPerPt, 4),
                 UpdatedByUserId = adminUserId,
                 UpdatedAt = DateTime.UtcNow
             };
@@ -243,13 +259,16 @@ public class AdminController : Controller
         else
         {
             settings.CommissionRate = decimalRate;
+            settings.PointsCapPercent = capPct;
+            settings.EgpPerPointEarned = egpPerPt;
+            settings.EgpValuePerPoint = Math.Round(valPerPt, 4);
             settings.UpdatedByUserId = adminUserId;
             settings.UpdatedAt = DateTime.UtcNow;
             _unitOfWork.PlatformSettingRepository.Update(settings);
         }
 
         await _unitOfWork.SaveChangesAsync();
-        TempData["SuccessMessage"] = $"Platform commission rate updated to {commissionRate.Value:0.##}% successfully.";
+        TempData["SuccessMessage"] = $"Platform settings updated (Commission: {commissionRate.Value:0.##}%, Loyalty Cap: {capPct}%, 1 pt/{egpPerPt} EGP, {valPerPt:0.##} EGP/pt).";
         return RedirectToAction(nameof(Settings));
     }
 
