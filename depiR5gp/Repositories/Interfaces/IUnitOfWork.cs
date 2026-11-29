@@ -19,6 +19,7 @@ public interface IUnitOfWork : IDisposable
     IGenericRepository<Faq> Faqs { get; }
     IGenericRepository<Payout> Payouts { get; }
     IGenericRepository<LedgerEntry> LedgerEntries { get; }
+    IMessageRepository Messages { get; }
 
     Task<int> CompleteAsync();
     Task SaveChangesAsync();
