@@ -57,13 +57,19 @@ public class CartController(ApplicationDbContext context, UserManager<AppUser> u
             .Include(d => d.DishOptions)
             .Include(d => d.ChefProfile)
                 .ThenInclude(c => c.User)
+            .Include(d => d.ChefProfile)
+                .ThenInclude(c => c.WorkingHours)
             .SingleOrDefaultAsync(d => d.Id == model.DishId);
+
+        bool canAcceptOrders = dish is not null
+            && (Models.Chefs.ChefAvailabilityHelper.IsOpenForAsap(dish.ChefProfile)
+                || dish.ChefProfile.WorkingHours.Any());
 
         if (dish is null
             || dish.IsArchived
             || !dish.IsAvailable
             || dish.ChefProfile.Status != "Approved"
-            || !dish.ChefProfile.IsAcceptingOrders
+            || !canAcceptOrders
             || dish.ChefProfile.User.Status != UserStatus.Active)
         {
             return CartError("This dish or kitchen is currently unavailable for new orders.");

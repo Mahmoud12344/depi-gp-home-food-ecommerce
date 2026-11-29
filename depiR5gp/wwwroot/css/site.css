@@ -2093,6 +2093,12 @@
       background-color: color-mix(in oklab, var(--color-surface-subtle) 60%, transparent);
     }
   }
+  .bg-\[var\(--color-surface-subtle\)\]\/70 {
+    background-color: var(--color-surface-subtle);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-surface-subtle) 70%, transparent);
+    }
+  }
   .bg-amber-50 {
     background-color: var(--color-amber-50);
   }
