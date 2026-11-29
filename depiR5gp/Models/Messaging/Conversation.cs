@@ -9,6 +9,7 @@ public class Conversation
     public int CustomerUserId { get; set; }
     public int ChefProfileId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? LastMessageAt { get; set; }
 
     // Navigation Properties
     public virtual AppUser CustomerUser { get; set; } = null!;

@@ -185,15 +185,22 @@ public class HomeController(
             .OrderByDescending(s => s.Id)
             .FirstOrDefaultAsync();
 
-        var resolvedAudience = audience?.Trim().ToLowerInvariant();
-        if (resolvedAudience is not ("customer" or "chef" or "admin"))
+        var isAdmin = User.Identity?.IsAuthenticated == true && User.IsInRole(AppRoles.Admin);
+        var isChef = User.Identity?.IsAuthenticated == true && User.IsInRole(AppRoles.Chef);
+
+        string resolvedAudience;
+        if (isAdmin)
         {
-            if (User.Identity?.IsAuthenticated == true && User.IsInRole(AppRoles.Admin))
-                resolvedAudience = "admin";
-            else if (User.Identity?.IsAuthenticated == true && User.IsInRole(AppRoles.Chef))
-                resolvedAudience = "chef";
-            else
-                resolvedAudience = "customer";
+            var requested = audience?.Trim().ToLowerInvariant();
+            resolvedAudience = requested is "customer" or "chef" or "admin" ? requested : "admin";
+        }
+        else if (isChef)
+        {
+            resolvedAudience = "chef";
+        }
+        else
+        {
+            resolvedAudience = "customer";
         }
 
         var vm = new ViewModels.PlatformPoliciesVM

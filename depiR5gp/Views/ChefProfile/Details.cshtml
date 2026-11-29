@@ -79,6 +79,15 @@
                         <svg class="w-4 h-4" :class="favorited ? 'fill-rose-500 text-rose-500' : 'stroke-current'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#heart"></use></svg>
                         <span x-text="favorited ? 'Favorited' : 'Save Chef'">Save Chef</span>
                     </button>
+                    <form method="post" action="/Chat/Start" class="inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="chefId" value="@Model.Id" />
+                        <button type="submit"
+                                class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border-2 border-[var(--color-primary)] text-[var(--color-primary)] hover:bg-[var(--color-primary)] hover:text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#message-circle"></use></svg>
+                            <span>Chat with Chef</span>
+                        </button>
+                    </form>
                     <a href="/Chefs"
                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[var(--color-border)] hover:border-[var(--color-primary)] text-[var(--color-text)] text-xs font-bold uppercase tracking-wider transition-colors">
                         <span>All Home Chefs</span>

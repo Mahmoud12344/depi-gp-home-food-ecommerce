@@ -8,6 +8,7 @@ using depiR5gp.Services;
 using depiR5gp.Services.Implementation;
 using depiR5gp.Services.Implementations;
 using depiR5gp.Services.Interfaces;
+using depiR5gp.Hubs;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -93,6 +94,7 @@ builder.Services.AddScoped<depiR5gp.Repositories.Interfaces.ICartRepository, dep
 builder.Services.AddScoped<depiR5gp.Repositories.Interfaces.IOrderRepository, depiR5gp.Repositories.Implementations.OrderRepository>();
 builder.Services.AddScoped<depiR5gp.Repositories.Interfaces.IReviewRepository, depiR5gp.Repositories.Implementations.ReviewRepository>();
 builder.Services.AddScoped<depiR5gp.Repositories.Interfaces.IConversationRepository, depiR5gp.Repositories.Implementations.ConversationRepository>();
+builder.Services.AddScoped<depiR5gp.Repositories.Interfaces.IMessageRepository, depiR5gp.Repositories.Implementations.MessageRepository>();
 builder.Services.AddScoped<depiR5gp.Repositories.Interfaces.ISupportRepository, depiR5gp.Repositories.Implementations.SupportRepository>();
 //file services
 builder.Services.AddScoped<IFileService, LocalFileService>();
@@ -114,6 +116,13 @@ builder.Services.AddScoped<IAdminService, AdminService>();
 
 //ChefProfile Service 
 builder.Services.AddScoped<IChefProfileService, ChefProfileService>();
+
+// Real-time chat (SignalR)
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<IPresenceTracker, PresenceTracker>();
+builder.Services.AddSingleton<IChatAttachmentStorage, LocalChatAttachmentStorage>();
+builder.Services.AddScoped<IChatNotifier, SignalRChatNotifier>();
+builder.Services.AddScoped<IChatService, ChatService>();
 
 var app = builder.Build();
 
@@ -240,5 +249,7 @@ app.UseAuthorization();
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
+
+app.MapHub<ChatHub>("/hubs/chat");
 
 app.Run();

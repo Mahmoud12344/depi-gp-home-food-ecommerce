@@ -9,7 +9,7 @@
     activeTab: 'menu',
     isAvailable: true,
     favorited: false
-}"
+    }"
      class="w-full pb-24">
 
     <!-- Breadcrumb banner with Blurred / Transparent Thumbnail Background -->
@@ -18,7 +18,7 @@
         <img src="https://images.unsplash.com/photo-1556910103-1c02745aae4d?w=800&auto=format&fit=crop&q=80"
              alt="Amina's Heritage Kitchen"
              class="absolute inset-0 w-full h-full object-cover scale-105 filter blur-xs opacity-30 dark:opacity-20 pointer-events-none select-none transition-transform duration-700" />
-        
+
         <!-- Dark Gradient Overlay for Maximum Text Readability -->
         <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/55 to-black/40 pointer-events-none"></div>
 
@@ -49,19 +49,19 @@
             <!-- Tabs -->
             <div class="flex gap-6 overflow-x-auto">
                 <button type="button"
-                        @@click="activeTab = 'menu'"
+                    @@click="activeTab = 'menu'"
                         :class="activeTab === 'menu' ? 'border-[var(--color-primary)] text-[var(--color-primary)]' : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]'"
                         class="pb-3 text-xs sm:text-sm font-bold uppercase tracking-wider transition-colors border-b-2 cursor-pointer shrink-0">
                     <span>Kitchen Menu</span> (2)
                 </button>
                 <button type="button"
-                        @@click="activeTab = 'reviews'"
+                    @@click="activeTab = 'reviews'"
                         :class="activeTab === 'reviews' ? 'border-[var(--color-primary)] text-[var(--color-primary)]' : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]'"
                         class="pb-3 text-xs sm:text-sm font-bold uppercase tracking-wider transition-colors border-b-2 cursor-pointer shrink-0">
                     <span>Customer Reviews</span> (1)
                 </button>
                 <button type="button"
-                        @@click="activeTab = 'about'"
+                    @@click="activeTab = 'about'"
                         :class="activeTab === 'about' ? 'border-[var(--color-primary)] text-[var(--color-primary)]' : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text)]'"
                         class="pb-3 text-xs sm:text-sm font-bold uppercase tracking-wider transition-colors border-b-2 cursor-pointer shrink-0">
                     <span>Hygiene &amp; Story</span>
@@ -71,7 +71,7 @@
             <!-- Actions: Chat with Chef & Favorite -->
             <div class="flex items-center gap-2 pb-2 sm:pb-3">
                 <button type="button"
-                        @@click="favorited = !favorited"
+                    @@click="favorited = !favorited"
                         class="p-2 rounded-full border border-[var(--color-border)] hover:border-[var(--color-primary)] text-[var(--color-text)] hover:text-rose-500 transition-colors cursor-pointer"
                         title="Favorite chef">
                     <svg class="w-4 h-4" :class="favorited ? 'fill-rose-500 text-rose-500' : 'stroke-current'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#heart"></use></svg>
@@ -107,21 +107,21 @@
                         <div class="absolute bottom-3 inset-x-0 flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-all duration-300 translate-y-3 group-hover:translate-y-0 z-20"
                              x-data="{ fav: false }">
                             <button type="button"
-                                    @@click.stop="fav = !fav"
+                                @@click.stop="fav = !fav"
                                     class="w-9 h-9 bg-neutral-950/95 hover:bg-[var(--color-primary)] text-white border border-white/20 rounded-full flex items-center justify-center transition-all shadow-md hover:scale-110 cursor-pointer backdrop-blur-xs">
                                 <svg class="w-4 h-4" :class="fav ? 'fill-rose-500 text-rose-500' : 'stroke-current'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <use href="#heart"></use>
                                 </svg>
                             </button>
                             <button type="button"
-                                    @@click.stop="$dispatch('open-options-modal', { id: 'dish-5', name: 'Pigeon Stuffed with Spiced Freekeh', price: 270, kitchenName: 'Amina\'s Heritage Kitchen' })"
+                                @@click.stop="$dispatch('open-options-modal', { id: 'dish-5', name: 'Pigeon Stuffed with Spiced Freekeh', price: 270, kitchenName: 'Amina\'s Heritage Kitchen' })"
                                     class="w-9 h-9 bg-neutral-950/95 hover:bg-[var(--color-primary)] text-white border border-white/20 rounded-full flex items-center justify-center transition-all shadow-md hover:scale-110 cursor-pointer backdrop-blur-xs">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <use href="#shopping-bag"></use>
                                 </svg>
                             </button>
                             <button type="button"
-                                    @@click.stop="$dispatch('open-quick-view', { id: 'dish-5', name: 'Pigeon Stuffed with Spiced Freekeh', price: 270, rating: 4.8, reviewCount: 41, prepTimeMinutes: 50, kitchenName: 'Amina\'s Heritage Kitchen', category: 'Traditional Egyptian', pickupArea: 'Maadi, Cairo', isAvailable: true, isSale: false, image: 'https://images.unsplash.com/photo-1544025162-d76694265947?w=600&auto=format&fit=crop&q=80' })"
+                                @@click.stop="$dispatch('open-quick-view', { id: 'dish-5', name: 'Pigeon Stuffed with Spiced Freekeh', price: 270, rating: 4.8, reviewCount: 41, prepTimeMinutes: 50, kitchenName: 'Amina\'s Heritage Kitchen', category: 'Traditional Egyptian', pickupArea: 'Maadi, Cairo', isAvailable: true, isSale: false, image: 'https://images.unsplash.com/photo-1544025162-d76694265947?w=600&auto=format&fit=crop&q=80' })"
                                     class="w-9 h-9 bg-neutral-950/95 hover:bg-[var(--color-primary)] text-white border border-white/20 rounded-full flex items-center justify-center transition-all shadow-md hover:scale-110 cursor-pointer backdrop-blur-xs">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <use href="#eye"></use>
