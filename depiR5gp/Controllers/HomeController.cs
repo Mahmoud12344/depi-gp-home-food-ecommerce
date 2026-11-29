@@ -176,6 +176,40 @@ public class HomeController(
         return View();
     }
 
+    [HttpGet("/Policies")]
+    [HttpGet("/Home/Policies")]
+    public async Task<IActionResult> Policies(string? audience = null)
+    {
+        var settings = await context.PlatformSettings
+            .AsNoTracking()
+            .OrderByDescending(s => s.Id)
+            .FirstOrDefaultAsync();
+
+        var resolvedAudience = audience?.Trim().ToLowerInvariant();
+        if (resolvedAudience is not ("customer" or "chef" or "admin"))
+        {
+            if (User.Identity?.IsAuthenticated == true && User.IsInRole(AppRoles.Admin))
+                resolvedAudience = "admin";
+            else if (User.Identity?.IsAuthenticated == true && User.IsInRole(AppRoles.Chef))
+                resolvedAudience = "chef";
+            else
+                resolvedAudience = "customer";
+        }
+
+        var vm = new ViewModels.PlatformPoliciesVM
+        {
+            CommissionRatePercent = Math.Round((settings?.CommissionRate ?? 0.1500m) * 100m, 2),
+            RefundWindowHours = settings?.RefundWindowHours ?? 24,
+            PointsCapPercent = settings?.PointsCapPercent ?? 50,
+            EgpPerPointEarned = settings?.EgpPerPointEarned ?? 10,
+            EgpValuePerPoint = settings?.EgpValuePerPoint ?? 0.20m,
+            LastUpdatedUtc = settings?.UpdatedAt ?? DateTime.UtcNow,
+            ActiveAudience = resolvedAudience
+        };
+
+        return View(vm);
+    }
+
     public IActionResult Privacy()
     {
         return View();
