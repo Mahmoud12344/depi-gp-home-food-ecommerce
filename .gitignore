@@ -73,3 +73,6 @@ yarn-error.log*
 # Visual Studio
 .vs/
 **/.vs/.agents/
+
+/depiR5gp/App_Data/
+/depiR5gp/wwwroot/uploads/

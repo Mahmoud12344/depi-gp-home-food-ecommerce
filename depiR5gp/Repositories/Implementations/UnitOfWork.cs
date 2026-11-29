@@ -23,6 +23,7 @@ public class UnitOfWork : IUnitOfWork
     public IGenericRepository<Faq> Faqs { get; }
     public IGenericRepository<Payout> Payouts { get; }
     public IGenericRepository<LedgerEntry> LedgerEntries { get; }
+    public IMessageRepository Messages { get; }
 
     public UnitOfWork(ApplicationDbContext context)
     {
@@ -39,6 +40,7 @@ public class UnitOfWork : IUnitOfWork
         Faqs = new GenericRepository<Faq>(_context);
         Payouts = new GenericRepository<Payout>(_context);
         LedgerEntries = new GenericRepository<LedgerEntry>(_context);
+        Messages = new MessageRepository(_context);
     }
 
     // الدالة المطلوبة للواجهة IUnitOfWork

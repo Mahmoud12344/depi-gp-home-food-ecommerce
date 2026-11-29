@@ -15,6 +15,7 @@ public class ConversationConfiguration : IEntityTypeConfiguration<Conversation>
         builder.Property(c => c.CustomerUserId).HasColumnName("customer_user_id").IsRequired();
         builder.Property(c => c.ChefProfileId).HasColumnName("chef_profile_id").IsRequired();
         builder.Property(c => c.CreatedAt).HasColumnName("created_at").HasColumnType("datetime2");
+        builder.Property(c => c.LastMessageAt).HasColumnName("last_message_at").HasColumnType("datetime2");
 
         builder.HasIndex(c => new { c.CustomerUserId, c.ChefProfileId }).IsUnique();
 
