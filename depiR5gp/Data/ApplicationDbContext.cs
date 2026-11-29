@@ -59,6 +59,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     // Messaging Module
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<Message> Messages => Set<Message>();
+    public DbSet<MessageAttachment> MessageAttachments => Set<MessageAttachment>();
     public DbSet<Notification> Notifications => Set<Notification>();
 
     // Support Module

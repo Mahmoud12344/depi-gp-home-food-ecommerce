@@ -1,0 +1,150 @@
+﻿@model depiR5gp.ViewModels.Chat.AdminConversationListVM
+@{
+    ViewData["Title"] = "Chat Monitoring - Admin Portal";
+    ViewData["ActiveAdminTab"] = "chats";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+
+    var f = Model.Filter;
+    const string inputCls = "px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-bg)] text-xs text-[var(--color-text)] focus:outline-none focus:border-[var(--color-primary)]";
+    const string labelCls = "block text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1";
+
+    string PageUrl(int p)
+    {
+        var qs = new List<string> { $"page={p}" };
+        if (!string.IsNullOrWhiteSpace(f.Q)) qs.Add("Q=" + Uri.EscapeDataString(f.Q));
+        if (f.Scope != "all") qs.Add("Scope=" + f.Scope);
+        if (f.Status != "all") qs.Add("Status=" + f.Status);
+        if (f.HasAttachments) qs.Add("HasAttachments=true");
+        if (f.From.HasValue) qs.Add("From=" + f.From.Value.ToString("yyyy-MM-dd"));
+        if (f.To.HasValue) qs.Add("To=" + f.To.Value.ToString("yyyy-MM-dd"));
+        if (f.Sort != "newest") qs.Add("Sort=" + f.Sort);
+        return "/Admin/Chats?" + string.Join("&", qs);
+    }
+}
+
+<div class="w-full pb-24">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+
+        <div>
+            <h1 class="text-lg font-bold text-[var(--color-text)]">Chat Monitoring</h1>
+            <p class="text-xs text-[var(--color-text-muted)]">@Model.Total conversation(s) · read-only access, every view is logged</p>
+        </div>
+
+        <!-- Search + filters -->
+        <form method="get" action="/Admin/Chats"
+              class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-4 sm:p-5 space-y-4">
+            <div class="flex flex-wrap items-end gap-3">
+                <div class="grow min-w-[220px]">
+                    <label class="@labelCls">Search</label>
+                    <input type="text" name="Q" value="@f.Q" placeholder="Customer, kitchen, email or message text..."
+                           class="w-full @inputCls" />
+                </div>
+                <div>
+                    <label class="@labelCls">Search in</label>
+                    <select name="Scope" class="@inputCls">
+                        <option value="all" selected="@(f.Scope == "all")">Everything</option>
+                        <option value="people" selected="@(f.Scope == "people")">Names &amp; email</option>
+                        <option value="messages" selected="@(f.Scope == "messages")">Message text</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="flex flex-wrap items-end gap-3">
+                <div>
+                    <label class="@labelCls">Status</label>
+                    <select name="Status" class="@inputCls">
+                        <option value="all" selected="@(f.Status == "all")">All</option>
+                        <option value="active" selected="@(f.Status == "active")">With messages</option>
+                        <option value="empty" selected="@(f.Status == "empty")">No messages yet</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="@labelCls">From</label>
+                    <input type="date" name="From" value="@(f.From?.ToString("yyyy-MM-dd"))" class="@inputCls" />
+                </div>
+                <div>
+                    <label class="@labelCls">To</label>
+                    <input type="date" name="To" value="@(f.To?.ToString("yyyy-MM-dd"))" class="@inputCls" />
+                </div>
+                <div>
+                    <label class="@labelCls">Sort by</label>
+                    <select name="Sort" class="@inputCls">
+                        <option value="newest" selected="@(f.Sort == "newest")">Newest activity</option>
+                        <option value="oldest" selected="@(f.Sort == "oldest")">Oldest activity</option>
+                        <option value="messages" selected="@(f.Sort == "messages")">Most messages</option>
+                    </select>
+                </div>
+                <label class="flex items-center gap-2 text-xs font-semibold text-[var(--color-text)] pb-2 cursor-pointer">
+                    <input type="checkbox" name="HasAttachments" value="true" checked="@f.HasAttachments" />
+                    Has attachments
+                </label>
+
+                <div class="flex items-center gap-3 ms-auto pb-0.5">
+                    @if (f.IsFiltered)
+                    {
+                        <a href="/Admin/Chats" class="text-xs font-semibold text-[var(--color-primary)] hover:underline">Clear all</a>
+                    }
+                    <button type="submit"
+                            class="px-5 py-2 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold uppercase tracking-wider cursor-pointer">
+                        Apply
+                    </button>
+                </div>
+            </div>
+        </form>
+
+        <!-- Conversations list -->
+        <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl overflow-hidden shadow-xs">
+            @if (Model.Items.Count == 0)
+            {
+                <div class="p-10 text-center text-sm text-[var(--color-text-muted)]">No conversations match your search.</div>
+            }
+            else
+            {
+                <ul class="divide-y divide-[var(--color-border)]">
+                    @foreach (var c in Model.Items)
+                    {
+                        <li>
+                            <a href="/Admin/Chats/@c.Id"
+                               class="flex items-center justify-between gap-4 px-5 py-4 hover:bg-[var(--color-surface-subtle)] transition-colors">
+                                <div class="min-w-0 space-y-1">
+                                    <p class="text-sm font-bold text-[var(--color-text)] truncate">
+                                        @c.CustomerName <span class="text-[var(--color-text-muted)] font-normal">↔</span> @c.KitchenName
+                                    </p>
+                                    <p class="text-xs text-[var(--color-text-muted)] truncate">
+                                        @(string.IsNullOrWhiteSpace(c.LastMessagePreview) ? "No messages yet" : c.LastMessagePreview)
+                                    </p>
+                                </div>
+                                <div class="shrink-0 text-end space-y-1">
+                                    <p class="text-[11px] text-[var(--color-text-muted)]">
+                                        @(c.LastMessageAt.HasValue ? c.LastMessageAt.Value.ToLocalTime().ToString("dd MMM yyyy, HH:mm") : "—")
+                                    </p>
+                                    <span class="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] text-[var(--color-text-muted)]">
+                                        @c.MessageCount message(s)
+                                    </span>
+                                </div>
+                            </a>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+
+        <!-- Pagination (keeps all filters) -->
+        @if (Model.TotalPages > 1)
+        {
+            <div class="flex items-center justify-center gap-3 text-xs font-semibold">
+                @if (Model.Page > 1)
+                {
+                    <a href="@PageUrl(Model.Page - 1)"
+                       class="px-4 py-2 rounded-full border border-[var(--color-border)] hover:border-[var(--color-primary)] text-[var(--color-text)]">← Previous</a>
+                }
+                <span class="text-[var(--color-text-muted)]">Page @Model.Page of @Model.TotalPages</span>
+                @if (Model.Page < Model.TotalPages)
+                {
+                    <a href="@PageUrl(Model.Page + 1)"
+                       class="px-4 py-2 rounded-full border border-[var(--color-border)] hover:border-[var(--color-primary)] text-[var(--color-text)]">Next →</a>
+                }
+            </div>
+        }
+    </div>
+</div>

@@ -134,11 +134,15 @@
                     </a>
 
                     <!-- Chat with Chef -->
-                    <a href="/Chat"
-                       class="inline-flex items-center gap-1.5 bg-transparent border-2 border-[var(--color-primary)] text-[var(--color-primary)] hover:bg-[var(--color-primary)] hover:text-white px-4 py-2 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#message-circle"></use></svg>
-                        <span>Chat with Chef</span>
-                    </a>
+                    <form method="post" action="/Chat/Start" class="inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="chefId" value="@order.ChefProfileId" />
+                        <button type="submit"
+                                class="inline-flex items-center gap-1.5 bg-transparent border-2 border-[var(--color-primary)] text-[var(--color-primary)] hover:bg-[var(--color-primary)] hover:text-white px-4 py-2 rounded-full text-xs font-semibold uppercase tracking-wider transition-all cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#message-circle"></use></svg>
+                            <span>Chat with Chef</span>
+                        </button>
+                    </form>
                 </div>
             </div>
 

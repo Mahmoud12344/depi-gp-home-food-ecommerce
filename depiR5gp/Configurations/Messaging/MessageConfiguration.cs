@@ -17,6 +17,11 @@ public class MessageConfiguration : IEntityTypeConfiguration<Message>
         builder.Property(m => m.Text).HasColumnName("text").HasMaxLength(2000).IsRequired();
         builder.Property(m => m.SentAt).HasColumnName("sent_at").HasColumnType("datetime2");
         builder.Property(m => m.IsRead).HasColumnName("is_read").HasDefaultValue(false);
+        builder.Property(m => m.DeliveredAt).HasColumnName("delivered_at").HasColumnType("datetime2");
+        builder.Property(m => m.SeenAt).HasColumnName("seen_at").HasColumnType("datetime2");
+
+        builder.HasIndex(m => new { m.ConversationId, m.SentAt });
+        builder.HasIndex(m => new { m.ConversationId, m.SenderUserId, m.SeenAt });
 
         builder.HasOne(m => m.Conversation)
             .WithMany(c => c.Messages)

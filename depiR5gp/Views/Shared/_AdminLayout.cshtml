@@ -112,6 +112,9 @@
                     <span class="flex items-center gap-2.5"><svg class="w-4 h-4 @(activeTab == "reviews" ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#star"></use></svg><span>Review Moderation</span></span>
                     @if (pendingReviews > 0) { <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--color-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)]">@pendingReviews</span> }
                 </a>
+                <a href="/Admin/Chats" aria-current="@(activeTab == "chats" ? "page" : null)" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors @NavClass("chats")">
+                     <svg class="w-4 h-4 @(activeTab == "chats" ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#message-circle"></use></svg><span>Chat Monitoring</span>
+                </a>
                 <a href="/Admin/Settings" aria-current="@(activeTab == "settings" ? "page" : null)" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors @NavClass("settings")">
                     <svg class="w-4 h-4 @(activeTab == "settings" ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sliders"></use></svg><span>Platform Settings</span>
                 </a>

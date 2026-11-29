@@ -679,6 +679,10 @@ namespace depiR5gp.Migrations
                         .HasColumnType("int")
                         .HasColumnName("customer_user_id");
 
+                    b.Property<DateTime?>("LastMessageAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("last_message_at");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ChefProfileId");
@@ -702,11 +706,19 @@ namespace depiR5gp.Migrations
                         .HasColumnType("int")
                         .HasColumnName("conversation_id");
 
+                    b.Property<DateTime?>("DeliveredAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("delivered_at");
+
                     b.Property<bool>("IsRead")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(false)
                         .HasColumnName("is_read");
+
+                    b.Property<DateTime?>("SeenAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("seen_at");
 
                     b.Property<int>("SenderUserId")
                         .HasColumnType("int")
@@ -724,11 +736,59 @@ namespace depiR5gp.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("ConversationId");
-
                     b.HasIndex("SenderUserId");
 
+                    b.HasIndex("ConversationId", "SentAt");
+
+                    b.HasIndex("ConversationId", "SenderUserId", "SeenAt");
+
                     b.ToTable("Messages", (string)null);
+                });
+
+            modelBuilder.Entity("depiR5gp.Models.Messaging.MessageAttachment", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("content_type");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)")
+                        .HasColumnName("file_name");
+
+                    b.Property<bool>("IsImage")
+                        .HasColumnType("bit")
+                        .HasColumnName("is_image");
+
+                    b.Property<int>("MessageId")
+                        .HasColumnType("int")
+                        .HasColumnName("message_id");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_bytes");
+
+                    b.Property<string>("StoredFileName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)")
+                        .HasColumnName("stored_file_name");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId");
+
+                    b.ToTable("MessageAttachments", (string)null);
                 });
 
             modelBuilder.Entity("depiR5gp.Models.Messaging.Notification", b =>
@@ -2062,6 +2122,17 @@ namespace depiR5gp.Migrations
                     b.Navigation("SenderUser");
                 });
 
+            modelBuilder.Entity("depiR5gp.Models.Messaging.MessageAttachment", b =>
+                {
+                    b.HasOne("depiR5gp.Models.Messaging.Message", "Message")
+                        .WithMany("Attachments")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+                });
+
             modelBuilder.Entity("depiR5gp.Models.Messaging.Notification", b =>
                 {
                     b.HasOne("depiR5gp.Models.Users.AppUser", "User")
@@ -2430,6 +2501,11 @@ namespace depiR5gp.Migrations
             modelBuilder.Entity("depiR5gp.Models.Messaging.Conversation", b =>
                 {
                     b.Navigation("Messages");
+                });
+
+            modelBuilder.Entity("depiR5gp.Models.Messaging.Message", b =>
+                {
+                    b.Navigation("Attachments");
                 });
 
             modelBuilder.Entity("depiR5gp.Models.Orders.Order", b =>
