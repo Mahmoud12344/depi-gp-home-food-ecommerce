@@ -1,530 +1,340 @@
 @*
   CoverflowCarousel Component Partial
   Used in: Views/Home/Index.cshtml (Section 3: Fresh From Home Ovens)
-  Provides an interactive 3D coverflow carousel with drag/touch support, keyboard navigation,
-  and active dish captions with instant cart and favorite actions.
+  Provides an interactive 3D coverflow carousel backed by real database dishes, ratings, and optional discounts.
 *@
-
+@using System.Globalization
 @{
-    var dishIds = ViewBag.CarouselDishIds as int[] ?? new[] { 2, 4, 6, 1, 5, 3 };
-    var dishIdsJson = "[" + string.Join(", ", dishIds) + "]";
+    var inv = CultureInfo.InvariantCulture;
+    var dishes = ViewBag.CarouselDishes as List<depiR5gp.Controllers.HomeCarouselDishItem> ?? new();
+    var dishIdsJson = "[" + string.Join(", ", dishes.Select(d => d.Id)) + "]";
 }
 
-<div x-data="{
-    dishIds: @dishIdsJson,
-    pos: 0,
-    target: 0,
-    selected: 0,
-    count: 6,
-    rotate: 44,
-    depth: 0.6,
-    perspective: 3,
-    falloff: 0.56,
-    fade: 0.12,
-    gap: 0.08,
-    loop: true,
-    cardWidthPx: 250,
-    raf: null,
-    drag: null,
-
-    init() {
-        this.count = this.$refs.cards?.children?.length || 6;
-        this.measure();
-        window.addEventListener('resize', () => {
-            this.measure();
-            this.paint();
-        });
-        this.$nextTick(() => {
-            this.measure();
-            this.paint();
-        });
-    },
-
-    measure() {
-        const card = this.$refs.cards?.children?.[0];
-        if (card) {
-            this.cardWidthPx = card.offsetWidth || 250;
-        }
-    },
-
-    paint() {
-        const pitch = this.cardWidthPx * (1 + this.gap);
-        const pos = this.pos;
-        const cards = this.$refs.cards?.children;
-        if (!cards) return;
-
-        for (let index = 0; index < this.count; index++) {
-            const card = cards[index];
-            if (!card) continue;
-
-            let offset = index - pos;
-            if (this.loop) {
-                offset = ((offset % this.count) + this.count) % this.count;
-                if (offset > this.count / 2) offset -= this.count;
-            }
-
-            const distance = Math.abs(offset);
-            const ramp = Math.pow(distance, this.falloff);
-            const tilt = Math.min(this.rotate * ramp, 82) * Math.sign(offset);
-
-            card.style.transform = `translateX(calc(-50% + ${offset * pitch}px)) translateZ(${-this.depth * this.cardWidthPx * ramp}px) rotateY(${-tilt}deg)`;
-
-            const edge = this.loop ? Math.min(1, Math.max(0, this.count / 2 - distance)) : 1;
-            card.style.opacity = String(Math.max(0, 1 - this.fade * distance) * edge);
-            card.style.zIndex = String(100 - Math.round(distance));
-        }
-    },
-
-    settle(target) {
-        if (this.raf) cancelAnimationFrame(this.raf);
-        this.target = target;
-        this.selected = ((Math.round(target) % this.count) + this.count) % this.count;
-
-        const step = () => {
-            const remaining = this.target - this.pos;
-            if (Math.abs(remaining) < 0.0004) {
-                this.pos = this.target;
-                this.paint();
-                this.raf = null;
-                return;
-            }
-            this.pos += remaining * 0.16;
-            this.paint();
-            this.raf = requestAnimationFrame(step);
-        };
-        this.raf = requestAnimationFrame(step);
-    },
-
-    clamp(pos) {
-        return this.loop ? pos : Math.max(0, Math.min(this.count - 1, pos));
-    },
-
-    goTo(index) {
-        const target = this.loop
-            ? index + Math.round((this.target - index) / this.count) * this.count
-            : index;
-        this.settle(this.clamp(target));
-    },
-
-    nudge(by) {
-        this.settle(this.clamp(Math.round(this.target) + by));
-    },
-
-    onPointerDown(event) {
-        if (this.raf) {
-            cancelAnimationFrame(this.raf);
-            this.raf = null;
-        }
-        try { event.currentTarget.setPointerCapture(event.pointerId); } catch(e) {}
-        this.target = this.pos;
-        this.drag = {
-            id: event.pointerId,
-            x: event.clientX,
-            pos: this.pos,
-            v: 0,
-            t: performance.now()
-        };
-    },
-
-    onPointerMove(event) {
-        if (!this.drag || this.drag.id !== event.pointerId) return;
-        const pitch = this.cardWidthPx * (1 + this.gap);
-        if (!pitch) return;
-        const now = performance.now();
-        const previous = this.pos;
-        this.pos = this.clamp(this.drag.pos - (event.clientX - this.drag.x) / pitch);
-        this.drag.v = ((this.pos - previous) / Math.max(now - this.drag.t, 1)) * 1000;
-        this.drag.t = now;
-
-        const index = ((Math.round(this.pos) % this.count) + this.count) % this.count;
-        if (index !== this.selected) this.selected = index;
-        this.paint();
-    },
-
-    endDrag(event) {
-        if (!this.drag || this.drag.id !== event.pointerId) return;
-        const carried = Math.max(-2, Math.min(2, (this.drag.v || 0) * 0.18));
-        this.drag = null;
-        this.settle(this.clamp(Math.round(this.pos + carried)));
-    }
-}"
-     class="w-full select-none"
-     style="--cf-card: clamp(180px, 26vw, 300px);"
-     role="region"
-     aria-label="Fresh From Home Ovens 3D Coverflow Carousel">
-
-    <!-- 3D Viewport Stage -->
-    <div class="relative w-full">
-        <div tabindex="0"
-             @@pointerdown="onPointerDown($event)"
-             @@pointermove="onPointerMove($event)"
-             @@pointerup="endDrag($event)"
-             @@pointercancel="endDrag($event)"
-             @@keydown.left.prevent="nudge(-1)"
-             @@keydown.right.prevent="nudge(1)"
-             class="cf-carousel-viewport cursor-grab active:cursor-grabbing py-8 sm:py-12 outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] rounded-3xl"
-             style="perspective: calc(var(--cf-card) * 3); touch-action: pan-y;">
-
-            <!-- Carousel Ring Track -->
-            <!-- TODO(backend): Loop through Model.FeaturedOvenDishes -->
-            <div x-ref="cards"
-                 class="cf-carousel-track"
-                 style="height: var(--cf-card); transform-style: preserve-3d;">
-
-                <!-- BEGIN SAMPLE -->
-                <!-- Slide 0: dish-2 -->
-                <div role="group"
-                     aria-label="Oxtail Tagine with Caramelized Onions"
-                     @@click="if (selected === 0) { window.location.href = '/Dishes/Details/@dishIds[0]'; } else { goTo(0); }"
-                     class="cf-carousel-card group border-2 border-white/60 dark:border-neutral-700 bg-[var(--color-card-bg)] shadow-2xl transition-shadow"
-                     style="width: var(--cf-card); transform-style: preserve-3d;">
-                    <img src="https://images.unsplash.com/photo-1541832676-9b763b0239ab?w=800&auto=format&fit=crop&q=80"
-                         alt="Oxtail Tagine with Baby Caramelized Onions"
-                         draggable="false"
-                         class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-108 pointer-events-none select-none" />
-                    <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent pointer-events-none"></div>
-                    <div class="absolute top-3 start-3 z-10 flex items-center gap-1.5 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full text-[11px] font-bold text-amber-300 border border-white/15 pointer-events-none">
-                        <svg class="w-3.5 h-3.5 text-amber-400 fill-amber-400" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                        <span>5.0</span>
-                    </div>
-                    <div class="absolute bottom-3 inset-x-3 z-10 text-white pointer-events-none">
-                        <span class="text-[10px] font-semibold uppercase tracking-wider text-amber-300 block truncate">Om Nabil Casseroles · Zamalek</span>
-                        <p class="text-xs sm:text-sm font-bold truncate text-white leading-tight mt-0.5">Oxtail Tagine with Caramelized Onions</p>
-                        <span class="inline-block mt-1 font-bold text-xs text-white bg-[var(--color-primary)] px-2 py-0.5 rounded-md shadow-xs">310 EGP</span>
-                    </div>
-                    <div x-show="selected === 0" class="absolute inset-0 rounded-2xl ring-4 ring-[var(--color-primary)] pointer-events-none"></div>
-                </div>
-
-                <!-- Slide 1: dish-4 -->
-                <div role="group"
-                     aria-label="Authentic Baladi Meshaltet Feteer (Large)"
-                     @@click="if (selected === 1) { window.location.href = '/Dishes/Details/@dishIds[1]'; } else { goTo(1); }"
-                     class="cf-carousel-card group border-2 border-white/60 dark:border-neutral-700 bg-[var(--color-card-bg)] shadow-2xl transition-shadow"
-                     style="width: var(--cf-card); transform-style: preserve-3d;">
-                    <img src="https://images.unsplash.com/photo-1509440159596-0249088772ff?w=800&auto=format&fit=crop&q=80"
-                         alt="Authentic Baladi Meshaltet Feteer"
-                         draggable="false"
-                         class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-108 pointer-events-none select-none" />
-                    <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent pointer-events-none"></div>
-                    <div class="absolute top-3 start-3 z-10 flex items-center gap-1.5 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full text-[11px] font-bold text-amber-300 border border-white/15 pointer-events-none">
-                        <svg class="w-3.5 h-3.5 text-amber-400 fill-amber-400" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                        <span>4.9</span>
-                    </div>
-                    <div class="absolute bottom-3 inset-x-3 z-10 text-white pointer-events-none">
-                        <span class="text-[10px] font-semibold uppercase tracking-wider text-amber-300 block truncate">Hajjah Fatma Bakery · Heliopolis</span>
-                        <p class="text-xs sm:text-sm font-bold truncate text-white leading-tight mt-0.5">Authentic Baladi Meshaltet Feteer (Large)</p>
-                        <span class="inline-block mt-1 font-bold text-xs text-white bg-[var(--color-primary)] px-2 py-0.5 rounded-md shadow-xs">180 EGP</span>
-                    </div>
-                    <div x-show="selected === 1" style="display: none;" class="absolute inset-0 rounded-2xl ring-4 ring-[var(--color-primary)] pointer-events-none"></div>
-                </div>
-
-                <!-- Slide 2: dish-6 -->
-                <div role="group"
-                     aria-label="Baladi Cream Om Ali with Pistachios"
-                     @@click="if (selected === 2) { window.location.href = '/Dishes/Details/@dishIds[2]'; } else { goTo(2); }"
-                     class="cf-carousel-card group border-2 border-white/60 dark:border-neutral-700 bg-[var(--color-card-bg)] shadow-2xl transition-shadow"
-                     style="width: var(--cf-card); transform-style: preserve-3d;">
-                    <img src="https://images.unsplash.com/photo-1579954115545-a95591f28bfc?w=800&auto=format&fit=crop&q=80"
-                         alt="Baladi Cream Om Ali"
-                         draggable="false"
-                         class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-108 pointer-events-none select-none" />
-                    <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent pointer-events-none"></div>
-                    <div class="absolute top-3 start-3 z-10 flex items-center gap-1.5 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full text-[11px] font-bold text-amber-300 border border-white/15 pointer-events-none">
-                        <svg class="w-3.5 h-3.5 text-amber-400 fill-amber-400" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                        <span>4.8</span>
-                    </div>
-                    <div class="absolute bottom-3 inset-x-3 z-10 text-white pointer-events-none">
-                        <span class="text-[10px] font-semibold uppercase tracking-wider text-amber-300 block truncate">Hajjah Fatma Bakery · Heliopolis</span>
-                        <p class="text-xs sm:text-sm font-bold truncate text-white leading-tight mt-0.5">Baladi Cream Om Ali with Pistachios</p>
-                        <span class="inline-block mt-1 font-bold text-xs text-white bg-[var(--color-primary)] px-2 py-0.5 rounded-md shadow-xs">110 EGP</span>
-                    </div>
-                    <div x-show="selected === 2" style="display: none;" class="absolute inset-0 rounded-2xl ring-4 ring-[var(--color-primary)] pointer-events-none"></div>
-                </div>
-
-                <!-- Slide 3: dish-1 -->
-                <div role="group"
-                     aria-label="Slow-Cooked Duck Tagine with Molokhia"
-                     @@click="if (selected === 3) { window.location.href = '/Dishes/Details/@dishIds[3]'; } else { goTo(3); }"
-                     class="cf-carousel-card group border-2 border-white/60 dark:border-neutral-700 bg-[var(--color-card-bg)] shadow-2xl transition-shadow"
-                     style="width: var(--cf-card); transform-style: preserve-3d;">
-                    <img src="https://images.unsplash.com/photo-1544025162-d76694265947?w=800&auto=format&fit=crop&q=80"
-                         alt="Duck Tagine with Molokhia"
-                         draggable="false"
-                         class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-108 pointer-events-none select-none" />
-                    <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent pointer-events-none"></div>
-                    <div class="absolute top-3 start-3 z-10 flex items-center gap-1.5 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full text-[11px] font-bold text-amber-300 border border-white/15 pointer-events-none">
-                        <svg class="w-3.5 h-3.5 text-amber-400 fill-amber-400" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                        <span>4.9</span>
-                    </div>
-                    <div class="absolute bottom-3 inset-x-3 z-10 text-white pointer-events-none">
-                        <span class="text-[10px] font-semibold uppercase tracking-wider text-amber-300 block truncate">Amina's Heritage Kitchen · Maadi</span>
-                        <p class="text-xs sm:text-sm font-bold truncate text-white leading-tight mt-0.5">Slow-Cooked Duck Tagine with Molokhia</p>
-                        <span class="inline-block mt-1 font-bold text-xs text-white bg-[var(--color-primary)] px-2 py-0.5 rounded-md shadow-xs">280 EGP</span>
-                    </div>
-                    <div x-show="selected === 3" style="display: none;" class="absolute inset-0 rounded-2xl ring-4 ring-[var(--color-primary)] pointer-events-none"></div>
-                </div>
-
-                <!-- Slide 4: dish-5 -->
-                <div role="group"
-                     aria-label="Egyptian Stuffed Pigeon (Hamam Mahshi)"
-                     @@click="if (selected === 4) { window.location.href = '/Dishes/Details/@dishIds[4]'; } else { goTo(4); }"
-                     class="cf-carousel-card group border-2 border-white/60 dark:border-neutral-700 bg-[var(--color-card-bg)] shadow-2xl transition-shadow"
-                     style="width: var(--cf-card); transform-style: preserve-3d;">
-                    <img src="https://images.unsplash.com/photo-1555939594-58d7cb561ad1?w=800&auto=format&fit=crop&q=80"
-                         alt="Egyptian Stuffed Pigeon"
-                         draggable="false"
-                         class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-108 pointer-events-none select-none" />
-                    <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent pointer-events-none"></div>
-                    <div class="absolute top-3 start-3 z-10 flex items-center gap-1.5 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full text-[11px] font-bold text-amber-300 border border-white/15 pointer-events-none">
-                        <svg class="w-3.5 h-3.5 text-amber-400 fill-amber-400" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                        <span>4.9</span>
-                    </div>
-                    <div class="absolute bottom-3 inset-x-3 z-10 text-white pointer-events-none">
-                        <span class="text-[10px] font-semibold uppercase tracking-wider text-amber-300 block truncate">Om Nabil Casseroles · Zamalek</span>
-                        <p class="text-xs sm:text-sm font-bold truncate text-white leading-tight mt-0.5">Egyptian Stuffed Pigeon (Hamam Mahshi)</p>
-                        <span class="inline-block mt-1 font-bold text-xs text-white bg-[var(--color-primary)] px-2 py-0.5 rounded-md shadow-xs">290 EGP</span>
-                    </div>
-                    <div x-show="selected === 4" style="display: none;" class="absolute inset-0 rounded-2xl ring-4 ring-[var(--color-primary)] pointer-events-none"></div>
-                </div>
-
-                <!-- Slide 5: dish-3 -->
-                <div role="group"
-                     aria-label="Crispy Baladi Beef Hawawshi"
-                     @@click="if (selected === 5) { window.location.href = '/Dishes/Details/@dishIds[5]'; } else { goTo(5); }"
-                     class="cf-carousel-card group border-2 border-white/60 dark:border-neutral-700 bg-[var(--color-card-bg)] shadow-2xl transition-shadow"
-                     style="width: var(--cf-card); transform-style: preserve-3d;">
-                    <img src="https://images.unsplash.com/photo-1565299624946-b28f40a0ae38?w=800&auto=format&fit=crop&q=80"
-                         alt="Crispy Baladi Beef Hawawshi"
-                         draggable="false"
-                         class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-108 pointer-events-none select-none" />
-                    <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent pointer-events-none"></div>
-                    <div class="absolute top-3 start-3 z-10 flex items-center gap-1.5 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full text-[11px] font-bold text-amber-300 border border-white/15 pointer-events-none">
-                        <svg class="w-3.5 h-3.5 text-amber-400 fill-amber-400" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                        <span>4.8</span>
-                    </div>
-                    <div class="absolute bottom-3 inset-x-3 z-10 text-white pointer-events-none">
-                        <span class="text-[10px] font-semibold uppercase tracking-wider text-amber-300 block truncate">Amina's Heritage Kitchen · Maadi</span>
-                        <p class="text-xs sm:text-sm font-bold truncate text-white leading-tight mt-0.5">Crispy Baladi Beef Hawawshi</p>
-                        <span class="inline-block mt-1 font-bold text-xs text-white bg-[var(--color-primary)] px-2 py-0.5 rounded-md shadow-xs">150 EGP</span>
-                    </div>
-                    <div x-show="selected === 5" style="display: none;" class="absolute inset-0 rounded-2xl ring-4 ring-[var(--color-primary)] pointer-events-none"></div>
-                </div>
-                <!-- END SAMPLE -->
-            </div>
-        </div>
-
-        <!-- Navigation Buttons -->
-        <button type="button"
-                aria-label="Previous slide"
-                @@click="nudge(-1)"
-                style="position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); z-index: 200;"
-                class="rounded-full w-11 h-11 sm:w-12 sm:h-12 bg-white dark:bg-neutral-900 text-neutral-950 dark:text-white border-2 border-neutral-400 dark:border-neutral-600 shadow-2xl flex items-center justify-center transition-all hover:scale-110 hover:bg-[var(--color-primary)] hover:text-white hover:border-[var(--color-primary)] cursor-pointer active:scale-95">
-            <svg class="w-6 h-6 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <use href="#chevron-left"></use>
-            </svg>
-        </button>
-
-        <button type="button"
-                aria-label="Next slide"
-                @@click="nudge(1)"
-                style="position: absolute; right: 1rem; top: 50%; transform: translateY(-50%); z-index: 200;"
-                class="rounded-full w-11 h-11 sm:w-12 sm:h-12 bg-white dark:bg-neutral-900 text-neutral-950 dark:text-white border-2 border-neutral-400 dark:border-neutral-600 shadow-2xl flex items-center justify-center transition-all hover:scale-110 hover:bg-[var(--color-primary)] hover:text-white hover:border-[var(--color-primary)] cursor-pointer active:scale-95">
-            <svg class="w-6 h-6 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <use href="#chevron-right"></use>
-            </svg>
-        </button>
+@if (dishes.Count == 0)
+{
+    <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-10 text-center text-xs text-[var(--color-text-muted)] shadow-sm">
+        Fresh dishes from verified local kitchens will appear here once published.
     </div>
+}
+else
+{
+    <div x-data="{
+        dishIds: @dishIdsJson,
+        pos: 0,
+        target: 0,
+        selected: 0,
+        count: @dishes.Count,
+        rotate: 44,
+        depth: 0.6,
+        perspective: 3,
+        falloff: 0.56,
+        fade: 0.12,
+        gap: 0.08,
+        loop: @(dishes.Count > 2 ? "true" : "false"),
+        cardWidthPx: 250,
+        raf: null,
+        drag: null,
+        suppressClick: false,
 
-    <!-- Active Slide Caption & Quick Action Center -->
-    <div x-data="{ isFav: false }" class="mt-4 max-w-2xl mx-auto bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-7 shadow-lg transition-all duration-300 text-center">
-        <!-- BEGIN SAMPLE -->
-        <!-- Caption 0 -->
-        <div x-show="selected === 0" class="space-y-3">
-            <p class="text-xs sm:text-sm font-semibold uppercase tracking-widest text-[var(--color-primary)]">Om Nabil Casseroles · Zamalek</p>
-            <h3 class="text-xl sm:text-2xl font-serif font-black tracking-tight text-[var(--color-text)] cursor-pointer hover:text-[var(--color-primary)] transition-colors">
-                <a href="/Dishes/Details/@dishIds[0]">Oxtail Tagine with Caramelized Onions</a>
-            </h3>
-            <div class="flex flex-wrap items-center justify-center gap-3 pt-1 text-xs">
-                <div class="inline-flex items-center gap-1 bg-amber-50 border border-amber-200 dark:border-amber-800 px-3 py-1 rounded-full font-bold text-amber-900 dark:text-amber-100">
-                    <svg class="w-3.5 h-3.5 text-amber-500 fill-amber-500" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                    <span>5.0</span>
-                    <span class="text-amber-700 dark:text-amber-300 font-normal">(36)</span>
-                </div>
-                <div class="inline-flex items-center gap-1 bg-[var(--color-surface-subtle)] border border-[var(--color-border)] px-3 py-1 rounded-full text-[var(--color-text)] font-semibold">
-                    <svg class="w-3.5 h-3.5 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
-                    <span>60m</span>
-                </div>
-                <div class="inline-flex items-baseline gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 dark:border-emerald-800 font-bold text-emerald-800 dark:text-emerald-200">
-                    <span class="text-sm font-black">310 EGP</span>
-                    <span class="text-[11px] line-through text-neutral-400 font-normal">350 EGP</span>
+        init() {
+            this.count = this.$refs.cards?.children?.length || @dishes.Count;
+            this.measure();
+            window.addEventListener('resize', () => {
+                this.measure();
+                this.paint();
+            });
+            this.$nextTick(() => {
+                this.measure();
+                this.paint();
+            });
+        },
+
+        measure() {
+            const card = this.$refs.cards?.children?.[0];
+            if (card) {
+                this.cardWidthPx = card.offsetWidth || 250;
+            }
+        },
+
+        paint() {
+            const pitch = this.cardWidthPx * (1 + this.gap);
+            const pos = this.pos;
+            const cards = this.$refs.cards?.children;
+            if (!cards) return;
+
+            for (let index = 0; index < this.count; index++) {
+                const card = cards[index];
+                if (!card) continue;
+
+                let offset = index - pos;
+                if (this.loop) {
+                    offset = ((offset % this.count) + this.count) % this.count;
+                    if (offset > this.count / 2) offset -= this.count;
+                }
+
+                const distance = Math.abs(offset);
+                const ramp = Math.pow(distance, this.falloff);
+                const tilt = Math.min(this.rotate * ramp, 82) * Math.sign(offset);
+
+                card.style.transform = `translateX(calc(-50% + ${offset * pitch}px)) translateZ(${-this.depth * this.cardWidthPx * ramp}px) rotateY(${-tilt}deg)`;
+
+                const edge = this.loop ? Math.min(1, Math.max(0, this.count / 2 - distance)) : 1;
+                card.style.opacity = String(Math.max(0, 1 - this.fade * distance) * edge);
+                card.style.zIndex = String(100 - Math.round(distance));
+            }
+        },
+
+        settle(target) {
+            if (this.raf) cancelAnimationFrame(this.raf);
+            this.target = target;
+            this.selected = ((Math.round(target) % this.count) + this.count) % this.count;
+
+            const step = () => {
+                const remaining = this.target - this.pos;
+                if (Math.abs(remaining) < 0.0004) {
+                    this.pos = this.target;
+                    this.paint();
+                    this.raf = null;
+                    return;
+                }
+                this.pos += remaining * 0.16;
+                this.paint();
+                this.raf = requestAnimationFrame(step);
+            };
+            this.raf = requestAnimationFrame(step);
+        },
+
+        clamp(pos) {
+            return this.loop ? pos : Math.max(0, Math.min(this.count - 1, pos));
+        },
+
+        goTo(index) {
+            const target = this.loop
+                ? index + Math.round((this.target - index) / this.count) * this.count
+                : index;
+            this.settle(this.clamp(target));
+        },
+
+        nudge(by) {
+            this.settle(this.clamp(Math.round(this.target) + by));
+        },
+
+        onCardClick(index, dishId) {
+            if (this.suppressClick) return;
+            if (this.selected === index) {
+                window.location.href = '/Dishes/Details/' + dishId;
+            } else {
+                this.goTo(index);
+            }
+        },
+
+        onPointerDown(event) {
+            if (this.raf) {
+                cancelAnimationFrame(this.raf);
+                this.raf = null;
+            }
+            this.suppressClick = false;
+            this.target = this.pos;
+            this.drag = {
+                id: event.pointerId,
+                x: event.clientX,
+                pos: this.pos,
+                v: 0,
+                t: performance.now(),
+                moved: false
+            };
+        },
+
+        onPointerMove(event) {
+            if (!this.drag || this.drag.id !== event.pointerId) return;
+            const dx = event.clientX - this.drag.x;
+            if (!this.drag.moved && Math.abs(dx) > 6) {
+                this.drag.moved = true;
+                this.suppressClick = true;
+                try { event.currentTarget.setPointerCapture(event.pointerId); } catch(e) {}
+            }
+            if (!this.drag.moved) return;
+
+            const pitch = this.cardWidthPx * (1 + this.gap);
+            if (!pitch) return;
+            const now = performance.now();
+            const previous = this.pos;
+            this.pos = this.clamp(this.drag.pos - dx / pitch);
+            this.drag.v = ((this.pos - previous) / Math.max(now - this.drag.t, 1)) * 1000;
+            this.drag.t = now;
+
+            const index = ((Math.round(this.pos) % this.count) + this.count) % this.count;
+            if (index !== this.selected) this.selected = index;
+            this.paint();
+        },
+
+        endDrag(event) {
+            if (!this.drag || this.drag.id !== event.pointerId) return;
+            const wasMoved = this.drag.moved;
+            const carried = wasMoved ? Math.max(-2, Math.min(2, (this.drag.v || 0) * 0.18)) : 0;
+            this.drag = null;
+            if (wasMoved) {
+                this.settle(this.clamp(Math.round(this.pos + carried)));
+                setTimeout(() => { this.suppressClick = false; }, 50);
+            }
+        }
+    }"
+         class="w-full select-none"
+         style="--cf-card: clamp(180px, 26vw, 300px);"
+         role="region"
+         aria-label="Fresh From Home Ovens 3D Coverflow Carousel">
+
+        <!-- 3D Viewport Stage -->
+        <div class="relative w-full">
+            <div tabindex="0"
+                 @@pointerdown="onPointerDown($event)"
+                 @@pointermove="onPointerMove($event)"
+                 @@pointerup="endDrag($event)"
+                 @@pointercancel="endDrag($event)"
+                 @@keydown.left.prevent="nudge(-1)"
+                 @@keydown.right.prevent="nudge(1)"
+                 class="cf-carousel-viewport cursor-grab active:cursor-grabbing py-8 sm:py-12 outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-primary)] rounded-3xl"
+                 style="perspective: calc(var(--cf-card) * 3); touch-action: pan-y;">
+
+                <!-- Carousel Ring Track -->
+                <div x-ref="cards"
+                     class="cf-carousel-track"
+                     style="height: var(--cf-card); transform-style: preserve-3d;">
+                    @for (int i = 0; i < dishes.Count; i++)
+                    {
+                        var dish = dishes[i];
+                        bool hasDiscount = dish.OriginalPrice.HasValue && dish.OriginalPrice.Value > dish.Price;
+                        <div role="button"
+                             tabindex="0"
+                             aria-label="@dish.Name"
+                             @@click="onCardClick(@i, @dish.Id)"
+                             @@keydown.enter.prevent="onCardClick(@i, @dish.Id)"
+                             class="cf-carousel-card group cursor-pointer border-2 border-white/60 dark:border-neutral-700 bg-[var(--color-card-bg)] shadow-2xl transition-shadow"
+                             style="width: var(--cf-card); transform-style: preserve-3d;">
+                            <img src="@dish.ImageUrl"
+                                 alt="@dish.Name"
+                                 draggable="false"
+                                 class="h-full w-full object-cover transition-transform duration-700 group-hover:scale-108 pointer-events-none select-none" />
+                            <div class="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent pointer-events-none"></div>
+                            <div class="absolute top-3 start-3 z-10 flex items-center gap-1.5 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-full text-[11px] font-bold text-amber-300 border border-white/15 pointer-events-none">
+                                <svg class="w-3.5 h-3.5 text-amber-400 fill-amber-400" viewBox="0 0 24 24"><use href="#star"></use></svg>
+                                <span>@dish.Rating.ToString("0.0", inv)</span>
+                            </div>
+                            @if (hasDiscount)
+                            {
+                                <div class="absolute top-3 end-3 z-10 bg-emerald-600 text-white px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider shadow-xs pointer-events-none">
+                                    Offer
+                                </div>
+                            }
+                            <div class="absolute bottom-3 inset-x-3 z-10 text-white pointer-events-none">
+                                <span class="text-[10px] font-semibold uppercase tracking-wider text-amber-300 block truncate">@dish.KitchenName · @dish.AreaName</span>
+                                <p class="text-xs sm:text-sm font-bold truncate text-white leading-tight mt-0.5">@dish.Name</p>
+                                <div class="mt-1 flex items-baseline gap-1.5">
+                                    <span class="inline-block font-bold text-xs text-white bg-[var(--color-primary)] px-2 py-0.5 rounded-md shadow-xs">@dish.Price.ToString("0.##", inv) EGP</span>
+                                    @if (hasDiscount)
+                                    {
+                                        <span class="text-[11px] line-through text-white/75">@dish.OriginalPrice!.Value.ToString("0.##", inv) EGP</span>
+                                    }
+                                </div>
+                            </div>
+                            <div x-show="selected === @i" @(i > 0 ? "style=\"display: none;\"" : "") class="absolute inset-0 rounded-2xl ring-4 ring-[var(--color-primary)] pointer-events-none"></div>
+                        </div>
+                    }
                 </div>
             </div>
-        </div>
 
-        <!-- Caption 1 -->
-        <div x-show="selected === 1" style="display: none;" class="space-y-3">
-            <p class="text-xs sm:text-sm font-semibold uppercase tracking-widest text-[var(--color-primary)]">Hajjah Fatma Bakery · Heliopolis</p>
-            <h3 class="text-xl sm:text-2xl font-serif font-black tracking-tight text-[var(--color-text)] cursor-pointer hover:text-[var(--color-primary)] transition-colors">
-                <a href="/Dishes/Details/@dishIds[1]">Authentic Baladi Meshaltet Feteer (Large)</a>
-            </h3>
-            <div class="flex flex-wrap items-center justify-center gap-3 pt-1 text-xs">
-                <div class="inline-flex items-center gap-1 bg-amber-50 border border-amber-200 dark:border-amber-800 px-3 py-1 rounded-full font-bold text-amber-900 dark:text-amber-100">
-                    <svg class="w-3.5 h-3.5 text-amber-500 fill-amber-500" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                    <span>4.9</span>
-                    <span class="text-amber-700 dark:text-amber-300 font-normal">(52)</span>
-                </div>
-                <div class="inline-flex items-center gap-1 bg-[var(--color-surface-subtle)] border border-[var(--color-border)] px-3 py-1 rounded-full text-[var(--color-text)] font-semibold">
-                    <svg class="w-3.5 h-3.5 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
-                    <span>35m</span>
-                </div>
-                <div class="inline-flex items-baseline gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 dark:border-emerald-800 font-bold text-emerald-800 dark:text-emerald-200">
-                    <span class="text-sm font-black">180 EGP</span>
-                    <span class="text-[11px] line-through text-neutral-400 font-normal">210 EGP</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Caption 2 -->
-        <div x-show="selected === 2" style="display: none;" class="space-y-3">
-            <p class="text-xs sm:text-sm font-semibold uppercase tracking-widest text-[var(--color-primary)]">Hajjah Fatma Bakery · Heliopolis</p>
-            <h3 class="text-xl sm:text-2xl font-serif font-black tracking-tight text-[var(--color-text)] cursor-pointer hover:text-[var(--color-primary)] transition-colors">
-                <a href="/Dishes/Details/@dishIds[2]">Baladi Cream Om Ali with Pistachios</a>
-            </h3>
-            <div class="flex flex-wrap items-center justify-center gap-3 pt-1 text-xs">
-                <div class="inline-flex items-center gap-1 bg-amber-50 border border-amber-200 dark:border-amber-800 px-3 py-1 rounded-full font-bold text-amber-900 dark:text-amber-100">
-                    <svg class="w-3.5 h-3.5 text-amber-500 fill-amber-500" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                    <span>4.8</span>
-                    <span class="text-amber-700 dark:text-amber-300 font-normal">(64)</span>
-                </div>
-                <div class="inline-flex items-center gap-1 bg-[var(--color-surface-subtle)] border border-[var(--color-border)] px-3 py-1 rounded-full text-[var(--color-text)] font-semibold">
-                    <svg class="w-3.5 h-3.5 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
-                    <span>25m</span>
-                </div>
-                <div class="inline-flex items-baseline gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 dark:border-emerald-800 font-bold text-emerald-800 dark:text-emerald-200">
-                    <span class="text-sm font-black">110 EGP</span>
-                    <span class="text-[11px] line-through text-neutral-400 font-normal">130 EGP</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Caption 3 -->
-        <div x-show="selected === 3" style="display: none;" class="space-y-3">
-            <p class="text-xs sm:text-sm font-semibold uppercase tracking-widest text-[var(--color-primary)]">Amina's Heritage Kitchen · Maadi</p>
-            <h3 class="text-xl sm:text-2xl font-serif font-black tracking-tight text-[var(--color-text)] cursor-pointer hover:text-[var(--color-primary)] transition-colors">
-                <a href="/Dishes/Details/@dishIds[3]">Slow-Cooked Duck Tagine with Molokhia</a>
-            </h3>
-            <div class="flex flex-wrap items-center justify-center gap-3 pt-1 text-xs">
-                <div class="inline-flex items-center gap-1 bg-amber-50 border border-amber-200 dark:border-amber-800 px-3 py-1 rounded-full font-bold text-amber-900 dark:text-amber-100">
-                    <svg class="w-3.5 h-3.5 text-amber-500 fill-amber-500" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                    <span>4.9</span>
-                    <span class="text-amber-700 dark:text-amber-300 font-normal">(88)</span>
-                </div>
-                <div class="inline-flex items-center gap-1 bg-[var(--color-surface-subtle)] border border-[var(--color-border)] px-3 py-1 rounded-full text-[var(--color-text)] font-semibold">
-                    <svg class="w-3.5 h-3.5 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
-                    <span>55m</span>
-                </div>
-                <div class="inline-flex items-baseline gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 dark:border-emerald-800 font-bold text-emerald-800 dark:text-emerald-200">
-                    <span class="text-sm font-black">280 EGP</span>
-                    <span class="text-[11px] line-through text-neutral-400 font-normal">320 EGP</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Caption 4 -->
-        <div x-show="selected === 4" style="display: none;" class="space-y-3">
-            <p class="text-xs sm:text-sm font-semibold uppercase tracking-widest text-[var(--color-primary)]">Om Nabil Casseroles · Zamalek</p>
-            <h3 class="text-xl sm:text-2xl font-serif font-black tracking-tight text-[var(--color-text)] cursor-pointer hover:text-[var(--color-primary)] transition-colors">
-                <a href="/Dishes/Details/@dishIds[4]">Egyptian Stuffed Pigeon (Hamam Mahshi)</a>
-            </h3>
-            <div class="flex flex-wrap items-center justify-center gap-3 pt-1 text-xs">
-                <div class="inline-flex items-center gap-1 bg-amber-50 border border-amber-200 dark:border-amber-800 px-3 py-1 rounded-full font-bold text-amber-900 dark:text-amber-100">
-                    <svg class="w-3.5 h-3.5 text-amber-500 fill-amber-500" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                    <span>4.9</span>
-                    <span class="text-amber-700 dark:text-amber-300 font-normal">(42)</span>
-                </div>
-                <div class="inline-flex items-center gap-1 bg-[var(--color-surface-subtle)] border border-[var(--color-border)] px-3 py-1 rounded-full text-[var(--color-text)] font-semibold">
-                    <svg class="w-3.5 h-3.5 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
-                    <span>50m</span>
-                </div>
-                <div class="inline-flex items-baseline gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 dark:border-emerald-800 font-bold text-emerald-800 dark:text-emerald-200">
-                    <span class="text-sm font-black">290 EGP</span>
-                    <span class="text-[11px] line-through text-neutral-400 font-normal">330 EGP</span>
-                </div>
-            </div>
-        </div>
-
-        <!-- Caption 5 -->
-        <div x-show="selected === 5" style="display: none;" class="space-y-3">
-            <p class="text-xs sm:text-sm font-semibold uppercase tracking-widest text-[var(--color-primary)]">Amina's Heritage Kitchen · Maadi</p>
-            <h3 class="text-xl sm:text-2xl font-serif font-black tracking-tight text-[var(--color-text)] cursor-pointer hover:text-[var(--color-primary)] transition-colors">
-                <a href="/Dishes/Details/@dishIds[5]">Crispy Baladi Beef Hawawshi</a>
-            </h3>
-            <div class="flex flex-wrap items-center justify-center gap-3 pt-1 text-xs">
-                <div class="inline-flex items-center gap-1 bg-amber-50 border border-amber-200 dark:border-amber-800 px-3 py-1 rounded-full font-bold text-amber-900 dark:text-amber-100">
-                    <svg class="w-3.5 h-3.5 text-amber-500 fill-amber-500" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                    <span>4.8</span>
-                    <span class="text-amber-700 dark:text-amber-300 font-normal">(75)</span>
-                </div>
-                <div class="inline-flex items-center gap-1 bg-[var(--color-surface-subtle)] border border-[var(--color-border)] px-3 py-1 rounded-full text-[var(--color-text)] font-semibold">
-                    <svg class="w-3.5 h-3.5 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
-                    <span>30m</span>
-                </div>
-                <div class="inline-flex items-baseline gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 dark:border-emerald-800 font-bold text-emerald-800 dark:text-emerald-200">
-                    <span class="text-sm font-black">150 EGP</span>
-                    <span class="text-[11px] line-through text-neutral-400 font-normal">175 EGP</span>
-                </div>
-            </div>
-        </div>
-        <!-- END SAMPLE -->
-
-        <!-- Action Buttons: Add to Cart, Favorite & View Dish -->
-        <div class="pt-4 mt-3 flex flex-wrap items-center justify-center gap-3 border-t border-[var(--color-border-light)]">
-            <!-- Favorite Heart Button -->
+            <!-- Left / Right Nav Arrows -->
             <button type="button"
-                    :data-favorite-dish-id="dishIds[selected] || @dishIds[0]"
-                    data-favorite-active="false"
-                    @@click.stop="window.toggleDishFavorite($el)"
-                    class="p-3 rounded-full border border-[var(--color-border)] hover:border-rose-400 text-[var(--color-text)] hover:text-rose-500 transition-colors cursor-pointer shadow-xs"
-                    title="Favorite this dish"
-                    aria-label="Add to favorites">
-                <svg class="w-4 h-4" :class="isFav ? 'fill-rose-500 text-rose-500' : 'stroke-current'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <use href="#heart"></use>
-                </svg>
+                    aria-label="Previous dish"
+                    @@click="nudge(-1)"
+                    class="hidden sm:flex items-center justify-center w-11 h-11 rounded-full bg-[var(--color-card-bg)]/95 border border-[var(--color-border)] text-[var(--color-text)] shadow-lg hover:bg-[var(--color-primary)] hover:text-white hover:border-[var(--color-primary)] transition-all absolute start-2 md:start-4 top-1/2 -translate-y-1/2 z-30 cursor-pointer">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#chevron-left"></use></svg>
             </button>
 
-            <!-- Add to Cart CTA -->
-            <form method="post" action="/Cart/Add" class="inline">
-                @Html.AntiForgeryToken()
-                <input type="hidden" name="dishId" :value="dishIds[selected] || @dishIds[0]" />
-                <input type="hidden" name="quantity" value="1" />
-                <button type="submit"
-                        class="chef-menu-btn inline-flex items-center gap-2 px-6 sm:px-8 py-3 rounded-full font-bold uppercase tracking-wider text-xs sm:text-sm shadow-md hover:shadow-lg transition-all cursor-pointer">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <use href="#shopping-bag"></use>
-                    </svg>
-                    <span>Add to Cart</span>
-                </button>
-            </form>
+            <button type="button"
+                    aria-label="Next dish"
+                    @@click="nudge(1)"
+                    class="hidden sm:flex items-center justify-center w-11 h-11 rounded-full bg-[var(--color-card-bg)]/95 border border-[var(--color-border)] text-[var(--color-text)] shadow-lg hover:bg-[var(--color-primary)] hover:text-white hover:border-[var(--color-primary)] transition-all absolute end-2 md:end-4 top-1/2 -translate-y-1/2 z-30 cursor-pointer">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#chevron-right"></use></svg>
+            </button>
+        </div>
 
-            <!-- View Dish Page -->
-            <a :href="'/Dishes/Details/' + (dishIds[selected] || @dishIds[0])"
-               href="/Dishes/Details/@dishIds[0]"
-               class="inline-flex items-center gap-2 px-5 py-3 rounded-full border-2 border-[var(--color-primary)] text-[var(--color-primary)] hover:bg-[var(--color-primary)] hover:text-white font-bold uppercase tracking-wider text-xs sm:text-sm transition-all cursor-pointer">
-                <span>Dish Details</span>
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <use href="#arrow-right"></use>
-                </svg>
-            </a>
+        <!-- Active Dish Details Card -->
+        <div class="mt-4 max-w-xl mx-auto text-center space-y-3 px-4 py-6 rounded-3xl bg-[var(--color-card-bg)] border border-[var(--color-border)] shadow-sm">
+            @for (int i = 0; i < dishes.Count; i++)
+            {
+                var dish = dishes[i];
+                bool hasDiscount = dish.OriginalPrice.HasValue && dish.OriginalPrice.Value > dish.Price;
+                <div x-show="selected === @i" @(i > 0 ? "style=\"display: none;\"" : "") class="space-y-3">
+                    <p class="text-xs sm:text-sm font-semibold uppercase tracking-widest text-[var(--color-primary)]">@dish.KitchenName · @dish.AreaName</p>
+                    <h3 class="text-xl sm:text-2xl font-serif font-black tracking-tight text-[var(--color-text)] cursor-pointer hover:text-[var(--color-primary)] transition-colors">
+                        <a href="/Dishes/Details/@dish.Id">@dish.Name</a>
+                    </h3>
+                    <div class="flex flex-wrap items-center justify-center gap-3 pt-1 text-xs">
+                        <div class="inline-flex items-center gap-1 bg-amber-50 border border-amber-200 dark:border-amber-800 px-3 py-1 rounded-full font-bold text-amber-900 dark:text-amber-100">
+                            <svg class="w-3.5 h-3.5 text-amber-500 fill-amber-500" viewBox="0 0 24 24"><use href="#star"></use></svg>
+                            <span>@dish.Rating.ToString("0.0", inv)</span>
+                            <span class="text-amber-700 dark:text-amber-300 font-normal">(@dish.ReviewCount)</span>
+                        </div>
+                        <div class="inline-flex items-baseline gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 dark:border-emerald-800 font-bold text-emerald-800 dark:text-emerald-200">
+                            <span class="text-sm font-black">@dish.Price.ToString("0.##", inv) EGP</span>
+                            @if (hasDiscount)
+                            {
+                                <span class="text-[11px] line-through text-neutral-400 font-normal">@dish.OriginalPrice!.Value.ToString("0.##", inv) EGP</span>
+                            }
+                        </div>
+                    </div>
+                </div>
+            }
+
+            <!-- Action Buttons: Add to Cart, Favorite & View Dish -->
+            <div class="pt-4 mt-3 flex flex-wrap items-center justify-center gap-3 border-t border-[var(--color-border-light)]">
+                <button type="button"
+                        :data-favorite-dish-id="dishIds[selected] || @dishes[0].Id"
+                        data-favorite-active="false"
+                        @@click.stop="window.toggleDishFavorite($el)"
+                        class="p-3 rounded-full border border-[var(--color-border)] hover:border-rose-400 text-[var(--color-text)] hover:text-rose-500 transition-colors cursor-pointer shadow-xs"
+                        title="Favorite this dish"
+                        aria-label="Add to favorites">
+                    <svg class="w-4 h-4 stroke-current" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <use href="#heart"></use>
+                    </svg>
+                </button>
+
+                <form method="post" action="/Cart/Add" class="inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="dishId" :value="dishIds[selected] || @dishes[0].Id" />
+                    <input type="hidden" name="quantity" value="1" />
+                    <button type="submit"
+                            class="chef-menu-btn inline-flex items-center gap-2 px-6 sm:px-8 py-3 rounded-full font-bold uppercase tracking-wider text-xs sm:text-sm shadow-md hover:shadow-lg transition-all cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <use href="#shopping-bag"></use>
+                        </svg>
+                        <span>Add to Cart</span>
+                    </button>
+                </form>
+
+                <a :href="'/Dishes/Details/' + (dishIds[selected] || @dishes[0].Id)"
+                   href="/Dishes/Details/@dishes[0].Id"
+                   class="inline-flex items-center gap-2 px-5 py-3 rounded-full border-2 border-[var(--color-primary)] text-[var(--color-primary)] hover:bg-[var(--color-primary)] hover:text-white font-bold uppercase tracking-wider text-xs sm:text-sm transition-all cursor-pointer">
+                    <span>Dish Details</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <use href="#arrow-right"></use>
+                    </svg>
+                </a>
+            </div>
+        </div>
+
+        <!-- Pagination Dots -->
+        <div class="mt-6 flex items-center justify-center gap-2">
+            @for (int i = 0; i < dishes.Count; i++)
+            {
+                <button type="button"
+                        aria-label="Go to slide @(i + 1)"
+                        @@click="goTo(@i)"
+                        :class="selected === @i ? 'w-8 bg-[var(--color-primary)]' : 'w-2.5 bg-neutral-300 dark:bg-neutral-700 hover:bg-neutral-400'"
+                        class="h-2.5 rounded-full transition-all duration-300 cursor-pointer"></button>
+            }
         </div>
     </div>
-
-    <!-- Pagination Dots -->
-    <div class="mt-6 flex items-center justify-center gap-2">
-        <button type="button" aria-label="Go to slide 1" @@click="goTo(0)" :class="selected === 0 ? 'w-8 bg-[var(--color-primary)]' : 'w-2.5 bg-neutral-300 dark:bg-neutral-700 hover:bg-neutral-400'" class="h-2.5 rounded-full transition-all duration-300 cursor-pointer"></button>
-        <button type="button" aria-label="Go to slide 2" @@click="goTo(1)" :class="selected === 1 ? 'w-8 bg-[var(--color-primary)]' : 'w-2.5 bg-neutral-300 dark:bg-neutral-700 hover:bg-neutral-400'" class="h-2.5 rounded-full transition-all duration-300 cursor-pointer"></button>
-        <button type="button" aria-label="Go to slide 3" @@click="goTo(2)" :class="selected === 2 ? 'w-8 bg-[var(--color-primary)]' : 'w-2.5 bg-neutral-300 dark:bg-neutral-700 hover:bg-neutral-400'" class="h-2.5 rounded-full transition-all duration-300 cursor-pointer"></button>
-        <button type="button" aria-label="Go to slide 4" @@click="goTo(3)" :class="selected === 3 ? 'w-8 bg-[var(--color-primary)]' : 'w-2.5 bg-neutral-300 dark:bg-neutral-700 hover:bg-neutral-400'" class="h-2.5 rounded-full transition-all duration-300 cursor-pointer"></button>
-        <button type="button" aria-label="Go to slide 5" @@click="goTo(4)" :class="selected === 4 ? 'w-8 bg-[var(--color-primary)]' : 'w-2.5 bg-neutral-300 dark:bg-neutral-700 hover:bg-neutral-400'" class="h-2.5 rounded-full transition-all duration-300 cursor-pointer"></button>
-        <button type="button" aria-label="Go to slide 6" @@click="goTo(5)" :class="selected === 5 ? 'w-8 bg-[var(--color-primary)]' : 'w-2.5 bg-neutral-300 dark:bg-neutral-700 hover:bg-neutral-400'" class="h-2.5 rounded-full transition-all duration-300 cursor-pointer"></button>
-    </div>
-</div>
+}

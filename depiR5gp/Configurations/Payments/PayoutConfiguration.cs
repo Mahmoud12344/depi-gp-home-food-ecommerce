@@ -18,6 +18,9 @@ public class PayoutConfiguration : IEntityTypeConfiguration<Payout>
         builder.Property(p => p.Reference).HasColumnName("reference").HasMaxLength(100);
         builder.Property(p => p.IdempotencyKey).HasColumnName("idempotency_key").HasMaxLength(100);
         builder.Property(p => p.IsSimulated).HasColumnName("is_simulated").HasDefaultValue(false);
+        builder.Property(p => p.StripeTransferId).HasColumnName("stripe_transfer_id").HasMaxLength(128);
+        builder.Property(p => p.RejectionReason).HasColumnName("rejection_reason").HasMaxLength(500);
+        builder.Property(p => p.DecidedAt).HasColumnName("decided_at");
 
         builder.HasIndex(p => p.IdempotencyKey).IsUnique();
 

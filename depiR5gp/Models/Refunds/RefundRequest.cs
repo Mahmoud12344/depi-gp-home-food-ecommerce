@@ -15,12 +15,15 @@ public class RefundRequest
     public DateTime RequestedAt { get; set; } = DateTime.UtcNow;
     public string? Decision { get; set; }
     public string? DecisionReason { get; set; }
+    public int? DecidedByUserId { get; set; }
     public DateTime? DecidedAt { get; set; }
     public string? StripeRefundRef { get; set; }
+    public string? ResultLog { get; set; }
 
     // Navigation Properties
     public virtual Order Order { get; set; } = null!;
     public virtual AppUser User { get; set; } = null!;
+    public virtual AppUser? DecidedByUser { get; set; }
     public virtual ICollection<LedgerEntry> LedgerEntries { get; set; } = new List<LedgerEntry>();
 }
 

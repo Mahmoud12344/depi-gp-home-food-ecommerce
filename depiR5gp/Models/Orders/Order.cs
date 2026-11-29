@@ -23,8 +23,62 @@ public class Order
     public decimal CommissionRate { get; set; } = 0.1500m;
     public decimal CommissionAmount { get; set; } = 0.00m;
     public string DeliveryAddress { get; set; } = string.Empty;
+    public string? CustomerName { get; set; }
+    public string? CustomerPhone { get; set; }
+    public string? PickupSlot { get; set; }
+    public string? OrderNotes { get; set; }
     public string? CancellationReason { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    /// <summary>
+    /// Appends an immutable OrderStatus ledger row and updates the cached Order.Status column.
+    /// </summary>
+    public OrderStatusHistory AppendStatusEvent(
+        string nextStatus,
+        int? changedByUserId = null,
+        string? note = null,
+        string? stripeEventId = null,
+        DateTime? changedAtUtc = null)
+    {
+        Status = nextStatus;
+        var entry = new OrderStatusHistory
+        {
+            OrderId = Id,
+            ChangedByUserId = changedByUserId,
+            EventKind = "OrderStatus",
+            Status = nextStatus,
+            StripeEventId = stripeEventId,
+            Note = note,
+            ChangedAt = changedAtUtc ?? DateTime.UtcNow
+        };
+        StatusHistories.Add(entry);
+        return entry;
+    }
+
+    /// <summary>
+    /// Appends an immutable Payment ledger row and updates the cached Order.PaymentStatus column.
+    /// </summary>
+    public OrderStatusHistory AppendPaymentEvent(
+        string paymentStatus,
+        int? changedByUserId = null,
+        string? note = null,
+        string? stripeEventId = null,
+        DateTime? changedAtUtc = null)
+    {
+        PaymentStatus = paymentStatus;
+        var entry = new OrderStatusHistory
+        {
+            OrderId = Id,
+            ChangedByUserId = changedByUserId,
+            EventKind = "Payment",
+            Status = paymentStatus,
+            StripeEventId = stripeEventId,
+            Note = note,
+            ChangedAt = changedAtUtc ?? DateTime.UtcNow
+        };
+        StatusHistories.Add(entry);
+        return entry;
+    }
 
     // Navigation Properties
     public virtual AppUser User { get; set; } = null!;

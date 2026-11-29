@@ -20,8 +20,10 @@ public class RefundRequestConfiguration : IEntityTypeConfiguration<RefundRequest
         builder.Property(r => r.RequestedAt).HasColumnName("requested_at").HasColumnType("datetime2");
         builder.Property(r => r.Decision).HasColumnName("decision").HasMaxLength(30);
         builder.Property(r => r.DecisionReason).HasColumnName("decision_reason").HasMaxLength(1000);
+        builder.Property(r => r.DecidedByUserId).HasColumnName("decided_by_user_id");
         builder.Property(r => r.DecidedAt).HasColumnName("decided_at").HasColumnType("datetime2");
         builder.Property(r => r.StripeRefundRef).HasColumnName("stripe_refund_ref").HasMaxLength(100);
+        builder.Property(r => r.ResultLog).HasColumnName("result_log").HasMaxLength(1000);
 
         builder.HasOne(r => r.Order)
             .WithMany(o => o.RefundRequests)
@@ -32,6 +34,11 @@ public class RefundRequestConfiguration : IEntityTypeConfiguration<RefundRequest
             .WithMany(u => u.RefundRequests)
             .HasForeignKey(r => r.UserId)
             .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(r => r.DecidedByUser)
+            .WithMany()
+            .HasForeignKey(r => r.DecidedByUserId)
+            .OnDelete(DeleteBehavior.SetNull);
     }
 }
 

@@ -15,7 +15,12 @@ namespace depiR5gp.Controllers;
 [Authorize(Roles = AppRoles.Chef)]
 public class ChefDashboardController(
     ApplicationDbContext context,
-    IFileService fileService) : Controller
+    IFileService fileService,
+    IChefService chefService,
+    IChefBalanceService chefBalanceService,
+    IStripePaymentService stripePaymentService,
+    IUserManagementService userManagementService,
+    ILoyaltyPointsService loyaltyPointsService) : Controller
 {
     private static readonly string[] DayNames =
         ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -208,6 +213,7 @@ public class ChefDashboardController(
         var liveOrders = await context.Orders
             .AsNoTracking()
             .Include(o => o.User)
+            .Include(o => o.StatusHistories)
             .Include(o => o.Items)
                 .ThenInclude(i => i.Options)
             .Where(o => o.ChefProfileId == chef.Id && ActiveOrderStatuses.Contains(o.Status))
@@ -220,13 +226,18 @@ public class ChefDashboardController(
             {
                 OrderId = o.Id,
                 Reference = o.Reference,
-                Status = o.Status == "Accepted" ? "Preparing" : o.Status,
+                Status = o.Status,
                 CustomerName = o.User is not null
                     ? $"{o.User.FirstName} {o.User.LastName}".Trim()
                     : $"Customer #{o.UserId}",
                 PaymentMethod = o.PaymentMethod,
                 Total = o.Total,
                 CreatedAt = o.CreatedAt,
+                ReadyAtUtc = o.StatusHistories
+                    .Where(h => h.EventKind == "OrderStatus" && h.Status == "Ready")
+                    .OrderByDescending(h => h.ChangedAt)
+                    .Select(h => (DateTime?)h.ChangedAt)
+                    .FirstOrDefault() ?? (o.Status == "Ready" ? o.CreatedAt : null),
                 Items = o.Items.OrderBy(i => i.LineNo).Select(i => new ChefLiveOrderItemVM
                 {
                     DishName = i.DishName,
@@ -252,7 +263,7 @@ public class ChefDashboardController(
         if (chef is null) return RedirectToAction("Onboarding", "Chefs");
         if (chef.Status != "Approved") return RedirectToAction("Index", "Dashboard");
 
-        if (nextStatus is not ("Preparing" or "Ready" or "Completed"))
+        if (nextStatus is not ("Accepted" or "Preparing" or "Ready"))
         {
             TempData["ErrorMessage"] = "Invalid order status transition.";
             return RedirectToAction(nameof(Orders));
@@ -268,11 +279,9 @@ public class ChefDashboardController(
 
         bool validTransition = (order.Status, nextStatus) switch
         {
-            ("Pending", "Preparing") => true,
+            ("Pending", "Accepted") => true,
             ("Accepted", "Preparing") => true,
-            ("Accepted", "Ready") => true,
             ("Preparing", "Ready") => true,
-            ("Ready", "Completed") => true,
             _ => false
         };
 
@@ -282,23 +291,68 @@ public class ChefDashboardController(
             return RedirectToAction(nameof(Orders));
         }
 
-        order.Status = nextStatus;
-        if (nextStatus == "Completed")
-        {
-            order.PaymentStatus = "Paid";
-        }
-
         int? chefUserId = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int uid) ? uid : null;
-        context.OrderStatusHistories.Add(new OrderStatusHistory
-        {
-            OrderId = order.Id,
-            ChangedByUserId = chefUserId,
-            Status = nextStatus,
-            ChangedAt = DateTime.UtcNow
-        });
+        order.AppendStatusEvent(nextStatus, chefUserId);
 
         await context.SaveChangesAsync();
         TempData["SuccessMessage"] = $"Order #{order.Reference} updated to {nextStatus}.";
+        return RedirectToAction(nameof(Orders));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ForceComplete(int orderId)
+    {
+        var chef = await GetCurrentChefAsync();
+        if (chef is null) return RedirectToAction("Onboarding", "Chefs");
+        if (chef.Status != "Approved") return RedirectToAction("Index", "Dashboard");
+
+        var order = await context.Orders
+            .Include(o => o.Payment)
+            .Include(o => o.StatusHistories)
+            .FirstOrDefaultAsync(o => o.Id == orderId && o.ChefProfileId == chef.Id);
+        if (order is null)
+        {
+            TempData["ErrorMessage"] = "Order not found.";
+            return RedirectToAction(nameof(Orders));
+        }
+
+        if (order.Status != "Ready")
+        {
+            TempData["ErrorMessage"] = "Only Ready orders can be force-completed.";
+            return RedirectToAction(nameof(Orders));
+        }
+
+        DateTime readyAt = order.StatusHistories
+            .Where(h => h.EventKind == "OrderStatus" && h.Status == "Ready")
+            .OrderByDescending(h => h.ChangedAt)
+            .Select(h => (DateTime?)h.ChangedAt)
+            .FirstOrDefault() ?? order.CreatedAt;
+
+        if (DateTime.UtcNow - readyAt < TimeSpan.FromHours(6))
+        {
+            TempData["ErrorMessage"] = "Orders can only be force-completed 6 hours after becoming Ready.";
+            return RedirectToAction(nameof(Orders));
+        }
+
+        int? chefUserId = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int uid) ? uid : null;
+        order.AppendStatusEvent("Completed", chefUserId, "Force-completed by chef after 6h timeout");
+        if (string.Equals(order.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase) && order.PaymentStatus != "Paid")
+        {
+            order.AppendPaymentEvent("Paid", chefUserId, "Cash settled on force-complete");
+            if (order.Payment is not null)
+            {
+                order.Payment.Status = "Paid";
+            }
+        }
+
+        await context.SaveChangesAsync();
+        if (string.Equals(order.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase))
+        {
+            await loyaltyPointsService.AwardOrderEarnedPointsAsync(order.Id);
+        }
+        await userManagementService.CompleteDeferredChefSuspensionIfReadyAsync(order.ChefProfileId);
+        TempData["SuccessMessage"] = $"Order #{order.Reference} has been force-completed.";
         return RedirectToAction(nameof(Orders));
     }
 
@@ -311,6 +365,8 @@ public class ChefDashboardController(
         if (chef.Status != "Approved") return RedirectToAction("Index", "Dashboard");
 
         var order = await context.Orders
+            .Include(o => o.Payment)
+            .Include(o => o.RefundRequests)
             .FirstOrDefaultAsync(o => o.Id == orderId && o.ChefProfileId == chef.Id);
         if (order is null)
         {
@@ -318,9 +374,9 @@ public class ChefDashboardController(
             return RedirectToAction(nameof(Orders));
         }
 
-        if (order.Status != "Pending")
+        if (order.Status is not ("Pending" or "Accepted"))
         {
-            TempData["ErrorMessage"] = "Only pending orders can be rejected.";
+            TempData["ErrorMessage"] = "Only Pending or Accepted orders can be rejected before cooking starts.";
             return RedirectToAction(nameof(Orders));
         }
 
@@ -340,17 +396,35 @@ public class ChefDashboardController(
             fullReason = fullReason[..500];
         }
 
-        order.Status = "Rejected";
-        order.CancellationReason = fullReason;
-
         int? chefUserId = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int uid) ? uid : null;
-        context.OrderStatusHistories.Add(new OrderStatusHistory
+        order.CancellationReason = fullReason;
+        order.AppendStatusEvent("Rejected", chefUserId, fullReason);
+
+        if (string.Equals(order.PaymentMethod, "Card", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(order.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase))
         {
-            OrderId = order.Id,
-            ChangedByUserId = chefUserId,
-            Status = "Rejected",
-            ChangedAt = DateTime.UtcNow
-        });
+            if (!order.RefundRequests.Any(r => r.Status == "Requested" || r.Status == "Approved"))
+            {
+                context.RefundRequests.Add(new Models.Refunds.RefundRequest
+                {
+                    OrderId = order.Id,
+                    UserId = order.UserId,
+                    Reason = fullReason,
+                    Status = "Requested",
+                    Amount = order.Total,
+                    RequestedAt = DateTime.UtcNow
+                });
+            }
+            order.AppendPaymentEvent("RefundQueued", chefUserId, "Automatic refund queued on chef rejection");
+        }
+        else if (string.Equals(order.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase))
+        {
+            order.AppendPaymentEvent("PaymentVoided", chefUserId, "Cash order rejected by kitchen");
+            if (order.Payment is not null)
+            {
+                order.Payment.Status = "Voided";
+            }
+        }
 
         await context.SaveChangesAsync();
         TempData["SuccessMessage"] = $"Order #{order.Reference} has been rejected.";
@@ -390,16 +464,17 @@ public class ChefDashboardController(
             SelectedStatus = normalizedStatus,
             Orders = orders.Select(o =>
             {
-                var itemLabels = o.Items.OrderBy(i => i.LineNo)
-                    .Select(i => i.Quantity > 1 ? $"{i.DishName} (x{i.Quantity})" : i.DishName)
-                    .ToList();
+                var orderedItems = o.Items.OrderBy(i => i.LineNo).ToList();
 
                 return new ChefHistoryOrderRowVM
                 {
                     OrderId = o.Id,
                     Reference = o.Reference,
                     Status = o.Status,
-                    DishSummary = itemLabels.Count > 0 ? string.Join(", ", itemLabels) : $"Order #{o.Reference}",
+                    DishSummary = orderedItems.Count > 0
+                        ? string.Join(", ", orderedItems.Select(i => i.DishName))
+                        : $"Order #{o.Reference}",
+                    TotalQuantity = orderedItems.Sum(i => i.Quantity),
                     CustomerName = o.User is not null
                         ? $"{o.User.FirstName} {o.User.LastName}".Trim()
                         : $"Customer #{o.UserId}",
@@ -479,42 +554,59 @@ public class ChefDashboardController(
         var payouts = await context.Payouts
             .AsNoTracking()
             .Include(p => p.LedgerEntries)
-            .Where(p => p.ChefProfileId == chef.Id && p.Status != "Rejected")
+            .Where(p => p.ChefProfileId == chef.Id)
             .OrderBy(p => p.Id)
             .ToListAsync();
+
+        decimal rate = await chefService.GetCommissionRate();
+        decimal normalizedRate = rate > 1m ? Math.Round(rate / 100m, 4) : rate;
+        decimal ratePct = rate <= 1m ? Math.Round(rate * 100m, 1) : Math.Round(rate, 1);
+
+        var balance = chefBalanceService.ComputeBalance(chef.Id, completedOrders, payouts, normalizedRate);
 
         var monthStart = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
         decimal currentMonthCommission = completedOrders
             .Where(o => o.CreatedAt >= monthStart)
             .Sum(o => o.CommissionAmount);
 
-        decimal totalNetEarned = completedOrders.Sum(o => Math.Max(0m, o.Total - o.CommissionAmount));
-        decimal totalPayouts = payouts.Sum(p => p.Amount);
-        decimal availableBalance = Math.Max(0m, totalNetEarned - totalPayouts);
-
-        decimal rate = chef.CommissionRate ?? 0.15m;
-        decimal ratePct = rate <= 1m ? Math.Round(rate * 100m, 1) : Math.Round(rate, 1);
-
         var rawEvents = new List<(DateTime OccurredAt, string Reference, string TypeLabel, decimal? Gross, decimal? Commission, decimal NetDelta)>();
 
         foreach (var o in completedOrders)
         {
-            decimal net = Math.Max(0m, o.Total - o.CommissionAmount);
-            rawEvents.Add((
-                o.CreatedAt,
-                o.Reference,
-                "Completed Order Credit",
-                o.Total,
-                o.CommissionAmount,
-                net));
+            if (string.Equals(o.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase))
+            {
+                decimal cashComm = o.CommissionAmount > 0m
+                    ? o.CommissionAmount
+                    : Math.Round(o.Total * normalizedRate, 2, MidpointRounding.AwayFromZero);
+                rawEvents.Add((
+                    o.CreatedAt,
+                    o.Reference,
+                    "Cash Order Commission Offset",
+                    o.Total,
+                    cashComm,
+                    -cashComm));
+            }
+            else
+            {
+                decimal net = Math.Max(0m, o.Total - o.CommissionAmount);
+                rawEvents.Add((
+                    o.CreatedAt,
+                    o.Reference,
+                    "Completed Card Order Credit",
+                    o.Total,
+                    o.CommissionAmount,
+                    net));
+            }
         }
 
-        foreach (var p in payouts)
+        foreach (var p in payouts.Where(p => p.Status != "Rejected"))
         {
-            var occurredAt = p.LedgerEntries
-                .OrderByDescending(l => l.CreatedAt)
-                .Select(l => (DateTime?)l.CreatedAt)
-                .FirstOrDefault() ?? DateTime.UtcNow;
+            var occurredAt = p.DecidedAt
+                ?? p.LedgerEntries
+                    .OrderByDescending(l => l.CreatedAt)
+                    .Select(l => (DateTime?)l.CreatedAt)
+                    .FirstOrDefault()
+                ?? DateTime.UtcNow;
 
             rawEvents.Add((
                 occurredAt,
@@ -546,12 +638,25 @@ public class ChefDashboardController(
 
         ledgerRows.Reverse();
 
+        string? latestRejectedReason = payouts
+            .Where(p => p.Status == "Rejected")
+            .OrderByDescending(p => p.DecidedAt ?? DateTime.MinValue)
+            .ThenByDescending(p => p.Id)
+            .Select(p => p.RejectionReason)
+            .FirstOrDefault(r => !string.IsNullOrWhiteSpace(r));
+
         return View(new ChefWalletVM
         {
-            AvailableBalance = availableBalance,
+            AvailableBalance = balance.AvailableBalance,
+            DebtCarriedForward = balance.DebtCarriedForward,
+            CardEarningsNet = balance.CardEarningsNet,
+            CashCommissionOwed = balance.CashCommissionOwed,
             CurrentMonthCommission = currentMonthCommission,
             EffectiveCommissionPercent = ratePct,
-            TotalDisbursed = totalPayouts,
+            TotalDisbursed = balance.CommittedPayouts,
+            HasPendingPayout = balance.HasPendingPayout,
+            IsStripeOnboarded = chef.IsStripeOnboarded,
+            LatestRejectedPayoutReason = latestRejectedReason,
             LedgerRows = ledgerRows
         });
     }
@@ -564,38 +669,165 @@ public class ChefDashboardController(
         if (chef is null) return RedirectToAction("Onboarding", "Chefs");
         if (chef.Status != "Approved") return RedirectToAction("Index", "Dashboard");
 
-        decimal totalNetEarned = await context.Orders
+        // T3.2: Enforce one open (Pending) payout request per chef
+        bool hasPendingPayout = await context.Payouts
             .AsNoTracking()
-            .Where(o => o.ChefProfileId == chef.Id && o.Status == "Completed")
-            .SumAsync(o => (decimal?)(o.Total - o.CommissionAmount)) ?? 0m;
-
-        decimal totalPayouts = await context.Payouts
-            .AsNoTracking()
-            .Where(p => p.ChefProfileId == chef.Id && p.Status != "Rejected")
-            .SumAsync(p => (decimal?)p.Amount) ?? 0m;
-
-        decimal availableBalance = Math.Round(totalNetEarned - totalPayouts, 2);
-        if (availableBalance <= 0m)
+            .AnyAsync(p => p.ChefProfileId == chef.Id && p.Status == "Pending");
+        if (hasPendingPayout)
         {
-            TempData["ErrorMessage"] = "You have no available balance to withdraw at this time.";
+            TempData["ErrorMessage"] = "You already have a pending payout request awaiting Admin review.";
+            return RedirectToAction(nameof(Wallet));
+        }
+
+        // T3.3: Stripe Connect Express onboarding on first payout request
+        if (!chef.IsStripeOnboarded)
+        {
+            string? onboardingUrl = await TryCreateStripeOnboardingUrlAsync(chef);
+            if (!string.IsNullOrWhiteSpace(onboardingUrl))
+            {
+                return Redirect(onboardingUrl);
+            }
+        }
+
+        var balance = await chefBalanceService.GetBalanceAsync(chef.Id);
+        if (balance.AvailableBalance <= 0m)
+        {
+            TempData["ErrorMessage"] = balance.DebtCarriedForward > 0m
+                ? $"You currently have {balance.DebtCarriedForward:N2} EGP in cash commission debt carried forward."
+                : "You have no available balance to withdraw at this time.";
             return RedirectToAction(nameof(Wallet));
         }
 
         var payout = new Payout
         {
             ChefProfileId = chef.Id,
-            Amount = availableBalance,
+            Amount = balance.AvailableBalance,
             Status = "Pending",
             Reference = $"PAY-{DateTime.UtcNow:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}",
             IdempotencyKey = Guid.NewGuid().ToString("N"),
-            IsSimulated = true
+            IsSimulated = false
         };
 
         context.Payouts.Add(payout);
         await context.SaveChangesAsync();
 
-        TempData["SuccessMessage"] = $"Payout request for {availableBalance:N2} EGP ({payout.Reference}) has been submitted.";
+        TempData["SuccessMessage"] = $"Payout request for {balance.AvailableBalance:N2} EGP ({payout.Reference}) has been submitted for Admin approval.";
         return RedirectToAction(nameof(Wallet));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConnectStripe()
+    {
+        var chef = await GetCurrentChefAsync();
+        if (chef is null) return RedirectToAction("Onboarding", "Chefs");
+        if (chef.Status != "Approved") return RedirectToAction("Index", "Dashboard");
+
+        try
+        {
+            string? onboardingUrl = await TryCreateStripeOnboardingUrlAsync(chef);
+            if (!string.IsNullOrWhiteSpace(onboardingUrl))
+            {
+                return Redirect(onboardingUrl);
+            }
+
+            TempData["SuccessMessage"] = "Your Stripe Connect payout account is already verified.";
+        }
+        catch (Exception ex)
+        {
+            TempData["ErrorMessage"] = $"Unable to start Stripe onboarding: {ex.Message}";
+        }
+
+        return RedirectToAction(nameof(Wallet));
+    }
+
+    private async Task<string?> TryCreateStripeOnboardingUrlAsync(ChefProfile chef)
+    {
+        if (!string.IsNullOrWhiteSpace(chef.StripeAccountId)
+            && await stripePaymentService.IsAccountOnboardedAsync(chef.StripeAccountId))
+        {
+            chef.IsStripeOnboarded = true;
+            await context.SaveChangesAsync();
+            return null;
+        }
+
+        string baseUrl = stripePaymentService.GetNormalizedBaseUrl();
+        string returnUrl = $"{baseUrl}/ChefDashboard/StripeOnboardingReturn";
+        string refreshUrl = $"{baseUrl}/ChefDashboard/StripeOnboardingRefresh";
+
+        var ownerEmail = await context.Users
+            .AsNoTracking()
+            .Where(u => u.Id == chef.UserId)
+            .Select(u => u.Email)
+            .FirstOrDefaultAsync();
+
+        var (accountId, onboardingUrl) = await stripePaymentService.CreateExpressOnboardingLinkAsync(
+            chef.StripeAccountId,
+            chef.KitchenName,
+            ownerEmail,
+            returnUrl,
+            refreshUrl);
+
+        if (chef.StripeAccountId != accountId)
+        {
+            chef.StripeAccountId = accountId;
+            await context.SaveChangesAsync();
+        }
+
+        return onboardingUrl;
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> StripeOnboardingReturn()
+    {
+        var chef = await GetCurrentChefAsync();
+        if (chef is null) return RedirectToAction("Onboarding", "Chefs");
+
+        if (!string.IsNullOrWhiteSpace(chef.StripeAccountId)
+            && await stripePaymentService.IsAccountOnboardedAsync(chef.StripeAccountId))
+        {
+            chef.IsStripeOnboarded = true;
+            await context.SaveChangesAsync();
+            TempData["SuccessMessage"] = "Stripe Connect payout account verified! You can now submit a payout request.";
+        }
+        else
+        {
+            TempData["InfoMessage"] = "Stripe Connect onboarding is incomplete. Please finish submitting your payout details.";
+        }
+
+        return RedirectToAction(nameof(Wallet));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> StripeOnboardingRefresh()
+    {
+        var chef = await GetCurrentChefAsync();
+        if (chef is null) return RedirectToAction("Onboarding", "Chefs");
+
+        string baseUrl = stripePaymentService.GetNormalizedBaseUrl();
+        string returnUrl = $"{baseUrl}/ChefDashboard/StripeOnboardingReturn";
+        string refreshUrl = $"{baseUrl}/ChefDashboard/StripeOnboardingRefresh";
+
+        var ownerEmail = await context.Users
+            .AsNoTracking()
+            .Where(u => u.Id == chef.UserId)
+            .Select(u => u.Email)
+            .FirstOrDefaultAsync();
+
+        var (accountId, onboardingUrl) = await stripePaymentService.CreateExpressOnboardingLinkAsync(
+            chef.StripeAccountId,
+            chef.KitchenName,
+            ownerEmail,
+            returnUrl,
+            refreshUrl);
+
+        if (chef.StripeAccountId != accountId)
+        {
+            chef.StripeAccountId = accountId;
+            await context.SaveChangesAsync();
+        }
+
+        return Redirect(onboardingUrl);
     }
 
     [HttpPost]
@@ -617,7 +849,10 @@ public class ChefDashboardController(
                 : RedirectToAction("Index", "Dashboard");
         }
 
-        chef.IsAcceptingOrders = !chef.IsAcceptingOrders;
+        bool currentlyOpen = ChefAvailabilityHelper.IsOpenForAsap(chef);
+        bool nextState = !currentlyOpen;
+        chef.ManualAvailabilityOverride = nextState;
+        chef.IsAcceptingOrders = nextState;
         await context.SaveChangesAsync();
 
         var msg = chef.IsAcceptingOrders
@@ -700,6 +935,7 @@ public class ChefDashboardController(
     {
         var chef = await GetCurrentChefAsync(includeDocuments: true);
         if (chef is null) return RedirectToAction("Onboarding", "Chefs");
+        if (chef.Status != "Approved") return RedirectToAction("Index", "Dashboard");
 
         if (!AllowedDocTypes.Contains(docType))
         {

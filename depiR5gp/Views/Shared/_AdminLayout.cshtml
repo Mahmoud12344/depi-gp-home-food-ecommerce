@@ -10,6 +10,7 @@
     var adminName = User.Identity?.Name ?? "Platform Administrator";
     var pendingApplications = await Db.ChefProfiles.AsNoTracking().CountAsync(c => c.Status == "Pending");
     var pendingReviews = await Db.Reviews.AsNoTracking().CountAsync(r => r.ModerationStatus == "Pending");
+    var pendingRefunds = await Db.RefundRequests.AsNoTracking().CountAsync(r => r.Status == "Requested");
 
     string NavClass(string tab) => activeTab == tab
         ? "bg-[var(--color-surface-subtle)] text-[var(--color-text)] font-semibold"
@@ -96,6 +97,10 @@
                 </a>
                 <a href="/Admin/Payouts" aria-current="@(activeTab == "payouts" ? "page" : null)" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors @NavClass("payouts")">
                     <svg class="w-4 h-4 @(activeTab == "payouts" ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#wallet"></use></svg><span>Cash &amp; Payouts</span>
+                </a>
+                <a href="/Admin/Refunds" aria-current="@(activeTab == "refunds" ? "page" : null)" class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors @NavClass("refunds")">
+                    <span class="flex items-center gap-2.5"><svg class="w-4 h-4 @(activeTab == "refunds" ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#rotate-ccw"></use></svg><span>Refund Queue</span></span>
+                    @if (pendingRefunds > 0) { <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--color-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)]">@pendingRefunds</span> }
                 </a>
 
                 <hr class="my-3 border-[var(--color-border)]" />

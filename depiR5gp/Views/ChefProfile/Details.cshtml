@@ -66,7 +66,7 @@
                     @(string.IsNullOrWhiteSpace(Model.Bio) ? "Authentic homemade meals prepared fresh to order with quality ingredients." : Model.Bio)
                 </p>
                 <div class="pt-4 border-t border-[var(--color-border-light)] flex flex-wrap items-center gap-3" x-data="{ favorited: false }">
-                    <a href="/Dishes?search=@Uri.EscapeDataString(Model.Name)"
+                    <a href="/Dishes?chefId=@Model.Id"
                        class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold uppercase tracking-wider transition-colors shadow-xs">
                         <span>Browse Kitchen Dishes</span>
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-right"></use></svg>

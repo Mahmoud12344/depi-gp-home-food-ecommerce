@@ -97,7 +97,10 @@ public class DemoOrdersKpiSeeder : ISeeder
                 continue;
             }
 
-            decimal commissionRate = chefProfile.CommissionRate ?? 0.1500m;
+            decimal commissionRate = await context.DbContext.PlatformSettings
+                .AsNoTracking()
+                .Select(s => (decimal?)s.CommissionRate)
+                .FirstOrDefaultAsync(context.CancellationToken) ?? 0.1500m;
             decimal commissionAmount = Math.Round(item.Total * commissionRate, 2);
 
             var order = new Models.Orders.Order

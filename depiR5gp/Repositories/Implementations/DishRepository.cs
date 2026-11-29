@@ -22,6 +22,7 @@ public class DishRepository(ApplicationDbContext context) : GenericRepository<Di
                           || d.Cuisine.Name.Contains(s)
                           || d.ChefProfile.KitchenName.Contains(s));
         if (f.CuisineId != null) q = q.Where(d => d.CuisineId == f.CuisineId);
+        if (f.ChefId != null) q = q.Where(d => d.ChefProfileId == f.ChefId);
         if (f.CategorySlug != null)
         {
             q = f.CategorySlug switch
@@ -58,7 +59,7 @@ public class DishRepository(ApplicationDbContext context) : GenericRepository<Di
             ChefId = d.ChefProfileId,
             KitchenName = d.ChefProfile.KitchenName,
             Area = d.ChefProfile.Area,
-            IsAvailable = d.IsAvailable && d.ChefProfile.IsAcceptingOrders,
+            IsAvailable = d.IsAvailable && ((d.ChefProfile.ManualAvailabilityOverride ?? d.ChefProfile.IsAcceptingOrders) || d.ChefProfile.WorkingHours.Any()),
             HasRequiredOptions = d.DishOptions.Any(o => o.IsRequired),
             Rating = d.ChefProfile.Reviews.Where(r => r.ModerationStatus == "Approved")
                         .Average(r => (double?)r.Rating) ?? 0,

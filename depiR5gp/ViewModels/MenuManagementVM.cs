@@ -43,6 +43,9 @@ public class DishFormVM
     [Range(1, 50000, ErrorMessage = "Price must be between 1 and 50,000 EGP.")]
     public decimal Price { get; set; }
 
+    [Range(1, 50000, ErrorMessage = "Original price must be between 1 and 50,000 EGP.")]
+    public decimal? OriginalPrice { get; set; }
+
     [Required(ErrorMessage = "Please select a category.")]
     [Range(1, int.MaxValue, ErrorMessage = "Please select a valid category.")]
     public int CategoryId { get; set; }

@@ -25,6 +25,10 @@ public class OrderConfiguration : IEntityTypeConfiguration<Order>
         builder.Property(o => o.CommissionRate).HasColumnName("commission_rate").HasPrecision(5, 4).HasDefaultValue(0.1500m);
         builder.Property(o => o.CommissionAmount).HasColumnName("commission_amount").HasPrecision(10, 2).HasDefaultValue(0.00m);
         builder.Property(o => o.DeliveryAddress).HasColumnName("delivery_address").HasMaxLength(500).IsRequired();
+        builder.Property(o => o.CustomerName).HasColumnName("customer_name").HasMaxLength(150);
+        builder.Property(o => o.CustomerPhone).HasColumnName("customer_phone").HasMaxLength(40);
+        builder.Property(o => o.PickupSlot).HasColumnName("pickup_slot").HasMaxLength(100);
+        builder.Property(o => o.OrderNotes).HasColumnName("order_notes").HasMaxLength(500);
         builder.Property(o => o.CancellationReason).HasColumnName("cancellation_reason").HasMaxLength(500);
         builder.Property(o => o.CreatedAt).HasColumnName("created_at").HasColumnType("datetime2");
 

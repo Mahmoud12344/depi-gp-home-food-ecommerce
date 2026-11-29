@@ -47,6 +47,16 @@
           "Microsoft.EntityFrameworkCore.Design": "10.0.14"
         }
       },
+      "Stripe.net": {
+        "type": "Direct",
+        "requested": "[47.4.0, )",
+        "resolved": "47.4.0",
+        "contentHash": "paFQ1NFjdjd3BHkYS1qOmy7T+Bz663tgAC0unsGu7GLHrWTl5SISj6ukGB6nuycV6a1GA9VZr18eCi4pWNpE2w==",
+        "dependencies": {
+          "Newtonsoft.Json": "13.0.3",
+          "System.Configuration.ConfigurationManager": "8.0.0"
+        }
+      },
       "System.Security.Cryptography.Pkcs": {
         "type": "Direct",
         "requested": "[10.0.14, )",

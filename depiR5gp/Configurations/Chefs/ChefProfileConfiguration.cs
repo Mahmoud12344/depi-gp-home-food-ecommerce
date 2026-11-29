@@ -23,6 +23,9 @@ public class ChefProfileConfiguration : IEntityTypeConfiguration<ChefProfile>
         builder.Property(c => c.HasAcceptedTerms).HasColumnName("has_accepted_terms").HasDefaultValue(false);
         builder.Property(c => c.CommissionRate).HasColumnName("commission_rate").HasPrecision(5, 4);
         builder.Property(c => c.Area).HasColumnName("area").HasMaxLength(100);
+        builder.Property(c => c.ManualAvailabilityOverride).HasColumnName("manual_availability_override");
+        builder.Property(c => c.StripeAccountId).HasColumnName("stripe_account_id").HasMaxLength(128);
+        builder.Property(c => c.IsStripeOnboarded).HasColumnName("is_stripe_onboarded").HasDefaultValue(false);
 
         builder.HasIndex(c => c.Area);
 

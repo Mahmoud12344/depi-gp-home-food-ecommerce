@@ -22,27 +22,17 @@ public class AdminOrderSettlementRowVM
     public decimal NetChefPayable => Math.Max(0m, GrossAmount - CommissionAmount);
 }
 
-public class AdminCashReconciliationRowVM
-{
-    public int ChefProfileId { get; set; }
-    public string KitchenName { get; set; } = string.Empty;
-    public int CashOrdersCount { get; set; }
-    public decimal CashCollected { get; set; }
-    public decimal CommissionRatePercent { get; set; }
-    public decimal TotalCommissionOwed { get; set; }
-    public decimal ReconciledCommission { get; set; }
-    public decimal PendingCommissionOffset => Math.Max(0m, TotalCommissionOwed - ReconciledCommission);
-    public bool IsSettled => PendingCommissionOffset <= 0.005m;
-}
-
 public class AdminChefPayoutOptionVM
 {
     public int ChefProfileId { get; set; }
     public string KitchenName { get; set; } = string.Empty;
-    public decimal CompletedNetEarnings { get; set; }
+    public decimal CardEarningsNet { get; set; }
+    public decimal CashCommissionOwed { get; set; }
     public decimal TotalDisbursed { get; set; }
     public decimal PendingRequestedAmount { get; set; }
-    public decimal EligibleBalance => Math.Max(0m, CompletedNetEarnings - TotalDisbursed);
+    public decimal EligibleBalance { get; set; }
+    public decimal DebtCarriedForward { get; set; }
+    public bool IsStripeOnboarded { get; set; }
 }
 
 public class AdminPayoutLogRowVM
@@ -51,9 +41,11 @@ public class AdminPayoutLogRowVM
     public int ChefProfileId { get; set; }
     public string KitchenName { get; set; } = string.Empty;
     public decimal Amount { get; set; }
-    public string ChannelLabel { get; set; } = "InstaPay GPA";
+    public string ChannelLabel { get; set; } = "Stripe Connect";
     public string ReferenceNote { get; set; } = string.Empty;
     public string Status { get; set; } = "Completed";
+    public string? StripeTransferId { get; set; }
+    public string? RejectionReason { get; set; }
     public DateTime CreatedAt { get; set; }
 }
 
@@ -69,10 +61,9 @@ public class AdminOrdersSettlementPageVM
 public class AdminPayoutsPageVM
 {
     public decimal EffectiveCommissionPercent { get; set; } = 15m;
-    public decimal TotalCashCollected => CashRows.Sum(r => r.CashCollected);
-    public decimal TotalCashCommission => CashRows.Sum(r => r.TotalCommissionOwed);
-    public decimal PendingCashOffset => CashRows.Sum(r => r.PendingCommissionOffset);
-    public List<AdminCashReconciliationRowVM> CashRows { get; set; } = [];
+    public decimal TotalEligibleLiabilities => ChefPayoutOptions.Sum(c => c.EligibleBalance);
+    public decimal TotalCarriedDebt => ChefPayoutOptions.Sum(c => c.DebtCarriedForward);
+    public decimal TotalCashCommissionOwed => ChefPayoutOptions.Sum(c => c.CashCommissionOwed);
     public List<AdminChefPayoutOptionVM> ChefPayoutOptions { get; set; } = [];
     public List<AdminPayoutLogRowVM> PayoutHistory { get; set; } = [];
 }
@@ -104,9 +95,7 @@ public class AdminDashboardVM
     public decimal CardPaymentsTotal { get; set; }
     public decimal CashCollectionsTotal { get; set; }
     public decimal ChefPayoutLiabilities { get; set; }
-    public decimal TotalCashCommission => CashReconciliationRows.Sum(r => r.TotalCommissionOwed);
-    public decimal PendingCashOffsetTotal => CashReconciliationRows.Sum(r => r.PendingCommissionOffset);
-    public List<AdminCashReconciliationRowVM> CashReconciliationRows { get; set; } = [];
+    public decimal TotalCarriedDebt => ChefPayoutOptions.Sum(c => c.DebtCarriedForward);
     public List<AdminChefPayoutOptionVM> ChefPayoutOptions { get; set; } = [];
     public List<AdminPayoutLogRowVM> RecentPayouts { get; set; } = [];
     public List<AdminOrderSettlementRowVM> RecentSettlementOrders { get; set; } = [];

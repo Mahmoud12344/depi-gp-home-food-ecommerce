@@ -5,7 +5,9 @@ using depiR5gp.ViewModels.AdminDashboard;
 
 namespace depiR5gp.Services.Implementations;
 
-public class AdminDashboardService(IUnitOfWork unitOfWork) : IAdminDashboardService
+public class AdminDashboardService(
+    IUnitOfWork unitOfWork,
+    IChefBalanceService chefBalanceService) : IAdminDashboardService
 {
     public async Task<AdminDashboardVM> GetDashboardAsync(string? range = "month", CancellationToken cancellationToken = default)
     {
@@ -83,43 +85,10 @@ public class AdminDashboardService(IUnitOfWork unitOfWork) : IAdminDashboardServ
                     Value: g.Sum(o => o.Total)))
                 .ToList();
 
-        // 5. Financial Modals Data via IUnitOfWork
+        // 5. Financial Modals Data via IUnitOfWork & shared IChefBalanceService
         var allValidOrders = startDate is null
             ? orders
             : await unitOfWork.Orders.GetValidOrdersWithChefAsync(startDate: null, cancellationToken);
-
-        var cashReconciledEntries = await unitOfWork.LedgerEntries.FindAsync(l => l.Type == "CashReconciled");
-        var reconciledByChef = cashReconciledEntries
-            .GroupBy(l => l.ChefProfileId)
-            .ToDictionary(g => g.Key, g => g.Sum(l => l.Amount));
-
-        var cashRows = allValidOrders
-            .Where(o => o.PaymentMethod == "Cash" && o.Status == "Completed")
-            .GroupBy(o => new
-            {
-                o.ChefProfileId,
-                KitchenName = o.ChefProfile != null ? o.ChefProfile.KitchenName : $"Kitchen #{o.ChefProfileId}",
-                ChefRate = o.ChefProfile?.CommissionRate ?? platformCommissionRate
-            })
-            .Select(g =>
-            {
-                decimal rate = g.Key.ChefRate > 1m ? g.Key.ChefRate / 100m : g.Key.ChefRate;
-                decimal owed = g.Sum(o => o.CommissionAmount > 0 ? o.CommissionAmount : Math.Round(o.Total * rate, 2));
-                decimal reconciled = reconciledByChef.GetValueOrDefault(g.Key.ChefProfileId, 0m);
-                return new AdminCashReconciliationRowVM
-                {
-                    ChefProfileId = g.Key.ChefProfileId,
-                    KitchenName = g.Key.KitchenName,
-                    CashOrdersCount = g.Count(),
-                    CashCollected = g.Sum(o => o.Total),
-                    CommissionRatePercent = Math.Round(rate * 100m, 2),
-                    TotalCommissionOwed = owed,
-                    ReconciledCommission = reconciled
-                };
-            })
-            .OrderByDescending(r => r.PendingCommissionOffset)
-            .ThenByDescending(r => r.CashCollected)
-            .ToList();
 
         var approvedChefs = (await unitOfWork.Chefs.GetApplicationsAsync("Approved"))
             .OrderBy(c => c.KitchenName)
@@ -129,23 +98,18 @@ public class AdminDashboardService(IUnitOfWork unitOfWork) : IAdminDashboardServ
 
         var chefPayoutOptions = approvedChefs.Select(c =>
         {
-            decimal netEarned = allValidOrders
-                .Where(o => o.ChefProfileId == c.Id && o.Status == "Completed")
-                .Sum(o => Math.Max(0m, o.Total - o.CommissionAmount));
-            decimal disbursed = payouts
-                .Where(p => p.ChefProfileId == c.Id && p.Status == "Completed")
-                .Sum(p => p.Amount);
-            decimal pendingReq = payouts
-                .Where(p => p.ChefProfileId == c.Id && p.Status == "Pending")
-                .Sum(p => p.Amount);
-
+            var balance = chefBalanceService.ComputeBalance(c.Id, allValidOrders, payouts, platformCommissionRate);
             return new AdminChefPayoutOptionVM
             {
                 ChefProfileId = c.Id,
                 KitchenName = c.KitchenName,
-                CompletedNetEarnings = netEarned,
-                TotalDisbursed = disbursed,
-                PendingRequestedAmount = pendingReq
+                CardEarningsNet = balance.CardEarningsNet,
+                CashCommissionOwed = balance.CashCommissionOwed,
+                TotalDisbursed = balance.DisbursedPayouts,
+                PendingRequestedAmount = balance.PendingPayouts,
+                EligibleBalance = balance.AvailableBalance,
+                DebtCarriedForward = balance.DebtCarriedForward,
+                IsStripeOnboarded = c.IsStripeOnboarded
             };
         })
         .OrderByDescending(o => o.EligibleBalance)
@@ -157,7 +121,8 @@ public class AdminDashboardService(IUnitOfWork unitOfWork) : IAdminDashboardServ
             .Select(p =>
             {
                 var (channel, note) = SplitPayoutReference(p.Reference, p.Id);
-                var ts = p.LedgerEntries.OrderByDescending(l => l.CreatedAt).Select(l => (DateTime?)l.CreatedAt).FirstOrDefault()
+                var ts = p.DecidedAt
+                         ?? p.LedgerEntries.OrderByDescending(l => l.CreatedAt).Select(l => (DateTime?)l.CreatedAt).FirstOrDefault()
                          ?? DateTime.UtcNow;
                 return new AdminPayoutLogRowVM
                 {
@@ -168,6 +133,8 @@ public class AdminDashboardService(IUnitOfWork unitOfWork) : IAdminDashboardServ
                     ChannelLabel = channel,
                     ReferenceNote = note,
                     Status = p.Status,
+                    StripeTransferId = p.StripeTransferId,
+                    RejectionReason = p.RejectionReason,
                     CreatedAt = ts
                 };
             })
@@ -215,8 +182,7 @@ public class AdminDashboardService(IUnitOfWork unitOfWork) : IAdminDashboardServ
             TotalDishesCount = totalDishes,
             CardPaymentsTotal = orders.Where(o => o.PaymentMethod != "Cash").Sum(o => o.Total),
             CashCollectionsTotal = orders.Where(o => o.PaymentMethod == "Cash" && o.Status == "Completed").Sum(o => o.Total),
-            ChefPayoutLiabilities = totalEligibleLiabilities > 0 ? totalEligibleLiabilities : Math.Max(0m, grossRevenue - commission),
-            CashReconciliationRows = cashRows,
+            ChefPayoutLiabilities = totalEligibleLiabilities,
             ChefPayoutOptions = chefPayoutOptions,
             RecentPayouts = recentPayouts,
             RecentSettlementOrders = settlementOrders,

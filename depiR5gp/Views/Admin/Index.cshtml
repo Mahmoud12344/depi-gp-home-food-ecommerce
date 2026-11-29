@@ -196,16 +196,11 @@
                     Platform Financial Position &amp; Actions (@Model.DateRangeLabel)
                 </h3>
                 <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" @@click="showCashModal = true"
-                            class="px-3.5 py-1.5 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer shadow-xs flex items-center gap-1.5">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#wallet"></use></svg>
-                        <span>Reconcile Cash</span>
-                    </button>
-                    <button type="button" @@click="showPayoutModal = true"
-                            class="px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer shadow-xs flex items-center gap-1.5">
+                    <a href="/Admin/Payouts"
+                       class="px-3.5 py-1.5 rounded-full bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold uppercase tracking-wider transition-colors shadow-xs flex items-center gap-1.5">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#credit-card"></use></svg>
-                        <span>Disburse Payout</span>
-                    </button>
+                        <span>Review Payouts</span>
+                    </a>
                     <button type="button" @@click="showSettlementModal = true"
                             class="px-3.5 py-1.5 rounded-full border border-[var(--color-border)] hover:bg-neutral-100 dark:hover:bg-neutral-800 text-[var(--color-text)] text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer flex items-center gap-1.5">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#file-text"></use></svg>
@@ -230,130 +225,6 @@
             </div>
         </div>
 
-    </div>
-
-    <!-- Modal 1: Cash Collections Reconciliation Modal -->
-    <div x-show="showCashModal"
-         x-transition.opacity.duration.200ms
-         class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-neutral-950/60 backdrop-blur-xs"
-         style="display: none;"
-         role="dialog"
-         aria-modal="true">
-
-        <div @@click.away="showCashModal = false"
-             x-show="showCashModal"
-             x-transition.scale.origin.center.duration.200ms
-             class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl max-w-2xl w-full p-6 sm:p-8 shadow-2xl space-y-6">
-
-            <div class="flex items-start justify-between gap-4">
-                <div class="flex items-center gap-3">
-                    <div class="w-11 h-11 rounded-2xl bg-amber-100 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center shrink-0">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#wallet"></use></svg>
-                    </div>
-                    <div>
-                        <h3 class="text-lg font-bold text-[var(--color-text)]">
-                            Cash Collections &amp; Commission Reconciliation
-                        </h3>
-                        <p class="text-xs text-[var(--color-text-muted)]">
-                            Reconcile cash collected by chefs against the @CommissionPercentLabel() platform commission owed
-                        </p>
-                    </div>
-                </div>
-                <button type="button"
-                        @@click="showCashModal = false"
-                        class="p-2 rounded-full text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200 hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#x"></use></svg>
-                </button>
-            </div>
-
-            <!-- Summary Banner -->
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-                <div class="p-3.5 bg-[var(--color-surface-subtle)] rounded-2xl border border-[var(--color-border-light)]">
-                    <span class="text-[10px] font-bold uppercase text-[var(--color-text-muted)] block">Total Cash Collected</span>
-                    <span class="text-base font-bold text-[var(--color-text)]">@FormatMoney(Model.CashReconciliationRows.Sum(r => r.CashCollected))</span>
-                </div>
-                <div class="p-3.5 bg-[var(--color-surface-subtle)] rounded-2xl border border-[var(--color-border-light)]">
-                    <span class="text-[10px] font-bold uppercase text-[var(--color-text-muted)] block">Platform Commission (@CommissionPercentLabel())</span>
-                    <span class="text-base font-bold text-[var(--color-primary)]">@FormatMoney(Model.TotalCashCommission)</span>
-                </div>
-                <div class="p-3.5 bg-[var(--color-surface-subtle)] rounded-2xl border border-[var(--color-border-light)]">
-                    <span class="text-[10px] font-bold uppercase text-[var(--color-text-muted)] block">Pending Cash Offset</span>
-                    <span class="text-base font-bold text-amber-600">@FormatMoney(Model.PendingCashOffsetTotal)</span>
-                </div>
-            </div>
-
-            <!-- Chef Collections Ledger Table -->
-            <div class="border border-[var(--color-border)] rounded-2xl overflow-hidden text-xs">
-                <table class="w-full text-start">
-                    <thead class="bg-[var(--color-surface-subtle)] border-b border-[var(--color-border)] font-bold text-[10px] uppercase text-[var(--color-text-muted)]">
-                        <tr>
-                            <th class="p-3 text-start">Kitchen / Chef</th>
-                            <th class="p-3 text-end">Cash Taken</th>
-                            <th class="p-3 text-end">Commission</th>
-                            <th class="p-3 text-center">Status</th>
-                            <th class="p-3 text-end">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-[var(--color-border-light)]">
-                        @if (!Model.CashReconciliationRows.Any())
-                        {
-                            <tr>
-                                <td colspan="5" class="p-4 text-center text-[var(--color-text-muted)]">No completed cash orders recorded yet.</td>
-                            </tr>
-                        }
-                        else
-                        {
-                            foreach (var row in Model.CashReconciliationRows)
-                            {
-                                <tr>
-                                    <td class="p-3 font-semibold text-[var(--color-text)]">@row.KitchenName</td>
-                                    <td class="p-3 text-end font-medium">@FormatMoney(row.CashCollected)</td>
-                                    <td class="p-3 text-end text-[var(--color-primary)] font-bold">@FormatMoney(row.TotalCommissionOwed)</td>
-                                    <td class="p-3 text-center">
-                                        @if (row.IsSettled)
-                                        {
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">Offset Settled</span>
-                                        }
-                                        else
-                                        {
-                                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">Awaiting Offset (@FormatMoney(row.PendingCommissionOffset))</span>
-                                        }
-                                    </td>
-                                    <td class="p-3 text-end">
-                                        @if (row.IsSettled)
-                                        {
-                                            <span class="text-xs text-[var(--color-text-muted)]">Audited</span>
-                                        }
-                                        else
-                                        {
-                                            <form method="post" action="/Admin/Payouts" class="inline">
-                                                @Html.AntiForgeryToken()
-                                                <input type="hidden" name="chefId" value="@row.ChefProfileId" />
-                                                <input type="hidden" name="actionType" value="ReconcileCash" />
-                                                <input type="hidden" name="returnUrl" value="/Admin?range=@Model.DateRangeKey" />
-                                                <button type="submit"
-                                                        class="px-3 py-1 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] text-white font-bold text-[11px] cursor-pointer">
-                                                    Reconcile
-                                                </button>
-                                            </form>
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                        }
-                    </tbody>
-                </table>
-            </div>
-
-            <div class="flex items-center justify-between text-xs text-[var(--color-text-muted)] pt-3 border-t border-[var(--color-border-light)]">
-                <span>Platform policy: Cash order commissions are automatically deducted from digital card order payouts.</span>
-                <button type="button"
-                        @@click="showCashModal = false"
-                        class="px-4 py-2 rounded-full border border-[var(--color-border)] hover:bg-neutral-100 dark:hover:bg-neutral-800 font-bold uppercase tracking-wider text-[var(--color-text)]">
-                    Close
-                </button>
-            </div>
-        </div>
     </div>
 
     <!-- Modal 2: Admin Payout Modal -->

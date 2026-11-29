@@ -6,22 +6,129 @@
     ViewData["ActiveChefTab"] = "orders";
     var inv = CultureInfo.InvariantCulture;
 
+    int pendingCount = Model.Orders.Count(o => o.Status == "Pending");
+    int acceptedCount = Model.Orders.Count(o => o.Status == "Accepted");
+    int preparingCount = Model.Orders.Count(o => o.Status == "Preparing");
+    int readyCount = Model.Orders.Count(o => o.Status == "Ready");
+
     string StatusBadgeClass(string status) => status switch
     {
         "Pending" => "bg-amber-100 text-amber-900 border-amber-300 dark:bg-amber-950 dark:text-amber-100",
+        "Accepted" => "bg-sky-100 text-sky-900 border-sky-300 dark:bg-sky-950 dark:text-sky-100",
         "Preparing" => "bg-purple-100 text-purple-900 border-purple-300 dark:bg-purple-950 dark:text-purple-100",
         "Ready" => "bg-teal-100 text-teal-900 border-teal-300 dark:bg-teal-950 dark:text-teal-100",
         _ => "bg-neutral-100 text-neutral-800 border-neutral-300 dark:bg-neutral-800 dark:text-neutral-200"
     };
 }
 
+<style>
+    .orders-table-wrapper {
+        overflow: auto;
+        max-inline-size: 100%;
+        max-block-size: min(680px, 76vh);
+        container-type: inline-size;
+    }
+
+    .orders-table {
+        width: 100%;
+        border-collapse: separate;
+        border-spacing: 0;
+    }
+
+    .orders-table thead {
+        position: sticky;
+        inset-block-start: 0;
+        z-index: 2;
+        background: var(--color-surface-subtle);
+    }
+
+    .orders-table tbody th[scope="row"] {
+        position: sticky;
+        inset-inline-start: 0;
+        z-index: 1;
+        background: var(--color-card-bg);
+    }
+
+    .orders-table tbody tr:hover th[scope="row"],
+    .orders-table tbody tr:hover td {
+        background: var(--color-surface-subtle);
+    }
+
+    @@container (width < 760px) {
+        .orders-table,
+        .orders-table thead,
+        .orders-table tbody,
+        .orders-table tr,
+        .orders-table th,
+        .orders-table td {
+            display: block;
+        }
+
+        .orders-table thead {
+            display: none;
+        }
+
+        .orders-table tbody tr {
+            margin-block-end: 1rem;
+            border: 1px solid var(--color-border);
+            border-radius: 1rem;
+            overflow: hidden;
+            background: var(--color-card-bg);
+        }
+
+        .orders-table tbody th[scope="row"] {
+            position: sticky;
+            inset-block-start: 0;
+            z-index: 2;
+            background: var(--color-surface-subtle);
+            border-bottom: 1px solid var(--color-border-light);
+        }
+
+        .orders-table td {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 1rem;
+            border-bottom: 1px solid var(--color-border-light);
+        }
+
+        .orders-table td:last-child {
+            border-bottom: none;
+        }
+
+        .orders-table td::before {
+            font-weight: 700;
+            font-size: 0.7rem;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            color: var(--color-text-muted);
+            shrink: 0;
+        }
+
+        .orders-table td:nth-child(2)::before { content: "Customer: "; }
+        .orders-table td:nth-child(3)::before { content: "Items & Components: "; }
+        .orders-table td:nth-child(4)::before { content: "Qty: "; }
+        .orders-table td:nth-child(5)::before { content: "Payment & Total: "; }
+        .orders-table td:nth-child(6)::before { content: "Status: "; }
+        .orders-table td:nth-child(7)::before { content: "Actions: "; }
+    }
+</style>
+
 <div x-data="{
+    statusFilter: 'all',
+    searchQuery: '',
     rejectOrderModalOpen: false,
     rejectingOrderId: 0,
     rejectingOrderNumber: '',
     rejectingCustomerName: '',
     rejectionReason: 'capacity',
     rejectionNote: '',
+    matchesFilter(status, searchText) {
+        const statusOk = this.statusFilter === 'all' || status === this.statusFilter;
+        const q = this.searchQuery.trim().toLowerCase();
+        const searchOk = !q || searchText.toLowerCase().includes(q);
+        return statusOk && searchOk;
+    },
     openRejectModal(id, refNo, customer) {
         this.rejectingOrderId = id;
         this.rejectingOrderNumber = refNo;
@@ -35,14 +142,20 @@
     <!-- Page Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-[var(--color-border)]">
         <div>
-            <h1 class="text-2xl font-semibold text-[var(--color-text)] tracking-tight">Live Kitchen Orders</h1>
+            <h1 id="live-orders-caption" class="text-2xl font-semibold text-[var(--color-text)] tracking-tight">Live Kitchen Orders</h1>
             <p class="text-sm text-[var(--color-text-muted)] mt-1">
-                Accept incoming orders, update cooking progress, and mark meals ready for pickup.
+                Review incoming orders, inspect dish components, and advance kitchen status in real time.
             </p>
         </div>
-        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text)] w-fit">
-            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-            <span>@Model.Orders.Count active @(Model.Orders.Count == 1 ? "order" : "orders")</span>
+        <div class="flex items-center gap-2.5 flex-wrap">
+            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text)]">
+                <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span>@Model.Orders.Count active @(Model.Orders.Count == 1 ? "order" : "orders")</span>
+            </div>
+            <a href="/ChefDashboard/History"
+               class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-subtle)] transition-colors">
+                Order History &rarr;
+            </a>
         </div>
     </div>
 
@@ -56,117 +169,228 @@
             <p class="text-xs text-[var(--color-text-muted)] max-w-md mx-auto">
                 Incoming customer orders requiring preparation or pickup will appear here automatically.
             </p>
-            <div class="pt-1">
-                <a href="/ChefDashboard/History" class="text-xs font-semibold text-[var(--color-primary)] hover:underline">
-                    View Completed Order History &rarr;
-                </a>
-            </div>
         </div>
     }
     else
     {
-        <div class="space-y-4">
-            @foreach (var order in Model.Orders)
-            {
-                <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl p-6 shadow-xs flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-                    <div class="space-y-2.5 flex-1 min-w-0">
-                        <div class="flex items-center gap-3 flex-wrap">
-                            <span class="font-bold text-sm text-[var(--color-primary)]">#@order.Reference</span>
-                            <span class="@StatusBadgeClass(order.Status) text-xs px-2.5 py-0.5 rounded-full font-bold border">
-                                @order.Status
-                            </span>
-                            <span class="text-xs text-[var(--color-text-muted)]">
-                                Placed @order.CreatedAt.ToString("MMM dd, HH:mm", inv) UTC
-                            </span>
-                        </div>
+        <!-- Filter & Search Toolbar -->
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+            <div class="flex items-center gap-2 flex-wrap">
+                <button type="button" @@click="statusFilter = 'all'"
+                        :class="statusFilter === 'all' ? 'bg-[var(--color-primary)] text-white border-[var(--color-primary)]' : 'bg-[var(--color-card-bg)] text-[var(--color-text-muted)] border-[var(--color-border)] hover:text-[var(--color-text)]'"
+                        class="px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer">
+                    All (@Model.Orders.Count)
+                </button>
+                <button type="button" @@click="statusFilter = 'Pending'"
+                        :class="statusFilter === 'Pending' ? 'bg-amber-600 text-white border-amber-600' : 'bg-[var(--color-card-bg)] text-[var(--color-text-muted)] border-[var(--color-border)] hover:text-[var(--color-text)]'"
+                        class="px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer">
+                    Pending (@pendingCount)
+                </button>
+                <button type="button" @@click="statusFilter = 'Accepted'"
+                        :class="statusFilter === 'Accepted' ? 'bg-sky-600 text-white border-sky-600' : 'bg-[var(--color-card-bg)] text-[var(--color-text-muted)] border-[var(--color-border)] hover:text-[var(--color-text)]'"
+                        class="px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer">
+                    Accepted (@acceptedCount)
+                </button>
+                <button type="button" @@click="statusFilter = 'Preparing'"
+                        :class="statusFilter === 'Preparing' ? 'bg-purple-600 text-white border-purple-600' : 'bg-[var(--color-card-bg)] text-[var(--color-text-muted)] border-[var(--color-border)] hover:text-[var(--color-text)]'"
+                        class="px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer">
+                    Preparing (@preparingCount)
+                </button>
+                <button type="button" @@click="statusFilter = 'Ready'"
+                        :class="statusFilter === 'Ready' ? 'bg-teal-600 text-white border-teal-600' : 'bg-[var(--color-card-bg)] text-[var(--color-text-muted)] border-[var(--color-border)] hover:text-[var(--color-text)]'"
+                        class="px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors cursor-pointer">
+                    Ready (@readyCount)
+                </button>
+            </div>
 
-                        @if (order.Items.Count > 0)
+            <div class="w-full lg:w-72">
+                <input type="search"
+                       x-model="searchQuery"
+                       placeholder="Search order #, customer, or dish..."
+                       class="w-full px-3.5 py-2 rounded-xl bg-[var(--color-card-bg)] border border-[var(--color-border)] text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:border-[var(--color-primary)] focus:outline-hidden" />
+            </div>
+        </div>
+
+        <!-- Responsive Orders Table -->
+        <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl shadow-xs overflow-hidden">
+            <div tabindex="0" role="region" aria-labelledby="live-orders-caption" class="orders-table-wrapper">
+                <table class="orders-table text-left text-xs">
+                    <thead>
+                        <tr class="border-b border-[var(--color-border)] text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                            <th scope="col" class="px-4 py-3.5 whitespace-nowrap">Order</th>
+                            <th scope="col" class="px-4 py-3.5 whitespace-nowrap">Customer</th>
+                            <th scope="col" class="px-4 py-3.5 min-w-[260px]">Items &amp; Components</th>
+                            <th scope="col" class="px-4 py-3.5 text-center whitespace-nowrap">Qty</th>
+                            <th scope="col" class="px-4 py-3.5 whitespace-nowrap">Payment &amp; Total</th>
+                            <th scope="col" class="px-4 py-3.5 whitespace-nowrap">Status</th>
+                            <th scope="col" class="px-4 py-3.5 text-right whitespace-nowrap">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-[var(--color-border-light)]">
+                        @foreach (var order in Model.Orders)
                         {
-                            <div class="space-y-1.5">
-                                @foreach (var item in order.Items)
-                                {
-                                    <div>
-                                        <h4 class="font-bold text-sm text-[var(--color-text)]">
-                                            @item.DishName <span class="text-[var(--color-primary)]">(x@item.Quantity)</span>
-                                        </h4>
-                                        @if (item.OptionLabels.Count > 0)
+                            string searchBlob = $"{order.Reference} {order.CustomerName} {string.Join(" ", order.Items.Select(i => i.DishName))}";
+                            <tr x-show="matchesFilter('@order.Status', '@searchBlob.Replace("'", "\\'")')"
+                                class="transition-colors">
+                                <th scope="row" class="px-4 py-4 align-top whitespace-nowrap font-normal">
+                                    <div class="font-bold text-sm text-[var(--color-primary)]">#@order.Reference</div>
+                                    <div class="text-[11px] text-[var(--color-text-muted)] mt-0.5">
+                                        @order.CreatedAt.ToString("MMM dd, HH:mm", inv) UTC
+                                    </div>
+                                </th>
+
+                                <td class="px-4 py-4 align-top whitespace-nowrap">
+                                    <div class="font-semibold text-[var(--color-text)]">@order.CustomerName</div>
+                                </td>
+
+                                <td class="px-4 py-4 align-top">
+                                    @if (order.Items.Count > 0)
+                                    {
+                                        <ul class="space-y-2">
+                                            @foreach (var item in order.Items)
+                                            {
+                                                <li class="space-y-1">
+                                                    <div class="font-semibold text-[var(--color-text)]">
+                                                        <span>@item.DishName</span>
+                                                        <span class="text-[11px] text-[var(--color-text-muted)] font-normal ml-1">
+                                                            · @item.UnitPrice.ToString("N2", inv) EGP
+                                                        </span>
+                                                    </div>
+                                                    @if (item.OptionLabels.Count > 0)
+                                                    {
+                                                        <div class="flex flex-wrap gap-1">
+                                                            @foreach (var opt in item.OptionLabels)
+                                                            {
+                                                                <span class="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--color-surface-subtle)] border border-[var(--color-border-light)] text-[11px] text-[var(--color-text-muted)]">
+                                                                    @opt
+                                                                </span>
+                                                            }
+                                                        </div>
+                                                    }
+                                                    @if (!string.IsNullOrWhiteSpace(item.Note))
+                                                    {
+                                                        <p class="text-[11px] bg-[var(--color-surface-subtle)] px-2.5 py-1.5 rounded-lg border border-[var(--color-border-light)] text-[var(--color-text-muted)]">
+                                                            <strong class="text-[var(--color-text)]">Note:</strong> @item.Note
+                                                        </p>
+                                                    }
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-[var(--color-text-muted)]">Order #@order.Reference</span>
+                                    }
+                                </td>
+
+                                <td class="px-4 py-4 align-top text-center whitespace-nowrap">
+                                    @if (order.Items.Count > 0)
+                                    {
+                                        <div class="flex flex-col items-center gap-1.5">
+                                            @foreach (var item in order.Items)
+                                            {
+                                                <span class="inline-flex items-center justify-center min-w-[2rem] px-2 py-0.5 rounded-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] text-xs font-bold text-[var(--color-text)]">
+                                                    @item.Quantity
+                                                </span>
+                                            }
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-[var(--color-text-muted)]">—</span>
+                                    }
+                                </td>
+
+                                <td class="px-4 py-4 align-top whitespace-nowrap">
+                                    <div class="font-bold text-sm text-[var(--color-primary)]">@order.Total.ToString("N2", inv) EGP</div>
+                                    <div class="text-[11px] text-[var(--color-text-muted)] mt-0.5">@order.PaymentMethod</div>
+                                </td>
+
+                                <td class="px-4 py-4 align-top whitespace-nowrap">
+                                    <span class="@StatusBadgeClass(order.Status) inline-flex items-center text-[11px] px-2.5 py-1 rounded-full font-bold border">
+                                        @order.Status
+                                    </span>
+                                </td>
+
+                                <td class="px-4 py-4 align-top">
+                                    <div class="flex flex-wrap items-center justify-end gap-2">
+                                        @if (order.Status == "Pending")
                                         {
-                                            <p class="text-xs text-[var(--color-text-muted)]">
-                                                Options: @string.Join(" · ", item.OptionLabels)
-                                            </p>
+                                            <form asp-controller="ChefDashboard" asp-action="UpdateOrderStatus" method="post" class="inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="orderId" value="@order.OrderId" />
+                                                <input type="hidden" name="nextStatus" value="Accepted" />
+                                                <button type="submit"
+                                                        class="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold uppercase px-3.5 py-2 rounded-full transition-all shadow-xs cursor-pointer">
+                                                    Accept
+                                                </button>
+                                            </form>
+                                            <button type="button"
+                                                    data-ref="@order.Reference"
+                                                    data-customer="@order.CustomerName"
+                                                    @@click="openRejectModal(@order.OrderId, $el.dataset.ref, $el.dataset.customer)"
+                                                    class="px-3.5 py-2 border border-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-[11px] font-bold uppercase rounded-full transition-colors cursor-pointer">
+                                                Reject
+                                            </button>
                                         }
-                                        @if (!string.IsNullOrWhiteSpace(item.Note))
+                                        else if (order.Status == "Accepted")
                                         {
-                                            <p class="mt-1 text-xs bg-[var(--color-surface-subtle)] p-2 rounded-xl border border-[var(--color-border-light)] text-[var(--color-text-muted)]">
-                                                <strong>Instructions:</strong> <span>@item.Note</span>
-                                            </p>
+                                            <form asp-controller="ChefDashboard" asp-action="UpdateOrderStatus" method="post" class="inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="orderId" value="@order.OrderId" />
+                                                <input type="hidden" name="nextStatus" value="Preparing" />
+                                                <button type="submit"
+                                                        class="bg-purple-600 hover:bg-purple-700 text-white text-[11px] font-bold uppercase px-3.5 py-2 rounded-full transition-all shadow-xs cursor-pointer">
+                                                    Start Cooking
+                                                </button>
+                                            </form>
+                                            <button type="button"
+                                                    data-ref="@order.Reference"
+                                                    data-customer="@order.CustomerName"
+                                                    @@click="openRejectModal(@order.OrderId, $el.dataset.ref, $el.dataset.customer)"
+                                                    class="px-3.5 py-2 border border-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-[11px] font-bold uppercase rounded-full transition-colors cursor-pointer">
+                                                Reject
+                                            </button>
+                                        }
+                                        else if (order.Status == "Preparing")
+                                        {
+                                            <form asp-controller="ChefDashboard" asp-action="UpdateOrderStatus" method="post" class="inline">
+                                                @Html.AntiForgeryToken()
+                                                <input type="hidden" name="orderId" value="@order.OrderId" />
+                                                <input type="hidden" name="nextStatus" value="Ready" />
+                                                <button type="submit"
+                                                        class="bg-teal-600 hover:bg-teal-700 text-white text-[11px] font-bold uppercase px-3.5 py-2 rounded-full transition-all shadow-xs cursor-pointer">
+                                                    Mark Ready
+                                                </button>
+                                            </form>
+                                        }
+                                        else if (order.Status == "Ready")
+                                        {
+                                            if (order.CanForceComplete)
+                                            {
+                                                <form asp-controller="ChefDashboard" asp-action="ForceComplete" method="post" class="inline">
+                                                    @Html.AntiForgeryToken()
+                                                    <input type="hidden" name="orderId" value="@order.OrderId" />
+                                                    <button type="submit"
+                                                            class="bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-[11px] font-bold uppercase px-3.5 py-2 rounded-full transition-all shadow-xs cursor-pointer">
+                                                        Force Complete (6h+)
+                                                    </button>
+                                                </form>
+                                            }
+                                            else
+                                            {
+                                                <span class="px-3 py-1.5 rounded-full bg-teal-50 dark:bg-teal-950/50 border border-teal-200 dark:border-teal-800 text-teal-800 dark:text-teal-200 text-[11px] font-semibold whitespace-nowrap">
+                                                    Awaiting Pickup
+                                                </span>
+                                            }
                                         }
                                     </div>
-                                }
-                            </div>
+                                </td>
+                            </tr>
                         }
-                        else
-                        {
-                            <h4 class="font-bold text-sm text-[var(--color-text)]">Order #@order.Reference</h4>
-                        }
-
-                        <div class="flex flex-wrap items-center gap-3 text-xs text-[var(--color-text-muted)] pt-1">
-                            <span><strong class="text-[var(--color-text)]">Customer:</strong> @order.CustomerName</span>
-                            <span>·</span>
-                            <span><strong class="text-[var(--color-text)]">Payment:</strong> @order.PaymentMethod</span>
-                            <span>·</span>
-                            <span class="font-bold text-[var(--color-primary)]">@order.Total.ToString("N2", inv) EGP</span>
-                        </div>
-                    </div>
-
-                    <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto shrink-0">
-                        @if (order.Status == "Pending")
-                        {
-                            <button type="button"
-                                    data-ref="@order.Reference"
-                                    data-customer="@order.CustomerName"
-                                    @@click="openRejectModal(@order.OrderId, $el.dataset.ref, $el.dataset.customer)"
-                                    class="px-4 py-2.5 border border-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-rose-700 dark:text-rose-300 text-xs font-bold uppercase rounded-full transition-colors cursor-pointer">
-                                Reject Order
-                            </button>
-
-                            <form asp-controller="ChefDashboard" asp-action="UpdateOrderStatus" method="post" class="inline">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="orderId" value="@order.OrderId" />
-                                <input type="hidden" name="nextStatus" value="Preparing" />
-                                <button type="submit"
-                                        class="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold uppercase px-4 py-2.5 rounded-full transition-all shadow-xs cursor-pointer">
-                                    Accept &amp; Start Cooking
-                                </button>
-                            </form>
-                        }
-                        else if (order.Status == "Preparing")
-                        {
-                            <form asp-controller="ChefDashboard" asp-action="UpdateOrderStatus" method="post" class="inline">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="orderId" value="@order.OrderId" />
-                                <input type="hidden" name="nextStatus" value="Ready" />
-                                <button type="submit"
-                                        class="bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold uppercase px-4 py-2.5 rounded-full transition-all shadow-xs cursor-pointer">
-                                    Mark Ready for Pickup
-                                </button>
-                            </form>
-                        }
-                        else if (order.Status == "Ready")
-                        {
-                            <form asp-controller="ChefDashboard" asp-action="UpdateOrderStatus" method="post" class="inline">
-                                @Html.AntiForgeryToken()
-                                <input type="hidden" name="orderId" value="@order.OrderId" />
-                                <input type="hidden" name="nextStatus" value="Completed" />
-                                <button type="submit"
-                                        class="bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold uppercase px-4 py-2.5 rounded-full transition-all shadow-xs cursor-pointer">
-                                    Mark Completed
-                                </button>
-                            </form>
-                        }
-                    </div>
-                </div>
-            }
+                    </tbody>
+                </table>
+            </div>
         </div>
     }
 

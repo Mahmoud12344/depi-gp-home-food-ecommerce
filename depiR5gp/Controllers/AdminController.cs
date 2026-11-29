@@ -18,6 +18,7 @@ public class AdminController : Controller
 {
     private static readonly string[] ValidReviewStatuses = ["Pending", "Approved", "Rejected"];
     private static readonly string[] ValidApplicationStatuses = ["Pending", "Approved", "Rejected", "Suspended"];
+    private static readonly string[] ValidRefundStatuses = ["Requested", "Approved", "Rejected"];
     private readonly IUnitOfWork _unitOfWork;
     private readonly IAdminService _adminService;
     private readonly IAdminDashboardService _dashboardService;
@@ -126,7 +127,6 @@ public class AdminController : Controller
         return View(new AdminPayoutsPageVM
         {
             EffectiveCommissionPercent = dashboard.EffectiveCommissionPercent,
-            CashRows = dashboard.CashReconciliationRows,
             ChefPayoutOptions = dashboard.ChefPayoutOptions,
             PayoutHistory = payoutHistory
         });
@@ -134,147 +134,20 @@ public class AdminController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Payouts(
-        string? actionType,
-        int chefId,
-        decimal? amount,
-        string? paymentMethod,
-        string? referenceNote,
-        int? payoutId,
-        string? returnUrl,
-        CancellationToken cancellationToken = default)
+    public async Task<IActionResult> ApprovePayout(int payoutId)
     {
-        IActionResult RedirectBack() =>
-            !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)
-                ? LocalRedirect(returnUrl)
-                : RedirectToAction(nameof(Payouts));
+        var (success, message) = await _adminService.ApprovePayoutAsync(payoutId);
+        TempData[success ? "SuccessMessage" : "ErrorMessage"] = message;
+        return RedirectToAction(nameof(Payouts));
+    }
 
-        var chef = await _unitOfWork.Chefs.GetByIdAsync(chefId);
-        if (chef is null)
-        {
-            TempData["ErrorMessage"] = "Selected kitchen was not found.";
-            return RedirectBack();
-        }
-
-        if (string.Equals(actionType, "ReconcileCash", StringComparison.OrdinalIgnoreCase))
-        {
-            decimal platformRate = await _chefService.GetCommissionRate();
-            if (platformRate > 1m) platformRate /= 100m;
-            decimal chefRate = chef.CommissionRate ?? platformRate;
-            if (chefRate > 1m) chefRate /= 100m;
-
-            var cashOrders = await _unitOfWork.Orders.FindAsync(
-                o => o.ChefProfileId == chef.Id && o.PaymentMethod == "Cash" && o.Status == "Completed");
-
-            decimal totalOwed = cashOrders.Sum(o => o.CommissionAmount > 0 ? o.CommissionAmount : Math.Round(o.Total * chefRate, 2));
-            var reconciledEntries = await _unitOfWork.LedgerEntries.FindAsync(
-                l => l.ChefProfileId == chef.Id && l.Type == "CashReconciled");
-            decimal alreadyReconciled = reconciledEntries.Sum(l => l.Amount);
-
-            decimal pendingOffset = Math.Max(0m, Math.Round(totalOwed - alreadyReconciled, 2));
-            if (pendingOffset <= 0m)
-            {
-                TempData["InfoMessage"] = $"Cash commissions for {chef.KitchenName} are already reconciled.";
-                return RedirectBack();
-            }
-
-            await _unitOfWork.LedgerEntries.AddAsync(new LedgerEntry
-            {
-                ChefProfileId = chef.Id,
-                Type = "CashReconciled",
-                Amount = pendingOffset,
-                CreatedAt = DateTime.UtcNow
-            });
-            await _unitOfWork.SaveChangesAsync();
-
-            TempData["SuccessMessage"] = $"Reconciled {pendingOffset:N2} EGP in cash commissions for {chef.KitchenName}.";
-            return RedirectBack();
-        }
-
-        decimal disburseAmount = Math.Round(amount ?? 0m, 2);
-        if (disburseAmount <= 0m)
-        {
-            TempData["ErrorMessage"] = "Please enter a valid payout amount greater than zero.";
-            return RedirectBack();
-        }
-
-        var completedChefOrders = await _unitOfWork.Orders.FindAsync(
-            o => o.ChefProfileId == chef.Id && o.Status == "Completed");
-        decimal completedNet = completedChefOrders.Sum(o => Math.Max(0m, o.Total - o.CommissionAmount));
-
-        var completedChefPayouts = await _unitOfWork.Payouts.FindAsync(
-            p => p.ChefProfileId == chef.Id && p.Status == "Completed");
-        decimal completedPayouts = completedChefPayouts.Sum(p => p.Amount);
-
-        decimal eligibleBalance = Math.Max(0m, Math.Round(completedNet - completedPayouts, 2));
-        if (disburseAmount > eligibleBalance)
-        {
-            TempData["ErrorMessage"] = $"Payout amount ({disburseAmount:N2} EGP) exceeds {chef.KitchenName}'s eligible balance ({eligibleBalance:N2} EGP).";
-            return RedirectBack();
-        }
-
-        string channelLabel = (paymentMethod ?? "instapay").ToLowerInvariant() switch
-        {
-            "bank" => "Bank Wire (IBAN)",
-            "vodafone_cash" => "Vodafone Cash Wallet",
-            _ => "InstaPay GPA"
-        };
-
-        string cleanRef = string.IsNullOrWhiteSpace(referenceNote)
-            ? $"BATCH-{DateTime.UtcNow:yyyyMMdd}-{chef.Id:D2}"
-            : referenceNote.Trim();
-        string storedReference = $"{channelLabel} | {cleanRef}";
-        if (storedReference.Length > 100) storedReference = storedReference[..100];
-
-        Payout? payout = null;
-        if (payoutId.HasValue)
-        {
-            var byId = await _unitOfWork.Payouts.GetByIdAsync(payoutId.Value);
-            if (byId is not null && byId.ChefProfileId == chef.Id)
-            {
-                payout = byId;
-            }
-        }
-        if (payout is null)
-        {
-            var pendingForChef = await _unitOfWork.Payouts.FindAsync(
-                p => p.ChefProfileId == chef.Id && p.Status == "Pending");
-            payout = pendingForChef.OrderBy(p => p.Id).FirstOrDefault();
-        }
-
-        if (payout is not null)
-        {
-            payout.Amount = disburseAmount;
-            payout.Status = "Completed";
-            payout.Reference = storedReference;
-            _unitOfWork.Payouts.Update(payout);
-        }
-        else
-        {
-            payout = new Payout
-            {
-                ChefProfileId = chef.Id,
-                Amount = disburseAmount,
-                Status = "Completed",
-                Reference = storedReference,
-                IdempotencyKey = Guid.NewGuid().ToString("N")
-            };
-            await _unitOfWork.Payouts.AddAsync(payout);
-            await _unitOfWork.SaveChangesAsync();
-        }
-
-        await _unitOfWork.LedgerEntries.AddAsync(new LedgerEntry
-        {
-            ChefProfileId = chef.Id,
-            PayoutId = payout.Id,
-            Type = "Payout",
-            Amount = -disburseAmount,
-            CreatedAt = DateTime.UtcNow
-        });
-
-        await _unitOfWork.SaveChangesAsync();
-        TempData["SuccessMessage"] = $"Disbursed {disburseAmount:N2} EGP to {chef.KitchenName} via {channelLabel}.";
-        return RedirectBack();
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RejectPayout(int payoutId, string? rejectionReason)
+    {
+        var (success, message) = await _adminService.RejectPayoutAsync(payoutId, rejectionReason);
+        TempData[success ? "SuccessMessage" : "ErrorMessage"] = message;
+        return RedirectToAction(nameof(Payouts));
     }
 
     [HttpGet]
@@ -298,6 +171,9 @@ public class AdminController : Controller
     public async Task<IActionResult> Settings(
         string? actionType,
         decimal? commissionRate,
+        int? pointsCapPercent,
+        int? egpPerPointEarned,
+        decimal? egpValuePerPoint,
         string? question,
         string? category,
         string? answer,
@@ -353,6 +229,16 @@ public class AdminController : Controller
             return RedirectToAction(nameof(Settings));
         }
 
+        int capPct = pointsCapPercent ?? 50;
+        int egpPerPt = egpPerPointEarned ?? 10;
+        decimal valPerPt = egpValuePerPoint ?? 0.20m;
+
+        if (capPct is < 0 or > 100 || egpPerPt <= 0 || valPerPt <= 0m)
+        {
+            TempData["ErrorMessage"] = "Loyalty parameters must be positive (cap 0-100%, EGP per point > 0, point value > 0).";
+            return RedirectToAction(nameof(Settings));
+        }
+
         decimal decimalRate = Math.Round(commissionRate.Value / 100m, 4);
         var settingsList = await _unitOfWork.PlatformSettingRepository.GetAllAsync();
         var settings = settingsList.FirstOrDefault();
@@ -362,6 +248,9 @@ public class AdminController : Controller
             settings = new PlatformSettings
             {
                 CommissionRate = decimalRate,
+                PointsCapPercent = capPct,
+                EgpPerPointEarned = egpPerPt,
+                EgpValuePerPoint = Math.Round(valPerPt, 4),
                 UpdatedByUserId = adminUserId,
                 UpdatedAt = DateTime.UtcNow
             };
@@ -370,13 +259,16 @@ public class AdminController : Controller
         else
         {
             settings.CommissionRate = decimalRate;
+            settings.PointsCapPercent = capPct;
+            settings.EgpPerPointEarned = egpPerPt;
+            settings.EgpValuePerPoint = Math.Round(valPerPt, 4);
             settings.UpdatedByUserId = adminUserId;
             settings.UpdatedAt = DateTime.UtcNow;
             _unitOfWork.PlatformSettingRepository.Update(settings);
         }
 
         await _unitOfWork.SaveChangesAsync();
-        TempData["SuccessMessage"] = $"Platform commission rate updated to {commissionRate.Value:0.##}% successfully.";
+        TempData["SuccessMessage"] = $"Platform settings updated (Commission: {commissionRate.Value:0.##}%, Loyalty Cap: {capPct}%, 1 pt/{egpPerPt} EGP, {valPerPt:0.##} EGP/pt).";
         return RedirectToAction(nameof(Settings));
     }
 
@@ -464,5 +356,37 @@ public class AdminController : Controller
 
         TempData["SuccessMessage"] = "Chef application has been rejected.";
         return RedirectToAction(nameof(Chefs));
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Refunds(string? status = "Requested")
+    {
+        string normalizedStatus = ValidRefundStatuses.FirstOrDefault(
+            s => s.Equals(status, StringComparison.OrdinalIgnoreCase)) ?? "all";
+
+        var items = await _adminService.GetRefundRequestsAsync(normalizedStatus);
+
+        ViewBag.CurrentStatus = normalizedStatus;
+        return View(items);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ApproveRefund(int id)
+    {
+        int? adminUserId = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int uid) ? uid : null;
+        var (success, message) = await _adminService.ApproveRefundAsync(id, adminUserId);
+        TempData[success ? "SuccessMessage" : "ErrorMessage"] = message;
+        return RedirectToAction(nameof(Refunds));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> RejectRefund(int id, string? rejectionReason)
+    {
+        int? adminUserId = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int uid) ? uid : null;
+        var (success, message) = await _adminService.RejectRefundAsync(id, adminUserId, rejectionReason);
+        TempData[success ? "SuccessMessage" : "ErrorMessage"] = message;
+        return RedirectToAction(nameof(Refunds));
     }
 }

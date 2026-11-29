@@ -1,3 +1,4 @@
+using System.Globalization;
 using depiR5gp.Data;
 using depiR5gp.Models.Chefs;
 using depiR5gp.Models.Menu;
@@ -9,6 +10,24 @@ namespace depiR5gp.Repositories.Implementations;
 
 public class ChefRepository(ApplicationDbContext context) : GenericRepository<ChefProfile>(context), IChefRepository
 {
+    private static readonly string[] ShortDayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+    public static string? FormatWorkingHoursSummary(IEnumerable<ChefWorkingHours>? hours)
+    {
+        if (hours is null) return null;
+        var ordered = hours.OrderBy(w => w.DayOfWeek).ToList();
+        if (ordered.Count == 0) return null;
+
+        var first = ordered[0];
+        string openStr = DateTime.Today.Add(first.OpenTime.ToTimeSpan()).ToString("h:mm tt", CultureInfo.InvariantCulture);
+        string closeStr = DateTime.Today.Add(first.CloseTime.ToTimeSpan()).ToString("h:mm tt", CultureInfo.InvariantCulture);
+
+        string daysLabel = ordered.Count == 7
+            ? "Daily"
+            : string.Join(", ", ordered.Select(w => w.DayOfWeek < ShortDayNames.Length ? ShortDayNames[w.DayOfWeek] : $"Day {w.DayOfWeek}"));
+
+        return $"{openStr} - {closeStr} ({daysLabel})";
+    }
     public async Task<bool> HasPendingOrApprovedApplicationAsync(int userId)
     {
         return await _context.ChefProfiles
@@ -45,7 +64,16 @@ public class ChefRepository(ApplicationDbContext context) : GenericRepository<Ch
 
         if (!string.IsNullOrWhiteSpace(status) && !status.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
-            query = query.Where(c => c.Status == status);
+            if (status.Equals("Suspended", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(c =>
+                    c.User.Status == UserStatus.Suspended ||
+                    c.User.Status == UserStatus.SuspensionPending);
+            }
+            else
+            {
+                query = query.Where(c => c.Status == status);
+            }
         }
 
         return await query
@@ -65,18 +93,33 @@ public class ChefRepository(ApplicationDbContext context) : GenericRepository<Ch
                           || (c.User.FirstName + " " + c.User.LastName).Contains(s));
         if (f.Area != null) q = q.Where(c => c.Area == f.Area);
 
-        return await q.OrderBy(c => c.KitchenName).Select(c => new ChefCardViewModel
+        var rows = await q.OrderBy(c => c.KitchenName).Select(c => new
+        {
+            c.Id,
+            c.KitchenName,
+            ChefName = c.User.FirstName + " " + c.User.LastName,
+            c.PhotoUrl,
+            c.Bio,
+            c.Area,
+            c.IsAcceptingOrders,
+            Rating = c.Reviews.Where(r => r.ModerationStatus == "Approved").Average(r => (double?)r.Rating) ?? 0,
+            ReviewCount = c.Reviews.Count(r => r.ModerationStatus == "Approved"),
+            WorkingHours = c.WorkingHours.OrderBy(w => w.DayOfWeek).ToList()
+        }).ToListAsync();
+
+        return rows.Select(c => new ChefCardViewModel
         {
             Id = c.Id,
             KitchenName = c.KitchenName,
-            ChefName = c.User.FirstName + " " + c.User.LastName,
+            ChefName = c.ChefName,
             PhotoUrl = c.PhotoUrl,
             Bio = c.Bio,
             Area = c.Area,
             IsAcceptingOrders = c.IsAcceptingOrders,
-            Rating = c.Reviews.Where(r => r.ModerationStatus == "Approved").Average(r => (double?)r.Rating) ?? 0,
-            ReviewCount = c.Reviews.Count(r => r.ModerationStatus == "Approved")
-        }).ToListAsync();
+            Rating = c.Rating,
+            ReviewCount = c.ReviewCount,
+            WorkingHoursSummary = FormatWorkingHoursSummary(c.WorkingHours)
+        }).ToList();
     }
 
     public async Task<List<FilterOption>> GetAreaOptionsAsync() =>

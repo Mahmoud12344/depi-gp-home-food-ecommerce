@@ -11,5 +11,6 @@ public class ChefCardViewModel
     public double Rating { get; set; }
     public int ReviewCount { get; set; }
     public bool IsAcceptingOrders { get; set; } = true;
+    public string? WorkingHoursSummary { get; set; }
     public string AreaName => PickupAreas.NameOf(Area);
 }

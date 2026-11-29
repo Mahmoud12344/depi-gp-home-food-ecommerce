@@ -6,11 +6,7 @@
 }
 <!-- Views/Chefs/Onboarding.cshtml -->
 
-<div x-data="{
-    step: 'form',
-    kitchenName: '@(Model?.KitchenName ?? "")',
-    address: '@(Model?.Address ?? "")'
-    }" class="w-full pb-24">
+<div class="w-full pb-24">
 
     <!-- Breadcrumb banner -->
     <div class="relative w-full bg-[var(--color-surface-subtle)] border-b border-[var(--color-border)] py-6 md:py-8 overflow-hidden">
@@ -33,39 +29,8 @@
     </div>
 
     <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-8">
-        <!-- Application Status Tracker -->
-        <div x-show="step === 'status'" x-cloak class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-8 sm:p-12 shadow-sm text-center space-y-6">
-            <div class="w-16 h-16 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-600 flex items-center justify-center mx-auto">
-                <svg class="w-8 h-8 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
-            </div>
-            <div class="space-y-1">
-                <span class="text-xs font-bold uppercase tracking-widest text-amber-700">Application Status: Under Review</span>
-                <h2 class="text-2xl font-bold uppercase tracking-tight text-[var(--color-text)]" x-text="kitchenName || 'Amina\'s Heritage Kitchen'">Amina's Heritage Kitchen</h2>
-                <p class="text-xs sm:text-sm text-[var(--color-text-muted)] max-w-md mx-auto pt-1 leading-relaxed">
-                    Your government ID, domestic kitchen photos, and food safety credentials have been dispatched to platform compliance. Approval takes under 24 hours.
-                </p>
-            </div>
-            <div class="p-4 bg-[var(--color-surface-subtle)] rounded-2xl border border-[var(--color-border-light)] text-xs text-start max-w-md mx-auto space-y-2">
-                <div class="flex items-center justify-between">
-                    <span class="font-bold text-[var(--color-text)]">Platform Commission Agreement:</span>
-                    <span class="font-semibold text-emerald-600">15% Agreed</span>
-                </div>
-                <div class="flex items-center justify-between">
-                    <span class="font-bold text-[var(--color-text)]">Inspection Status:</span>
-                    <span class="font-semibold text-amber-600">Document Verification Pending</span>
-                </div>
-            </div>
-            <div class="pt-4 flex justify-center gap-3">
-                <a href="/ChefDashboard"
-                   class="inline-flex items-center justify-center font-medium uppercase tracking-wider transition-all duration-200 select-none cursor-pointer rounded-full text-xs md:text-sm px-6 py-2.5 shadow-xs bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-hover)]">
-                    Go to Kitchen Dashboard (Preview)
-                </a>
-            </div>
-        </div>
-
         <!-- Application Form -->
-        <form x-show="step === 'form'"
-              method="post"
+        <form method="post"
               asp-action="Onboarding"
               asp-controller="Chefs"
               enctype="multipart/form-data"
@@ -184,6 +149,9 @@
                     class="w-full inline-flex items-center justify-center font-medium uppercase tracking-wider transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 select-none cursor-pointer rounded-full text-xs md:text-sm px-8 py-3.5 gap-2.5 shadow-md bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-hover)] active:scale-[0.98]">
                 <span>Submit Kitchen for Verification</span>
             </button>
+            <p class="text-center text-xs text-[var(--color-text-muted)]">
+                Review our <a href="/Policies?audience=chef" class="text-[var(--color-primary)] hover:underline font-semibold">Home Chef Policies, Commission &amp; Approval Rules</a>.
+            </p>
         </form>
     </div>
 </div>

@@ -18,6 +18,7 @@ public class DishConfiguration : IEntityTypeConfiguration<Dish>
         builder.Property(d => d.Name).HasColumnName("name").HasMaxLength(150).IsRequired();
         builder.Property(d => d.Description).HasColumnName("description").HasMaxLength(1000);
         builder.Property(d => d.Price).HasColumnName("price").HasPrecision(10, 2).IsRequired();
+        builder.Property(d => d.OriginalPrice).HasColumnName("original_price").HasPrecision(10, 2);
         builder.Property(d => d.ImageUrl).HasColumnName("image_url").HasMaxLength(500);
         builder.Property(d => d.IsAvailable).HasColumnName("is_available").HasDefaultValue(true);
         builder.Property(d => d.IsArchived).HasColumnName("is_archived").HasDefaultValue(false);

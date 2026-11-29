@@ -139,10 +139,13 @@
                                     <span>@c.AreaName</span>
                                 </div>
                             }
-                            <div class="chef-list-meta-item">
-                                <svg class="w-3.5 h-3.5 text-neutral-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
-                                <span>12:00 PM - 9:00 PM (Sat - Thu)</span>
-                            </div>
+                            @if (!string.IsNullOrWhiteSpace(c.WorkingHoursSummary))
+                            {
+                                <div class="chef-list-meta-item">
+                                    <svg class="w-3.5 h-3.5 text-neutral-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
+                                    <span>@c.WorkingHoursSummary</span>
+                                </div>
+                            }
                         </div>
 
                         <!-- Action Buttons Row -->
