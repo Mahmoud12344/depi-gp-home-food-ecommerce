@@ -43,6 +43,22 @@ public class OrderRepository(ApplicationDbContext context) : GenericRepository<O
             .FirstOrDefaultAsync(p => p.Id == payoutId, cancellationToken);
     }
 
+    public async Task<List<Order>> GetOpenOrdersByChefAsync(int chefProfileId, CancellationToken cancellationToken = default)
+    {
+        string[] openStatuses = ["Pending", "Accepted", "Preparing", "Ready"];
+        return await _dbSet
+            .Include(o => o.Payment)
+            .Include(o => o.RefundRequests)
+            .Include(o => o.StatusHistories)
+            .Where(o => o.ChefProfileId == chefProfileId && openStatuses.Contains(o.Status))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task AddRefundRequestAsync(RefundRequest refundRequest, CancellationToken cancellationToken = default)
+    {
+        await _context.RefundRequests.AddAsync(refundRequest, cancellationToken);
+    }
+
     public async Task<decimal> GetTotalRevenueAsync(DateTime? startDate = null, CancellationToken cancellationToken = default)
     {
         var query = _dbSet

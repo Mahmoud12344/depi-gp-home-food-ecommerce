@@ -1,3 +1,4 @@
+using depiR5gp.Models.Refunds;
 using depiR5gp.Models.Users;
 using depiR5gp.Repositories.Interfaces;
 using depiR5gp.Services.Interfaces;
@@ -72,17 +73,79 @@ public class UserManagementService(IUnitOfWork unitOfWork) : IUserManagementServ
             return (false, $"The reason must be {MaxReasonLength} characters or fewer.");
         }
 
-        user.Status = model.NewStatus;
+        var effectiveStatus = model.NewStatus;
+        bool rotateSecurityStamp = true;
+
+        var chef = await unitOfWork.Chefs.GetByUserIdAsync(user.Id);
+        if (chef is not null && model.NewStatus == UserStatus.Suspended)
+        {
+            chef.IsAcceptingOrders = false;
+            chef.ManualAvailabilityOverride = false;
+            unitOfWork.Chefs.Update(chef);
+
+            var openOrders = await unitOfWork.Orders.GetOpenOrdersByChefAsync(chef.Id);
+            foreach (var order in openOrders.Where(o => o.Status is "Pending" or "Accepted"))
+            {
+                order.CancellationReason = "Kitchen suspended by platform administration";
+                order.AppendStatusEvent("Rejected", adminId, "Kitchen suspended by platform administration");
+
+                if (string.Equals(order.PaymentMethod, "Card", StringComparison.OrdinalIgnoreCase)
+                    && string.Equals(order.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (!order.RefundRequests.Any(r => r.Status == "Requested" || r.Status == "Approved"))
+                    {
+                        await unitOfWork.Orders.AddRefundRequestAsync(new RefundRequest
+                        {
+                            OrderId = order.Id,
+                            UserId = order.UserId,
+                            Reason = "Kitchen suspended by platform administration",
+                            Status = "Requested",
+                            Amount = order.Total,
+                            RequestedAt = DateTime.UtcNow
+                        });
+                    }
+                    order.AppendPaymentEvent("RefundQueued", adminId, "Automatic refund queued on kitchen suspension");
+                }
+                else if (string.Equals(order.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase))
+                {
+                    order.AppendPaymentEvent("PaymentVoided", adminId, "Cash order voided on kitchen suspension");
+                    if (order.Payment is not null)
+                    {
+                        order.Payment.Status = "Voided";
+                    }
+                }
+            }
+
+            if (openOrders.Any(o => o.Status is "Preparing" or "Ready"))
+            {
+                effectiveStatus = UserStatus.SuspensionPending;
+                rotateSecurityStamp = false;
+            }
+        }
+        else if (chef is not null && model.NewStatus == UserStatus.Active)
+        {
+            if (chef.ManualAvailabilityOverride == false)
+            {
+                chef.ManualAvailabilityOverride = null;
+                chef.IsAcceptingOrders = true;
+                unitOfWork.Chefs.Update(chef);
+            }
+        }
+
+        user.Status = effectiveStatus;
 
         // Rotating the security stamp invalidates every auth cookie issued to this user;
-        // the cookie validator (interval = 0, see Program.cs) rejects them on the next request.
-        user.SecurityStamp = Guid.NewGuid().ToString();
+        // skipped for SuspensionPending so the chef can finish Preparing/Ready orders.
+        if (rotateSecurityStamp)
+        {
+            user.SecurityStamp = Guid.NewGuid().ToString();
+        }
 
         await unitOfWork.Users.AddStatusHistoryAsync(new UserStatusHistory
         {
             UserId = user.Id,
             ChangedByUserId = adminId,
-            Status = model.NewStatus,
+            Status = effectiveStatus,
             Reason = reason,
             ChangedAt = DateTime.UtcNow
         });
@@ -91,17 +154,48 @@ public class UserManagementService(IUnitOfWork unitOfWork) : IUserManagementServ
         await unitOfWork.SaveChangesAsync();
 
         string name = $"{user.FirstName} {user.LastName}".Trim();
-        return (true, model.NewStatus switch
+        return (true, effectiveStatus switch
         {
             UserStatus.Active => $"{name}'s account has been reactivated.",
+            UserStatus.SuspensionPending => $"{name}'s kitchen is paused and Pending/Accepted orders were rejected. Account is SuspensionPending until active orders complete.",
             UserStatus.Suspended => $"{name}'s account has been suspended and their sessions revoked.",
             _ => $"{name}'s account has been deactivated and their sessions revoked."
         });
     }
 
+    public async Task CompleteDeferredChefSuspensionIfReadyAsync(int chefProfileId)
+    {
+        var chef = await unitOfWork.Chefs.GetByIdWithDetailsAsync(chefProfileId);
+        if (chef?.User is null || chef.User.Status != UserStatus.SuspensionPending)
+        {
+            return;
+        }
+
+        var remainingOpen = await unitOfWork.Orders.GetOpenOrdersByChefAsync(chefProfileId);
+        if (remainingOpen.Any(o => o.Status is "Preparing" or "Ready"))
+        {
+            return;
+        }
+
+        chef.User.Status = UserStatus.Suspended;
+        chef.User.SecurityStamp = Guid.NewGuid().ToString();
+
+        await unitOfWork.Users.AddStatusHistoryAsync(new UserStatusHistory
+        {
+            UserId = chef.User.Id,
+            ChangedByUserId = null,
+            Status = UserStatus.Suspended,
+            Reason = "Deferred chef suspension completed after final active order",
+            ChangedAt = DateTime.UtcNow
+        });
+
+        await unitOfWork.SaveChangesAsync();
+    }
+
     private static string Describe(UserStatus status) => status switch
     {
         UserStatus.Active => "active",
+        UserStatus.SuspensionPending => "pending suspension",
         UserStatus.Suspended => "suspended",
         _ => "deactivated"
     };

@@ -64,7 +64,16 @@ public class ChefRepository(ApplicationDbContext context) : GenericRepository<Ch
 
         if (!string.IsNullOrWhiteSpace(status) && !status.Equals("all", StringComparison.OrdinalIgnoreCase))
         {
-            query = query.Where(c => c.Status == status);
+            if (status.Equals("Suspended", StringComparison.OrdinalIgnoreCase))
+            {
+                query = query.Where(c =>
+                    c.User.Status == UserStatus.Suspended ||
+                    c.User.Status == UserStatus.SuspensionPending);
+            }
+            else
+            {
+                query = query.Where(c => c.Status == status);
+            }
         }
 
         return await query

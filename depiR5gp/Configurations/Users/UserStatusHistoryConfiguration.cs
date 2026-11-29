@@ -11,7 +11,7 @@ public class UserStatusHistoryConfiguration : IEntityTypeConfiguration<UserStatu
         builder.ToTable("UserStatusHistories", t =>
             t.HasCheckConstraint(
                 "CK_UserStatusHistories_status",
-                "status IN ('Active', 'Suspended', 'Deleted')"));
+                "status IN ('Active', 'Suspended', 'Deleted', 'SuspensionPending')"));
 
         builder.HasKey(h => h.Id);
         builder.Property(h => h.Id).HasColumnName("id");
