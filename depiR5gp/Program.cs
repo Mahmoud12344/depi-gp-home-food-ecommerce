@@ -113,6 +113,7 @@ if (!builder.Environment.IsDevelopment())
 
 //Admin Service
 builder.Services.AddScoped<IAdminService, AdminService>();
+builder.Services.AddScoped<ISupportService, depiR5gp.Services.Implementations.SupportService>();
 
 //ChefProfile Service 
 builder.Services.AddScoped<IChefProfileService, ChefProfileService>();

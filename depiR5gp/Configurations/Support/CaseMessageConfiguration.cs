@@ -17,6 +17,7 @@ public class CaseMessageConfiguration : IEntityTypeConfiguration<CaseMessage>
         builder.Property(m => m.AuthorRole).HasColumnName("author_role").HasMaxLength(20).IsRequired();
         builder.Property(m => m.Text).HasColumnName("text").HasMaxLength(4000).IsRequired();
         builder.Property(m => m.CreatedAt).HasColumnName("created_at").HasColumnType("datetime2");
+        builder.Property(m => m.IsInternalNote).HasColumnName("is_internal_note").HasDefaultValue(false);
 
         builder.HasOne(m => m.SupportCase)
             .WithMany(s => s.Messages)

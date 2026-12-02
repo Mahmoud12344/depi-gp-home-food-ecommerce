@@ -1572,6 +1572,12 @@ namespace depiR5gp.Migrations
                         .HasColumnType("datetime2")
                         .HasColumnName("created_at");
 
+                    b.Property<bool>("IsInternalNote")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_internal_note");
+
                     b.Property<int>("SupportCaseId")
                         .HasColumnType("int")
                         .HasColumnName("support_case_id");
@@ -1636,11 +1642,23 @@ namespace depiR5gp.Migrations
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
 
+                    b.Property<int?>("AssignedAdminId")
+                        .HasColumnType("int")
+                        .HasColumnName("assigned_admin_id");
+
                     b.Property<bool>("AwaitingSupport")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
                         .HasDefaultValue(true)
                         .HasColumnName("awaiting_support");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)")
+                        .HasDefaultValue("other")
+                        .HasColumnName("category");
 
                     b.Property<DateTime?>("ClosedAt")
                         .HasColumnType("datetime2")
@@ -1649,6 +1667,24 @@ namespace depiR5gp.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2")
                         .HasColumnName("created_at");
+
+                    b.Property<DateTime?>("DecidedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("decided_at");
+
+                    b.Property<int?>("DecidedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("decided_by_user_id");
+
+                    b.Property<string>("Decision")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)")
+                        .HasColumnName("decision");
+
+                    b.Property<string>("DecisionNote")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)")
+                        .HasColumnName("decision_note");
 
                     b.Property<string>("Description")
                         .IsRequired()
@@ -1690,11 +1726,58 @@ namespace depiR5gp.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AssignedAdminId");
+
+                    b.HasIndex("DecidedByUserId");
+
                     b.HasIndex("OrderId");
 
                     b.HasIndex("UserId");
 
+                    b.HasIndex("Status", "CreatedAt");
+
                     b.ToTable("SupportCases", (string)null);
+                });
+
+            modelBuilder.Entity("depiR5gp.Models.Support.SupportCaseStatusHistory", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasColumnName("id");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<int>("Id"));
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("datetime2")
+                        .HasColumnName("changed_at");
+
+                    b.Property<int?>("ChangedByUserId")
+                        .HasColumnType("int")
+                        .HasColumnName("changed_by_user_id");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasColumnName("status");
+
+                    b.Property<int>("SupportCaseId")
+                        .HasColumnType("int")
+                        .HasColumnName("support_case_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedByUserId");
+
+                    b.HasIndex("SupportCaseId");
+
+                    b.ToTable("SupportCaseStatusHistories", (string)null);
                 });
 
             modelBuilder.Entity("depiR5gp.Models.Users.AppUser", b =>
@@ -2402,6 +2485,16 @@ namespace depiR5gp.Migrations
 
             modelBuilder.Entity("depiR5gp.Models.Support.SupportCase", b =>
                 {
+                    b.HasOne("depiR5gp.Models.Users.AppUser", "AssignedAdmin")
+                        .WithMany()
+                        .HasForeignKey("AssignedAdminId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("depiR5gp.Models.Users.AppUser", "DecidedByUser")
+                        .WithMany()
+                        .HasForeignKey("DecidedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("depiR5gp.Models.Orders.Order", "Order")
                         .WithMany("SupportCases")
                         .HasForeignKey("OrderId")
@@ -2413,9 +2506,31 @@ namespace depiR5gp.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("AssignedAdmin");
+
+                    b.Navigation("DecidedByUser");
+
                     b.Navigation("Order");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("depiR5gp.Models.Support.SupportCaseStatusHistory", b =>
+                {
+                    b.HasOne("depiR5gp.Models.Users.AppUser", "ChangedByUser")
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("depiR5gp.Models.Support.SupportCase", "SupportCase")
+                        .WithMany("StatusHistory")
+                        .HasForeignKey("SupportCaseId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ChangedByUser");
+
+                    b.Navigation("SupportCase");
                 });
 
             modelBuilder.Entity("depiR5gp.Models.Users.UserStatusHistory", b =>
@@ -2545,6 +2660,8 @@ namespace depiR5gp.Migrations
             modelBuilder.Entity("depiR5gp.Models.Support.SupportCase", b =>
                 {
                     b.Navigation("Messages");
+
+                    b.Navigation("StatusHistory");
                 });
 
             modelBuilder.Entity("depiR5gp.Models.Users.AppUser", b =>

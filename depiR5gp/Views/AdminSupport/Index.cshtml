@@ -1,0 +1,90 @@
+﻿@model depiR5gp.ViewModels.Support.AdminSupportQueueVM
+@using depiR5gp.Models.Support
+@using System.Globalization
+@{
+    ViewData["Title"] = "Support Tickets - Admin Portal";
+    ViewData["ActiveAdminTab"] = "support";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var inv = CultureInfo.InvariantCulture;
+    int Count(string s) => Model.Counts.TryGetValue(s, out var n) ? n : 0;
+    int ActiveCount = SupportCaseStatus.Active.Sum(Count);
+
+    string Tab(string t) => string.Equals(Model.Status, t, StringComparison.OrdinalIgnoreCase)
+        ? "bg-[var(--color-primary)] text-white shadow-xs"
+        : "bg-[var(--color-card-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]";
+}
+
+<div class="w-full pb-24">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+        <div>
+            <h2 class="text-lg font-bold uppercase tracking-tight text-[var(--color-text)]">Support Tickets</h2>
+            <p class="text-xs text-[var(--color-text-muted)] mt-0.5">Review tickets from customers and chefs, reply, and make the final decision.</p>
+        </div>
+
+        <div class="flex items-center gap-2 flex-wrap">
+            <a href="?status=active&role=@Model.Role&search=@Model.Search" class="px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider @Tab("active")">Active (@ActiveCount)</a>
+            @foreach (var s in SupportCaseStatus.All)
+            {
+                <a href="?status=@s&role=@Model.Role&search=@Model.Search" class="px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider @Tab(s)">@SupportCaseStatus.Label(s) (@Count(s))</a>
+            }
+        </div>
+
+        <form method="get" class="flex flex-wrap gap-2">
+            <input type="hidden" name="status" value="@Model.Status" />
+            <select name="role" class="bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl px-3 py-2 text-xs text-[var(--color-text)]">
+                <option value="">All requesters</option>
+                <option value="Customer" selected="@(Model.Role == "Customer")">Customers</option>
+                <option value="Chef" selected="@(Model.Role == "Chef")">Chefs</option>
+            </select>
+            <input type="text" name="search" value="@Model.Search" placeholder="Search subject or CASE-id"
+                   class="flex-1 min-w-[12rem] bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl px-3 py-2 text-xs text-[var(--color-text)]" />
+            <button class="px-5 py-2 rounded-xl bg-[var(--color-primary)] text-white text-xs font-bold uppercase tracking-wider">Filter</button>
+        </form>
+
+        @if (Model.Items.Count == 0)
+        {
+            <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-12 text-center shadow-xs">
+                <h3 class="text-base font-bold text-[var(--color-text)]">No tickets in this queue</h3>
+            </div>
+        }
+        else
+        {
+            <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl overflow-x-auto shadow-xs">
+                <table class="w-full text-xs">
+                    <thead class="text-left text-[var(--color-text-muted)] uppercase tracking-wider border-b border-[var(--color-border)]">
+                        <tr>
+                            <th class="p-3">Ticket</th>
+                            <th class="p-3">Requester</th>
+                            <th class="p-3">Category</th>
+                            <th class="p-3">Status</th>
+                            <th class="p-3">Last activity</th>
+                            <th class="p-3"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var c in Model.Items)
+                        {
+                            <tr class="border-b border-[var(--color-border-light)] hover:bg-[var(--color-surface-subtle)]">
+                                <td class="p-3">
+                                    <p class="font-bold text-[var(--color-primary)]">@c.Ticket</p>
+                                    <p class="text-[var(--color-text)] max-w-[16rem] truncate">@c.Subject</p>
+                                </td>
+                                <td class="p-3 text-[var(--color-text)]">@c.RequesterName <span class="text-[var(--color-text-muted)]">(@c.RequesterRole)</span></td>
+                                <td class="p-3 text-[var(--color-text-muted)]">@SupportCategories.Label(c.Category)</td>
+                                <td class="p-3">
+                                    <span class="px-2.5 py-0.5 rounded-full font-bold border @SupportCaseStatus.Badge(c.Status)">@SupportCaseStatus.Label(c.Status)</span>
+                                    @if (c.AwaitingSupport && SupportCaseStatus.Active.Contains(c.Status))
+                                    {
+                                        <span class="ms-1 text-amber-600 font-bold">● needs reply</span>
+                                    }
+                                </td>
+                                <td class="p-3 text-[var(--color-text-muted)]">@c.LastActivityAt.ToString("dd MMM, HH:mm", inv)</td>
+                                <td class="p-3 text-end"><a href="/Admin/Support/Details/@c.Id" class="font-bold text-[var(--color-primary)] hover:underline">Review →</a></td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    </div>
+</div>

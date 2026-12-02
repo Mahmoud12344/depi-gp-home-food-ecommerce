@@ -1,0 +1,138 @@
+﻿@model depiR5gp.ViewModels.Support.SupportCaseDetailsVM
+@using depiR5gp.Models.Support
+@using System.Globalization
+@{
+    ViewData["Title"] = Model.Ticket + " - Admin Portal";
+    ViewData["ActiveAdminTab"] = "support";
+    Layout = "~/Views/Shared/_AdminLayout.cshtml";
+    var inv = CultureInfo.InvariantCulture;
+    var field = "w-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl px-3 py-2 text-xs text-[var(--color-text)] focus:outline-hidden focus:border-[var(--color-primary)]";
+}
+
+<div class="w-full pb-24">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+        <a href="/Admin/Support" class="text-xs font-bold text-[var(--color-primary)] hover:underline">← Back to queue</a>
+
+        <div class="grid lg:grid-cols-3 gap-6">
+            <!-- Left: ticket + thread -->
+            <div class="lg:col-span-2 space-y-6">
+                <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 shadow-xs space-y-5">
+                    <div class="flex items-start justify-between gap-3 border-b border-[var(--color-border-light)] pb-4">
+                        <div>
+                            <p class="text-[11px] font-bold text-[var(--color-primary)]">@Model.Ticket</p>
+                            <h1 class="text-lg font-bold text-[var(--color-text)]">@Model.Subject</h1>
+                            <p class="text-xs text-[var(--color-text-muted)] mt-1">
+                                @Model.RequesterName (@Model.RequesterRole) · @SupportCategories.Label(Model.Category)
+                                @if (!string.IsNullOrEmpty(Model.OrderReference))
+                                {
+                                    <span> · Order #@Model.OrderReference</span>
+                                }
+                            </p>
+                        </div>
+                        <span class="shrink-0 text-xs px-3 py-1 rounded-full font-bold border @SupportCaseStatus.Badge(Model.Status)">@SupportCaseStatus.Label(Model.Status)</span>
+                    </div>
+
+                    <div class="space-y-3.5 max-h-[30rem] overflow-y-auto pe-1">
+                        <div class="p-3.5 rounded-2xl text-xs space-y-1.5 max-w-[85%] me-auto bg-[var(--color-surface-subtle)] border border-[var(--color-border-light)] text-[var(--color-text)]">
+                            <div class="flex justify-between gap-4 text-[10px] font-semibold text-[var(--color-primary)]">
+                                <span>@Model.RequesterName</span><span>@Model.CreatedAt.ToString("dd MMM, HH:mm", inv)</span>
+                            </div>
+                            <p class="leading-relaxed whitespace-pre-line">@Model.Description</p>
+                        </div>
+
+                        @foreach (var m in Model.Messages)
+                        {
+                            <div class="p-3.5 rounded-2xl text-xs space-y-1.5 max-w-[85%] @(m.IsInternalNote ? "ms-auto bg-amber-100 text-amber-950 border border-amber-300 dark:bg-amber-950 dark:text-amber-100" : m.IsMine ? "ms-auto bg-[var(--color-primary)] text-white" : "me-auto bg-[var(--color-surface-subtle)] border border-[var(--color-border-light)] text-[var(--color-text)]")">
+                                <div class="flex justify-between gap-4 text-[10px] font-semibold opacity-80">
+                                    <span>@m.AuthorName@(m.IsInternalNote ? " · INTERNAL NOTE" : "")</span><span>@m.CreatedAt.ToString("dd MMM, HH:mm", inv)</span>
+                                </div>
+                                <p class="leading-relaxed whitespace-pre-line">@m.Text</p>
+                            </div>
+                        }
+                    </div>
+
+                    @if (Model.CanReply)
+                    {
+                        <form method="post" action="/Admin/Support/Reply/@Model.Id" class="pt-3 border-t border-[var(--color-border-light)] space-y-2">
+                            @Html.AntiForgeryToken()
+                            <textarea name="text" rows="3" required maxlength="4000" placeholder="Write a reply or an internal note..." class="@field"></textarea>
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div class="flex items-center gap-4 text-xs text-[var(--color-text)]">
+                                    <label class="flex items-center gap-1.5"><input type="checkbox" name="internalNote" value="true" /> Internal note (hidden from requester)</label>
+                                    @if (Model.CanDecide)
+                                    {
+                                        <label class="flex items-center gap-1.5"><input type="checkbox" name="requestInfo" value="true" /> Request more info</label>
+                                    }
+                                </div>
+                                <button class="px-5 py-2 rounded-full bg-[var(--color-primary)] text-white text-xs font-bold uppercase tracking-wider">Send</button>
+                            </div>
+                        </form>
+                    }
+                </div>
+            </div>
+
+            <!-- Right: actions + timeline -->
+            <div class="space-y-6">
+                <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-5 shadow-xs space-y-4 text-xs">
+                    <p class="text-[var(--color-text-muted)]">Assigned to: <strong class="text-[var(--color-text)]">@(Model.AssignedAdminName ?? "Unassigned")</strong></p>
+
+                    @if (Model.CanTake)
+                    {
+                        <form method="post" action="/Admin/Support/Take/@Model.Id">
+                            @Html.AntiForgeryToken()
+                            <button class="w-full px-4 py-2 rounded-full border border-[var(--color-border)] font-bold uppercase tracking-wider text-[var(--color-text)] hover:border-[var(--color-primary)]">Take this ticket</button>
+                        </form>
+                    }
+
+                    @if (Model.CanDecide)
+                    {
+                        <form method="post" action="/Admin/Support/Decide/@Model.Id" class="space-y-2 pt-3 border-t border-[var(--color-border-light)]">
+                            @Html.AntiForgeryToken()
+                            <p class="font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Final decision</p>
+                            <select name="decision" class="@field">
+                                <option value="Resolved">Resolved - approve / fix applied</option>
+                                <option value="Rejected">Rejected - not valid</option>
+                            </select>
+                            <textarea name="note" rows="3" required minlength="5" maxlength="2000"
+                                      placeholder="Explain the decision. The requester will see this." class="@field"></textarea>
+                            <button class="w-full px-4 py-2 rounded-full bg-[var(--color-primary)] text-white font-bold uppercase tracking-wider">Submit decision</button>
+                        </form>
+                    }
+
+                    @if (!string.IsNullOrEmpty(Model.Decision))
+                    {
+                        <div class="rounded-xl border border-[var(--color-border)] p-3 space-y-1">
+                            <p class="font-bold uppercase tracking-wider text-[var(--color-text)]">Decision: @Model.Decision</p>
+                            <p class="text-[var(--color-text)] whitespace-pre-line">@Model.DecisionNote</p>
+                        </div>
+                    }
+
+                    @if (Model.CanClose)
+                    {
+                        <form method="post" action="/Admin/Support/Close/@Model.Id">
+                            @Html.AntiForgeryToken()
+                            <button class="w-full px-4 py-2 rounded-full border border-[var(--color-border)] font-bold uppercase tracking-wider text-[var(--color-text)] hover:border-[var(--color-primary)]">Close ticket</button>
+                        </form>
+                    }
+                </div>
+
+                <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-5 shadow-xs">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-3">Timeline</h2>
+                    <ol class="space-y-3">
+                        @foreach (var h in Model.History.AsEnumerable().Reverse())
+                        {
+                            <li class="text-xs space-y-0.5">
+                                <span class="px-2.5 py-0.5 rounded-full font-bold border @SupportCaseStatus.Badge(h.Status)">@SupportCaseStatus.Label(h.Status)</span>
+                                <p class="text-[var(--color-text-muted)]">@h.ChangedByName · @h.ChangedAt.ToString("dd MMM, HH:mm", inv)</p>
+                                @if (!string.IsNullOrWhiteSpace(h.Note))
+                                {
+                                    <p class="text-[var(--color-text)] whitespace-pre-line">@h.Note</p>
+                                }
+                            </li>
+                        }
+                    </ol>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

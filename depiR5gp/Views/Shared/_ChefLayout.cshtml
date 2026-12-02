@@ -484,6 +484,13 @@
                         <span>Messages</span>
                     </span>
                 </a>
+                <a href="/Support"
+                   class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors @(activeTab == "support" ? "bg-[var(--color-surface-subtle)] text-[var(--color-text)] font-semibold" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]")">
+                    <span class="flex items-center gap-2.5">
+                        <svg class="w-4 h-4 @(activeTab == "support" ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#help-circle"></use></svg>
+                        <span>Support</span>
+                    </span>
+                </a>
             </nav>
         </div>
 

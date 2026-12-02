@@ -22,6 +22,17 @@ public class SupportCaseConfiguration : IEntityTypeConfiguration<SupportCase>
         builder.Property(s => s.CreatedAt).HasColumnName("created_at").HasColumnType("datetime2");
         builder.Property(s => s.LastActivityAt).HasColumnName("last_activity_at").HasColumnType("datetime2");
         builder.Property(s => s.ClosedAt).HasColumnName("closed_at").HasColumnType("datetime2");
+        builder.Property(s => s.Category).HasColumnName("category").HasMaxLength(40).HasDefaultValue("other").IsRequired();
+        builder.Property(s => s.AssignedAdminId).HasColumnName("assigned_admin_id");
+        builder.Property(s => s.Decision).HasColumnName("decision").HasMaxLength(20);
+        builder.Property(s => s.DecisionNote).HasColumnName("decision_note").HasMaxLength(2000);
+        builder.Property(s => s.DecidedByUserId).HasColumnName("decided_by_user_id");
+        builder.Property(s => s.DecidedAt).HasColumnName("decided_at").HasColumnType("datetime2");
+
+        builder.HasOne(s => s.AssignedAdmin).WithMany().HasForeignKey(s => s.AssignedAdminId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne(s => s.DecidedByUser).WithMany().HasForeignKey(s => s.DecidedByUserId).OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasIndex(s => new { s.Status, s.CreatedAt });
 
         builder.HasOne(s => s.User)
             .WithMany(u => u.SupportCases)
