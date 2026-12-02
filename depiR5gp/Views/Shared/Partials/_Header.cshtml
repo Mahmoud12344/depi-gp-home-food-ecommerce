@@ -115,59 +115,10 @@
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#message-circle"></use></svg>
                 </a>
 
-                <!-- Notification Bell -->
-                <div class="relative">
-                    <button type="button"
-                            @@click="notificationsOpen = !notificationsOpen"
-                            title="Notifications"
-                            class="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-[var(--color-border)] hover:border-[var(--color-primary)] text-[var(--color-text)] hover:text-[var(--color-primary)] flex items-center justify-center transition-colors cursor-pointer relative">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#bell"></use></svg>
-                        <!-- TODO(backend): Unread notifications count badge -->
-                        <span class="absolute -top-1 -end-1 w-4.5 h-4.5 bg-[var(--color-primary)] text-white text-[13px] font-bold rounded-full flex items-center justify-center leading-none">
-                            2
-                        </span>
-                    </button>
-
-                    <!-- Notification dropdown -->
-                    <div x-show="notificationsOpen"
-                         @@click.outside="notificationsOpen = false"
-                         x-transition:enter="transition ease-out duration-200"
-                         x-transition:enter-start="opacity-0 scale-95"
-                         x-transition:enter-end="opacity-100 scale-100"
-                         x-transition:leave="transition ease-in duration-150"
-                         x-transition:leave-start="opacity-100 scale-100"
-                         x-transition:leave-end="opacity-0 scale-95"
-                         style="display: none;"
-                         class="absolute end-0 mt-2 w-72 sm:w-80 bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl shadow-xl p-3 z-50">
-                        <div class="flex items-center justify-between pb-2 mb-2 border-b border-[var(--color-border-light)] text-xs font-bold uppercase tracking-wider text-[var(--color-text)]">
-                            <span>Notifications</span>
-                            <span class="text-[10px] text-[var(--color-primary)] font-medium">
-                                2 <span>unread</span>
-                            </span>
-                        </div>
-                        <div class="space-y-2 max-h-60 overflow-y-auto">
-                            <!-- TODO(backend): Loop through notifications model -->
-                            <!-- BEGIN SAMPLE -->
-                            <a href="/Customer/MyOrders" class="block p-2 rounded-xl text-xs cursor-pointer transition-colors bg-[var(--color-primary-light)] font-medium">
-                                <p class="font-semibold text-[var(--color-primary)]">
-                                    Order #HC-2026-9041 Accepted!
-                                </p>
-                                <p class="text-[11px] text-[var(--color-text)] mt-0.5">
-                                    Chef Amina accepted your Molokhia &amp; Duck order. Pickup in 45m.
-                                </p>
-                            </a>
-                            <a href="/Dishes" class="block p-2 rounded-xl text-xs cursor-pointer transition-colors opacity-70 hover:bg-[var(--color-surface-subtle)]">
-                                <p class="font-semibold text-[var(--color-primary)]">
-                                    Weekend Baladi Roast Special
-                                </p>
-                                <p class="text-[11px] text-[var(--color-text)] mt-0.5">
-                                    Chef Tarek published 3 new Egyptian clay tagines for Friday pickup.
-                                </p>
-                            </a>
-                            <!-- END SAMPLE -->
-                        </div>
-                    </div>
-                </div>
+@if (User.Identity?.IsAuthenticated == true)
+{
+    @await Html.PartialAsync("~/Views/Shared/Partials/_NotificationBell.cshtml", "header")
+}
 
                 <!-- Account Icon Button -->
                 <!-- TODO(backend): Check User.Identity.IsAuthenticated; show login link for guests and profile dropdown for authenticated users -->

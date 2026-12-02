@@ -502,6 +502,7 @@
             </a>
 
             <div class="flex items-center justify-between gap-2 px-1">
+                @await Html.PartialAsync("~/Views/Shared/Partials/_NotificationBell.cshtml", "chef")
                 <button type="button"
                         @@click="toggleTheme()"
                         :title="isDark ? 'Switch to light mode' : 'Switch to dark mode'"

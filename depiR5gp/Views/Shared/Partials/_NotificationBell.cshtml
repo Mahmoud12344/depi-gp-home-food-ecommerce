@@ -1,0 +1,117 @@
+﻿@model string
+@{
+    // "header" (customer navbar) | "chef" | "admin" (sidebar bottom bar)
+    var mode = Model ?? "header";
+    var isSidebar = mode is "chef" or "admin";
+
+    var btnClass = mode switch
+    {
+        "chef" => "chef-icon-btn relative cursor-pointer",
+        "admin" => "admin-icon-btn relative cursor-pointer",
+        _ => "w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-[var(--color-border)] hover:border-[var(--color-primary)] text-[var(--color-text)] hover:text-[var(--color-primary)] flex items-center justify-center transition-colors cursor-pointer relative"
+    };
+
+    // Sidebars clip/transform children, so their panel is fixed and opens upward above the bottom bar.
+    var panelClass = isSidebar
+        ? "fixed bottom-20 start-3 w-60 bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl shadow-xl p-3 z-[70]"
+        : "absolute end-0 mt-2 w-72 sm:w-80 bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl shadow-xl p-3 z-50";
+}
+
+<div class="relative" x-data="notificationBell()" x-init="init()">
+    <div hidden>@Html.AntiForgeryToken()</div>
+
+    <button type="button" @@click="toggle()" title="Notifications" aria-label="Notifications" class="@btnClass">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#bell"></use></svg>
+        <span x-show="unread > 0" x-cloak
+              x-text="unread > 99 ? '99+' : unread"
+              class="absolute -top-1 -end-1 min-w-[1.1rem] h-[1.1rem] px-1 bg-[var(--color-primary)] text-white text-[10px] font-bold rounded-full flex items-center justify-center leading-none"></span>
+    </button>
+
+    <div x-show="open" x-cloak
+        @@click.outside="open = false"
+        @@keydown.escape.window="open = false"
+         style="display: none;"
+         class="@panelClass">
+        <div class="flex items-center justify-between pb-2 mb-2 border-b border-[var(--color-border-light)] text-xs font-bold uppercase tracking-wider text-[var(--color-text)]">
+            <span>Notifications</span>
+            <button type="button" x-show="unread > 0" @@click="markAll()"
+                    class="text-[10px] text-[var(--color-primary)] font-medium normal-case hover:underline cursor-pointer">
+                Mark all as read
+            </button>
+        </div>
+
+        <div class="space-y-2 max-h-60 overflow-y-auto">
+            <p x-show="items.length === 0" class="py-6 text-center text-xs text-[var(--color-text-muted)]">No notifications yet.</p>
+
+            <template x-for="n in items" :key="n.id">
+                <a :href="'/Notifications/Open/' + n.id"
+                   class="block p-2 rounded-xl text-xs transition-colors"
+                   :class="n.isRead ? 'opacity-70 hover:bg-[var(--color-surface-subtle)]' : 'bg-[var(--color-primary-light)] font-medium'">
+                    <p class="text-[11px] text-[var(--color-text)]" x-text="n.message"></p>
+                    <p class="text-[10px] text-[var(--color-text-muted)] mt-0.5" x-text="timeAgo(n.createdAt)"></p>
+                </a>
+            </template>
+        </div>
+    </div>
+</div>
+
+<script>
+    if (!window.notificationBell) {
+        window.notificationBell = function () {
+            return {
+                open: false,
+                unread: 0,
+                items: [],
+                timer: null,
+
+                init() {
+                    this.load();
+                    this.timer = setInterval(() => { if (!document.hidden) this.load(); }, 30000);
+                },
+
+                async load() {
+                    try {
+                        const r = await fetch('/Notifications/Feed', {
+                            headers: { 'Accept': 'application/json' },
+                            credentials: 'same-origin'
+                        });
+                        if (!r.ok) return;
+                        const d = await r.json();
+                        this.unread = d.unread;
+                        this.items = d.items;
+                    } catch (e) { /* offline / transient: keep the last state */ }
+                },
+
+                toggle() {
+                    this.open = !this.open;
+                    if (this.open) this.load();
+                },
+
+                async markAll() {
+                    const input = this.$root.querySelector('input[name="__RequestVerificationToken"]');
+                    try {
+                        const r = await fetch('/Notifications/MarkAllRead', {
+                            method: 'POST',
+                            headers: { 'RequestVerificationToken': input ? input.value : '' },
+                            credentials: 'same-origin'
+                        });
+                        if (r.ok) {
+                            this.items.forEach(i => i.isRead = true);
+                            this.unread = 0;
+                        }
+                    } catch (e) { }
+                },
+
+                timeAgo(iso) {
+                    const s = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 1000));
+                    if (s < 60) return 'just now';
+                    const m = Math.floor(s / 60);
+                    if (m < 60) return m + 'm ago';
+                    const h = Math.floor(m / 60);
+                    if (h < 24) return h + 'h ago';
+                    return Math.floor(h / 24) + 'd ago';
+                }
+            };
+        };
+    }
+</script>
