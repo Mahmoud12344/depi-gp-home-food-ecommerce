@@ -8,6 +8,7 @@
     var initialMessagesJson = JsonSerializer.Serialize(Model.Messages, jsonOptions);
     var initialDishesJson = JsonSerializer.Serialize(Model.FeaturedDishes, jsonOptions);
     var availableModelsJson = JsonSerializer.Serialize(Model.AvailableModels, jsonOptions);
+    var recentConversationsJson = JsonSerializer.Serialize(Model.RecentConversations, jsonOptions);
 }
 
 <div x-data="aiAssistantPage()" class="w-full min-h-[calc(100vh-160px)] bg-[var(--color-bg)] py-6 sm:py-10 px-4 sm:px-6 lg:px-8">
@@ -62,19 +63,83 @@
                                     HomeChef AI Concierge
                                 </h1>
                                 <p class="text-xs text-[var(--color-text-muted)]"
-                                   x-text="loading ? 'Searching verified home kitchens…' : 'Powered by Google Gemini · Grounded in live kitchen menus'">
+                                   x-text="loading ? (liveStatus || 'Searching verified home kitchens…') : 'Powered by Google Gemini · Grounded in live kitchen menus'">
                                     Powered by Google Gemini · Grounded in live kitchen menus
                                 </p>
                             </div>
                         </div>
 
-                        <button type="button"
-                                x-show="messages.length > 0"
-                                @@click="startNewChat()"
-                                class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-primary)] hover:border-[var(--color-primary)] transition-colors cursor-pointer">
-                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#rotate-ccw"></use></svg>
-                            <span>New Chat</span>
-                        </button>
+                        <div class="flex items-center gap-2">
+                            @if (Model.IsAuthenticated)
+                            {
+                                <!-- Past Conversations Switcher -->
+                                <div class="relative" @@click.outside="historyMenuOpen = false">
+                                    <button type="button"
+                                            @@click="historyMenuOpen = !historyMenuOpen"
+                                            class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-primary)] hover:border-[var(--color-primary)] transition-colors cursor-pointer">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
+                                        <span class="hidden sm:inline">Recent Chats</span>
+                                        <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-[var(--color-surface-subtle)] text-[var(--color-text)]"
+                                              x-text="recentConversations.length"
+                                              x-show="recentConversations.length > 0"></span>
+                                    </button>
+
+                                    <div x-show="historyMenuOpen"
+                                         x-cloak
+                                         x-transition:enter="transition ease-out duration-150"
+                                         x-transition:enter-start="opacity-0 -translate-y-1 scale-95"
+                                         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                                         x-transition:leave="transition ease-in duration-100"
+                                         x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+                                         x-transition:leave-end="opacity-0 -translate-y-1 scale-95"
+                                         class="absolute end-0 mt-2 w-72 bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl shadow-xl p-1.5 z-30">
+                                        <div class="px-2.5 py-1.5 flex items-center justify-between border-b border-[var(--color-border-light)] mb-1">
+                                            <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Past Conversations</span>
+                                            <button type="button"
+                                                    @@click="startNewChat(); historyMenuOpen = false;"
+                                                    class="text-[10px] font-bold text-[var(--color-primary)] hover:underline cursor-pointer">
+                                                + New
+                                            </button>
+                                        </div>
+
+                                        <template x-if="recentConversations.length === 0">
+                                            <p class="text-xs text-[var(--color-text-muted)] text-center py-4">No past chats yet.</p>
+                                        </template>
+
+                                        <div class="max-h-64 overflow-y-auto space-y-0.5">
+                                            <template x-for="conv in recentConversations" :key="conv.id">
+                                                <div :class="conversationId === conv.id
+                                                        ? 'bg-[var(--color-primary)]/10 text-[var(--color-primary)]'
+                                                        : 'text-[var(--color-text)] hover:bg-[var(--color-surface-subtle)]'"
+                                                     class="group flex items-center gap-1.5 px-2.5 py-2 rounded-xl transition-colors">
+                                                    <button type="button"
+                                                            @@click="loadConversation(conv.id)"
+                                                            class="flex-1 min-w-0 text-start cursor-pointer">
+                                                        <div class="text-xs font-semibold truncate" x-text="conv.title"></div>
+                                                        <div class="text-[10px] text-[var(--color-text-muted)]"
+                                                             x-text="conv.messageCount + ' msgs · ' + formatDate(conv.createdAt)"></div>
+                                                    </button>
+                                                    <button type="button"
+                                                            @@click.stop="deleteConversation(conv.id)"
+                                                            title="Delete chat"
+                                                            class="p-1 rounded-lg text-[var(--color-text-muted)] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-60 group-hover:opacity-100 transition-opacity cursor-pointer">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#x"></use></svg>
+                                                    </button>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+
+                            <button type="button"
+                                    x-show="messages.length > 0"
+                                    @@click="startNewChat()"
+                                    class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-primary)] hover:border-[var(--color-primary)] transition-colors cursor-pointer">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#rotate-ccw"></use></svg>
+                                <span>New Chat</span>
+                            </button>
+                        </div>
                     </div>
 
                     <!-- Messages Thread -->
@@ -110,6 +175,9 @@
                                                 </div>
                                             </template>
                                             <div class="ai-markdown space-y-1.5" x-html="renderMarkdown(msg.content)"></div>
+                                            <template x-if="msg.streaming">
+                                                <span class="inline-block w-2 h-4 bg-[var(--color-primary)]/70 rounded-xs animate-pulse align-middle"></span>
+                                            </template>
                                             <template x-if="(msg.steps && msg.steps.length > 0) || msg.modelUsed">
                                                 <div class="pt-2 border-t border-[var(--color-border-light)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-text-muted)]">
                                                     <template x-if="msg.steps && msg.steps.length > 0">
@@ -141,11 +209,11 @@
                             </div>
                         </template>
 
-                        <!-- Loading Indicator -->
-                        <div x-show="loading" x-cloak class="flex justify-start">
+                        <!-- Loading Indicator (shown while tools run before first token arrives) -->
+                        <div x-show="loading && (!messages.length || !messages[messages.length - 1].streaming || !messages[messages.length - 1].content)" x-cloak class="flex justify-start">
                             <div class="bg-[var(--color-surface-subtle)] border border-[var(--color-border-light)] rounded-2xl px-4 py-3 text-xs text-[var(--color-primary)] flex items-center gap-2 font-semibold">
                                 <svg class="w-4 h-4 animate-spin text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
-                                <span>Checking verified kitchens and live dish availability…</span>
+                                <span x-text="liveStatus || 'Checking verified kitchens and live dish availability…'"></span>
                             </div>
                         </div>
 
@@ -359,12 +427,22 @@
             messages: @Html.Raw(initialMessagesJson),
             recommendedDishes: @Html.Raw(initialDishesJson),
             availableModels: @Html.Raw(availableModelsJson),
+            recentConversations: @Html.Raw(recentConversationsJson),
             selectedModel: localStorage.getItem('homechef_ai_model') || '',
             modelMenuOpen: false,
+            historyMenuOpen: false,
+            liveStatus: '',
             inputValue: '',
             thinkEnabled: true,
             loading: false,
             errorMsg: '',
+
+            formatDate(iso) {
+                if (!iso) return '';
+                try {
+                    return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+                } catch { return ''; }
+            },
 
             selectModel(modelId) {
                 this.selectedModel = modelId || '';
@@ -404,13 +482,24 @@
                 if (!prompt || this.loading) return;
 
                 this.errorMsg = '';
+                this.liveStatus = 'Connecting to HomeChef AI…';
                 this.inputValue = '';
                 this.messages.push({ role: 'user', content: prompt });
                 this.loading = true;
                 this.scrollToBottom();
 
+                const assistantMsg = {
+                    role: 'assistant',
+                    content: '',
+                    steps: [],
+                    modelUsed: null,
+                    usedFallback: false,
+                    streaming: true
+                };
+                let pushedAssistant = false;
+
                 try {
-                    const res = await fetch('/AIAssistant/Ask', {
+                    const res = await fetch('/AIAssistant/AskStream', {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
@@ -424,34 +513,128 @@
                         })
                     });
 
-                    const data = await res.json();
-                    if (!res.ok || !data.success) {
-                        this.errorMsg = data.errorMessage || 'Could not reach the AI Assistant right now.';
+                    if (!res.ok) {
+                        let errText = 'Could not reach the AI Assistant right now.';
+                        try {
+                            const errData = await res.json();
+                            if (errData && errData.errorMessage) errText = errData.errorMessage;
+                        } catch {}
+                        this.errorMsg = errText;
                         return;
                     }
 
-                    this.conversationId = data.conversationId ?? this.conversationId;
-                    if (typeof data.remainingQuota === 'number') {
-                        this.remainingQuota = data.remainingQuota;
-                    }
+                    const reader = res.body.getReader();
+                    const decoder = new TextDecoder();
+                    let buffer = '';
 
-                    this.messages.push({
-                        role: 'assistant',
-                        content: data.reply,
-                        steps: data.thinkingSteps || [],
-                        modelUsed: data.modelUsed || null,
-                        usedFallback: Boolean(data.usedFallback)
-                    });
+                    while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        buffer += decoder.decode(value, { stream: true });
 
-                    if (Array.isArray(data.recommendedDishes)) {
-                        this.recommendedDishes = data.recommendedDishes;
+                        const blocks = buffer.split('\n\n');
+                        buffer = blocks.pop() || '';
+
+                        for (const block of blocks) {
+                            const dataLine = block.split('\n').find(l => l.startsWith('data:'));
+                            if (!dataLine) continue;
+
+                            let ev;
+                            try {
+                                ev = JSON.parse(dataLine.slice(5).trim());
+                            } catch { continue; }
+
+                            if (ev.type === 'step' && ev.text) {
+                                this.liveStatus = ev.text;
+                            } else if (ev.type === 'token' && ev.text) {
+                                if (!pushedAssistant) {
+                                    this.messages.push(assistantMsg);
+                                    pushedAssistant = true;
+                                }
+                                assistantMsg.content += ev.text;
+                                this.scrollToBottom();
+                            } else if (ev.type === 'error') {
+                                this.errorMsg = ev.errorMessage || 'Could not reach the AI Assistant right now.';
+                                if (typeof ev.remainingQuota === 'number') {
+                                    this.remainingQuota = ev.remainingQuota;
+                                }
+                            } else if (ev.type === 'done' && ev.payload) {
+                                const data = ev.payload;
+                                this.conversationId = data.conversationId ?? this.conversationId;
+                                if (typeof data.remainingQuota === 'number') {
+                                    this.remainingQuota = data.remainingQuota;
+                                }
+                                if (Array.isArray(data.recentConversations)) {
+                                    this.recentConversations = data.recentConversations;
+                                }
+                                if (!pushedAssistant) {
+                                    this.messages.push(assistantMsg);
+                                    pushedAssistant = true;
+                                }
+                                assistantMsg.content = data.reply || assistantMsg.content;
+                                assistantMsg.steps = data.thinkingSteps || [];
+                                assistantMsg.modelUsed = data.modelUsed || null;
+                                assistantMsg.usedFallback = Boolean(data.usedFallback);
+                                assistantMsg.streaming = false;
+
+                                if (Array.isArray(data.recommendedDishes)) {
+                                    this.recommendedDishes = data.recommendedDishes;
+                                }
+                                this.scrollToBottom();
+                            }
+                        }
                     }
-                    this.scrollToBottom();
                 } catch (e) {
                     this.errorMsg = 'Network error while contacting the AI Assistant. Please try again.';
                 } finally {
+                    assistantMsg.streaming = false;
+                    this.liveStatus = '';
                     this.loading = false;
                 }
+            },
+
+            async loadConversation(id) {
+                if (!id || this.loading) return;
+                this.errorMsg = '';
+                this.historyMenuOpen = false;
+                try {
+                    const res = await fetch('/AIAssistant/Conversation/' + id);
+                    if (res.ok) {
+                        const data = await res.json();
+                        this.conversationId = data.conversationId;
+                        this.messages = (data.messages || []).map(m => ({
+                            role: m.role,
+                            content: m.content,
+                            steps: [],
+                            modelUsed: null,
+                            usedFallback: false,
+                            streaming: false
+                        }));
+                        this.scrollToBottom();
+                    }
+                } catch (e) {
+                    this.errorMsg = 'Could not load that conversation.';
+                }
+            },
+
+            async deleteConversation(id) {
+                if (!id || this.loading) return;
+                try {
+                    const res = await fetch('/AIAssistant/DeleteConversation/' + id, {
+                        method: 'POST',
+                        headers: { 'RequestVerificationToken': this.getAntiForgeryToken() }
+                    });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (Array.isArray(data.recentConversations)) {
+                            this.recentConversations = data.recentConversations;
+                        }
+                        if (this.conversationId === id) {
+                            this.conversationId = null;
+                            this.messages = [];
+                        }
+                    }
+                } catch (e) {}
             },
 
             async startNewChat() {
@@ -465,6 +648,9 @@
                     if (res.ok) {
                         const data = await res.json();
                         this.conversationId = data.conversationId ?? null;
+                        if (Array.isArray(data.recentConversations)) {
+                            this.recentConversations = data.recentConversations;
+                        }
                     }
                 } catch (e) {}
             },

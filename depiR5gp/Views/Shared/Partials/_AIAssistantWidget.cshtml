@@ -14,6 +14,7 @@
             { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' }
         ],
         selectedModel: localStorage.getItem('homechef_ai_model') || '',
+        liveStatus: '',
         errorMsg: '',
         setModel(val) {
             this.selectedModel = val || '';
@@ -67,13 +68,25 @@
             const prompt = this.inputValue.trim();
             if (!prompt || this.loading) return;
             this.errorMsg = '';
+            this.liveStatus = 'Finding dishes…';
             this.inputValue = '';
             this.messages.push({ role: 'user', content: prompt });
             this.loading = true;
             this.scrollBottom();
+
+            const assistantMsg = {
+                role: 'assistant',
+                content: '',
+                dishes: [],
+                modelUsed: null,
+                usedFallback: false,
+                streaming: true
+            };
+            let pushed = false;
+
             try {
                 const token = document.querySelector('#__AjaxGlobalAntiForgeryForm input[name=__RequestVerificationToken]')?.value || '';
-                const res = await fetch('/AIAssistant/Ask', {
+                const res = await fetch('/AIAssistant/AskStream', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
@@ -86,23 +99,66 @@
                         model: this.selectedModel || null
                     })
                 });
-                const data = await res.json();
-                if (!res.ok || !data.success) {
-                    this.errorMsg = data.errorMessage || 'Could not get a response right now.';
+
+                if (!res.ok) {
+                    let errText = 'Could not get a response right now.';
+                    try {
+                        const errData = await res.json();
+                        if (errData && errData.errorMessage) errText = errData.errorMessage;
+                    } catch {}
+                    this.errorMsg = errText;
                     return;
                 }
-                this.conversationId = data.conversationId ?? this.conversationId;
-                this.messages.push({
-                    role: 'assistant',
-                    content: data.reply,
-                    dishes: (data.recommendedDishes || []).slice(0, 3),
-                    modelUsed: data.modelUsed || null,
-                    usedFallback: Boolean(data.usedFallback)
-                });
-                this.scrollBottom();
+
+                const reader = res.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+                    const blocks = buffer.split('\n\n');
+                    buffer = blocks.pop() || '';
+
+                    for (const block of blocks) {
+                        const dataLine = block.split('\n').find(l => l.startsWith('data:'));
+                        if (!dataLine) continue;
+                        let ev;
+                        try { ev = JSON.parse(dataLine.slice(5).trim()); } catch { continue; }
+
+                        if (ev.type === 'step' && ev.text) {
+                            this.liveStatus = ev.text;
+                        } else if (ev.type === 'token' && ev.text) {
+                            if (!pushed) {
+                                this.messages.push(assistantMsg);
+                                pushed = true;
+                            }
+                            assistantMsg.content += ev.text;
+                            this.scrollBottom();
+                        } else if (ev.type === 'error') {
+                            this.errorMsg = ev.errorMessage || 'Could not get a response right now.';
+                        } else if (ev.type === 'done' && ev.payload) {
+                            const data = ev.payload;
+                            this.conversationId = data.conversationId ?? this.conversationId;
+                            if (!pushed) {
+                                this.messages.push(assistantMsg);
+                                pushed = true;
+                            }
+                            assistantMsg.content = data.reply || assistantMsg.content;
+                            assistantMsg.dishes = (data.recommendedDishes || []).slice(0, 3);
+                            assistantMsg.modelUsed = data.modelUsed || null;
+                            assistantMsg.usedFallback = Boolean(data.usedFallback);
+                            assistantMsg.streaming = false;
+                            this.scrollBottom();
+                        }
+                    }
+                }
             } catch (e) {
                 this.errorMsg = 'Connection error. Please try again.';
             } finally {
+                assistantMsg.streaming = false;
+                this.liveStatus = '';
                 this.loading = false;
             }
         },
@@ -296,9 +352,9 @@
                 </div>
             </template>
 
-            <div x-show="loading" x-cloak class="text-[var(--color-primary)] font-semibold flex items-center gap-1.5">
-                <svg class="w-3.5 h-3.5 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
-                <span>Finding dishes…</span>
+            <div x-show="loading && (!messages.length || !messages[messages.length - 1].streaming || !messages[messages.length - 1].content)" x-cloak class="text-[var(--color-primary)] font-semibold flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5 animate-spin shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
+                <span class="truncate" x-text="liveStatus || 'Finding dishes…'"></span>
             </div>
 
             <div x-show="errorMsg" x-cloak class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 font-medium" x-text="errorMsg"></div>

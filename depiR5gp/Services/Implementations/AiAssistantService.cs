@@ -67,6 +67,8 @@ public partial class AiAssistantService(
                 })
                 .ToListAsync(cancellationToken);
 
+        var recentConversations = await GetRecentConversationsAsync(user, cancellationToken);
+
         return new AiAssistantPageVM
         {
             ConversationId = latestConversation?.Id,
@@ -78,7 +80,8 @@ public partial class AiAssistantService(
             RemainingQuota = Math.Max(0, dailyLimit - (usage?.RequestCount ?? 0)),
             Messages = messages,
             FeaturedDishes = featured,
-            AvailableModels = availableModels
+            AvailableModels = availableModels,
+            RecentConversations = recentConversations
         };
     }
 
@@ -94,7 +97,94 @@ public partial class AiAssistantService(
         return conversation.Id;
     }
 
-    public async Task<AiAskResponseVM> AskAsync(AppUser? user, AiAskRequestVM request, CancellationToken cancellationToken = default)
+    public async Task<List<AiConversationSummaryVM>> GetRecentConversationsAsync(AppUser user, CancellationToken cancellationToken = default)
+    {
+        var convs = await context.AssistantConversations
+            .AsNoTracking()
+            .Where(c => c.UserId == user.Id)
+            .OrderByDescending(c => c.CreatedAt)
+            .Take(12)
+            .Select(c => new
+            {
+                c.Id,
+                c.CreatedAt,
+                MessageCount = c.Messages.Count,
+                FirstUserMessage = c.Messages
+                    .Where(m => m.Role == "user")
+                    .OrderBy(m => m.CreatedAt)
+                    .Select(m => m.Content)
+                    .FirstOrDefault()
+            })
+            .ToListAsync(cancellationToken);
+
+        return convs.Select(c =>
+        {
+            var title = string.IsNullOrWhiteSpace(c.FirstUserMessage)
+                ? "New conversation"
+                : c.FirstUserMessage.Trim();
+            if (title.Length > 48) title = title[..48].TrimEnd() + "…";
+
+            return new AiConversationSummaryVM
+            {
+                Id = c.Id,
+                Title = title,
+                CreatedAt = c.CreatedAt,
+                MessageCount = c.MessageCount
+            };
+        }).ToList();
+    }
+
+    public async Task<List<AiChatTurnVM>?> GetConversationMessagesAsync(AppUser user, int conversationId, CancellationToken cancellationToken = default)
+    {
+        var owned = await context.AssistantConversations
+            .AsNoTracking()
+            .AnyAsync(c => c.Id == conversationId && c.UserId == user.Id, cancellationToken);
+
+        if (!owned) return null;
+
+        return await context.AssistantMessages
+            .AsNoTracking()
+            .Where(m => m.AssistantConversationId == conversationId)
+            .OrderBy(m => m.CreatedAt)
+            .Take(40)
+            .Select(m => new AiChatTurnVM
+            {
+                Role = m.Role,
+                Content = m.Content,
+                CreatedAt = m.CreatedAt
+            })
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<bool> DeleteConversationAsync(AppUser user, int conversationId, CancellationToken cancellationToken = default)
+    {
+        var conv = await context.AssistantConversations
+            .Include(c => c.Messages)
+            .FirstOrDefaultAsync(c => c.Id == conversationId && c.UserId == user.Id, cancellationToken);
+
+        if (conv is null) return false;
+
+        context.AssistantMessages.RemoveRange(conv.Messages);
+        context.AssistantConversations.Remove(conv);
+        await context.SaveChangesAsync(cancellationToken);
+        return true;
+    }
+
+    public Task<AiAskResponseVM> AskAsync(AppUser? user, AiAskRequestVM request, CancellationToken cancellationToken = default) =>
+        AskInternalAsync(user, request, onEvent: null, cancellationToken);
+
+    public Task<AiAskResponseVM> AskStreamAsync(
+        AppUser? user,
+        AiAskRequestVM request,
+        Func<AiStreamEvent, Task> onEvent,
+        CancellationToken cancellationToken = default) =>
+        AskInternalAsync(user, request, onEvent, cancellationToken);
+
+    private async Task<AiAskResponseVM> AskInternalAsync(
+        AppUser? user,
+        AiAskRequestVM request,
+        Func<AiStreamEvent, Task>? onEvent,
+        CancellationToken cancellationToken)
     {
         var prompt = request.Prompt?.Trim() ?? string.Empty;
         if (string.IsNullOrWhiteSpace(prompt))
@@ -168,7 +258,7 @@ public partial class AiAssistantService(
         if (!string.IsNullOrWhiteSpace(_options.ApiKey))
         {
             var geminiResult = await CallGeminiWithToolsAsync(
-                user, history, prompt, request.Model, thinkingSteps, discoveredDishes, cancellationToken);
+                user, history, prompt, request.Model, thinkingSteps, discoveredDishes, onEvent, cancellationToken);
 
             if (geminiResult.Success && !string.IsNullOrWhiteSpace(geminiResult.Text))
             {
@@ -196,6 +286,10 @@ public partial class AiAssistantService(
                 modelUsed = "Local Menu Fallback";
                 (replyText, var fallbackDishes) = await BuildLocalFallbackAsync(user, prompt, thinkingSteps, cancellationToken);
                 foreach (var d in fallbackDishes) discoveredDishes[d.Id] = d;
+                if (onEvent is not null)
+                {
+                    await onEvent(new AiStreamEvent("token", replyText));
+                }
             }
         }
         else
@@ -204,6 +298,10 @@ public partial class AiAssistantService(
             modelUsed = "Local Menu Fallback";
             (replyText, var fallbackDishes) = await BuildLocalFallbackAsync(user, prompt, thinkingSteps, cancellationToken);
             foreach (var d in fallbackDishes) discoveredDishes[d.Id] = d;
+            if (onEvent is not null)
+            {
+                await onEvent(new AiStreamEvent("token", replyText));
+            }
         }
 
         // Show ONLY the exact dishes Gemini recommended in its reply (if any were linked).
@@ -250,7 +348,11 @@ public partial class AiAssistantService(
             await context.SaveChangesAsync(cancellationToken);
         }
 
-        return new AiAskResponseVM
+        var recentConversations = user is not null
+            ? await GetRecentConversationsAsync(user, cancellationToken)
+            : [];
+
+        var finalResponse = new AiAskResponseVM
         {
             Success = true,
             ConversationId = conversation?.Id,
@@ -259,8 +361,16 @@ public partial class AiAssistantService(
             RecommendedDishes = recommended,
             RemainingQuota = remainingQuota,
             UsedFallback = usedFallback,
-            ModelUsed = modelUsed
+            ModelUsed = modelUsed,
+            RecentConversations = recentConversations
         };
+
+        if (onEvent is not null)
+        {
+            await onEvent(new AiStreamEvent("done", DonePayload: finalResponse));
+        }
+
+        return finalResponse;
     }
 
     private List<AiModelOptionVM> GetAvailableModelOptions()
@@ -304,6 +414,7 @@ public partial class AiAssistantService(
         string? requestedModel,
         List<string> thinkingSteps,
         Dictionary<int, AiRecommendedDishVM> discoveredDishes,
+        Func<AiStreamEvent, Task>? onEvent,
         CancellationToken cancellationToken)
     {
         var models = new List<string>();
@@ -335,12 +446,30 @@ public partial class AiAssistantService(
 
         foreach (var model in models)
         {
+            bool streamedAnyToken = false;
             try
             {
                 var label = ResolveModelLabel(model);
-                thinkingSteps.Add($"Analyzing your request with {label}…");
+                var stepMsg = $"Analyzing your request with {label}…";
+                thinkingSteps.Add(stepMsg);
+                if (onEvent is not null)
+                {
+                    await onEvent(new AiStreamEvent("step", stepMsg));
+                }
+
+                Func<AiStreamEvent, Task>? wrappedEvent = onEvent is null
+                    ? null
+                    : async ev =>
+                    {
+                        if (ev.Type == "token" && !string.IsNullOrEmpty(ev.Text))
+                        {
+                            streamedAnyToken = true;
+                        }
+                        await onEvent(ev);
+                    };
+
                 var text = await RunGeminiAgentLoopAsync(
-                    model, user, history, userPrompt, thinkingSteps, discoveredDishes, cancellationToken);
+                    model, user, history, userPrompt, thinkingSteps, discoveredDishes, wrappedEvent, cancellationToken);
 
                 if (!string.IsNullOrWhiteSpace(text))
                 {
@@ -350,6 +479,11 @@ public partial class AiAssistantService(
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Gemini model {Model} failed during AI Assistant request.", model);
+                if (streamedAnyToken)
+                {
+                    // Avoid double-streaming a second model mid-response
+                    break;
+                }
             }
         }
 
@@ -363,6 +497,7 @@ public partial class AiAssistantService(
         string userPrompt,
         List<string> thinkingSteps,
         Dictionary<int, AiRecommendedDishVM> discoveredDishes,
+        Func<AiStreamEvent, Task>? onEvent,
         CancellationToken cancellationToken)
     {
         var systemPrompt = BuildSystemPrompt(user);
@@ -385,7 +520,10 @@ public partial class AiAssistantService(
 
         var tools = BuildGeminiToolsSchema();
         var client = httpClientFactory.CreateClient("GeminiAi");
-        string endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
+        bool isStreaming = onEvent is not null;
+        string endpoint = isStreaming
+            ? $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:streamGenerateContent?alt=sse"
+            : $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
 
         const int maxIterations = 5;
         for (int iteration = 0; iteration < maxIterations; iteration++)
@@ -409,44 +547,113 @@ public partial class AiAssistantService(
             req.Headers.Add("x-goog-api-key", _options.ApiKey);
             req.Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json");
 
-            using var res = await client.SendAsync(req, cancellationToken);
-            string body = await res.Content.ReadAsStringAsync(cancellationToken);
-            if (!res.IsSuccessStatusCode)
-            {
-                throw new InvalidOperationException($"Gemini API returned {(int)res.StatusCode}: {body}");
-            }
-
-            using var doc = JsonDocument.Parse(body);
-            if (!doc.RootElement.TryGetProperty("candidates", out var candidates) || candidates.GetArrayLength() == 0)
-            {
-                break;
-            }
-
-            var contentEl = candidates[0].GetProperty("content");
-            if (!contentEl.TryGetProperty("parts", out var partsEl))
-            {
-                break;
-            }
-
             var functionCalls = new List<(string Name, JsonElement Args)>();
             var textBuilder = new StringBuilder();
+            var collectedModelParts = new JsonArray();
 
-            foreach (var part in partsEl.EnumerateArray())
+            if (isStreaming)
             {
-                if (part.TryGetProperty("thought", out var isThought) && isThought.ValueKind == JsonValueKind.True)
+                using var res = await client.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                if (!res.IsSuccessStatusCode)
                 {
-                    continue;
+                    string errBody = await res.Content.ReadAsStringAsync(cancellationToken);
+                    throw new InvalidOperationException($"Gemini API returned {(int)res.StatusCode}: {errBody}");
                 }
 
-                if (part.TryGetProperty("functionCall", out var fnCall))
+                await using var stream = await res.Content.ReadAsStreamAsync(cancellationToken);
+                using var reader = new StreamReader(stream);
+
+                string? line;
+                while ((line = await reader.ReadLineAsync(cancellationToken)) is not null)
                 {
-                    string fnName = fnCall.GetProperty("name").GetString() ?? string.Empty;
-                    JsonElement fnArgs = fnCall.TryGetProperty("args", out var a) ? a : default;
-                    functionCalls.Add((fnName, fnArgs));
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (string.IsNullOrWhiteSpace(line) || !line.StartsWith("data:", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    var jsonChunk = line["data:".Length..].Trim();
+                    if (string.IsNullOrEmpty(jsonChunk) || jsonChunk == "[DONE]") continue;
+
+                    using var doc = JsonDocument.Parse(jsonChunk);
+                    if (!doc.RootElement.TryGetProperty("candidates", out var candidates) || candidates.GetArrayLength() == 0)
+                    {
+                        continue;
+                    }
+
+                    var contentEl = candidates[0].GetProperty("content");
+                    if (!contentEl.TryGetProperty("parts", out var partsEl))
+                    {
+                        continue;
+                    }
+
+                    foreach (var part in partsEl.EnumerateArray())
+                    {
+                        if (part.TryGetProperty("thought", out var isThought) && isThought.ValueKind == JsonValueKind.True)
+                        {
+                            continue;
+                        }
+
+                        if (part.TryGetProperty("functionCall", out var fnCall))
+                        {
+                            string fnName = fnCall.GetProperty("name").GetString() ?? string.Empty;
+                            JsonElement fnArgs = fnCall.TryGetProperty("args", out var a) ? a.Clone() : default;
+                            functionCalls.Add((fnName, fnArgs));
+                            var rawPart = JsonNode.Parse(part.GetRawText());
+                            if (rawPart is not null) collectedModelParts.Add(rawPart);
+                        }
+                        else if (part.TryGetProperty("text", out var txt))
+                        {
+                            var chunkText = txt.GetString();
+                            if (!string.IsNullOrEmpty(chunkText))
+                            {
+                                textBuilder.Append(chunkText);
+                                await onEvent!(new AiStreamEvent("token", chunkText));
+                            }
+                        }
+                    }
                 }
-                else if (part.TryGetProperty("text", out var txt))
+            }
+            else
+            {
+                using var res = await client.SendAsync(req, cancellationToken);
+                string body = await res.Content.ReadAsStringAsync(cancellationToken);
+                if (!res.IsSuccessStatusCode)
                 {
-                    textBuilder.Append(txt.GetString());
+                    throw new InvalidOperationException($"Gemini API returned {(int)res.StatusCode}: {body}");
+                }
+
+                using var doc = JsonDocument.Parse(body);
+                if (!doc.RootElement.TryGetProperty("candidates", out var candidates) || candidates.GetArrayLength() == 0)
+                {
+                    break;
+                }
+
+                var contentEl = candidates[0].GetProperty("content");
+                if (!contentEl.TryGetProperty("parts", out var partsEl))
+                {
+                    break;
+                }
+
+                foreach (var part in partsEl.EnumerateArray())
+                {
+                    if (part.TryGetProperty("thought", out var isThought) && isThought.ValueKind == JsonValueKind.True)
+                    {
+                        continue;
+                    }
+
+                    if (part.TryGetProperty("functionCall", out var fnCall))
+                    {
+                        string fnName = fnCall.GetProperty("name").GetString() ?? string.Empty;
+                        JsonElement fnArgs = fnCall.TryGetProperty("args", out var a) ? a.Clone() : default;
+                        functionCalls.Add((fnName, fnArgs));
+                        var rawPart = JsonNode.Parse(part.GetRawText());
+                        if (rawPart is not null) collectedModelParts.Add(rawPart);
+                    }
+                    else if (part.TryGetProperty("text", out var txt))
+                    {
+                        textBuilder.Append(txt.GetString());
+                    }
                 }
             }
 
@@ -457,19 +664,26 @@ public partial class AiAssistantService(
             }
 
             // Append the model's functionCall turn
-            contents.Add(JsonNode.Parse(contentEl.GetRawText()));
+            contents.Add(new JsonObject
+            {
+                ["role"] = "model",
+                ["parts"] = collectedModelParts
+            });
 
             // Execute each tool call against our live SQL Server catalog
             var toolResponseParts = new JsonArray();
             foreach (var (fnName, fnArgs) in functionCalls)
             {
                 JsonNode? resultNode;
+                string stepText;
                 if (string.Equals(fnName, "ListActiveKitchens", StringComparison.OrdinalIgnoreCase))
                 {
                     string? area = TryGetString(fnArgs, "area");
-                    thinkingSteps.Add(string.IsNullOrWhiteSpace(area)
+                    stepText = string.IsNullOrWhiteSpace(area)
                         ? "Checking all active verified home kitchens and neighborhoods…"
-                        : $"Checking active verified home kitchens in {area}…");
+                        : $"Checking active verified home kitchens in {area}…";
+                    thinkingSteps.Add(stepText);
+                    if (onEvent is not null) await onEvent(new AiStreamEvent("step", stepText));
 
                     var kitchens = await ListActiveKitchensInternalAsync(area, cancellationToken);
                     resultNode = JsonSerializer.SerializeToNode(new
@@ -480,14 +694,18 @@ public partial class AiAssistantService(
                 }
                 else if (string.Equals(fnName, "GetCategoriesAndCuisines", StringComparison.OrdinalIgnoreCase))
                 {
-                    thinkingSteps.Add("Checking available menu categories and cuisines…");
+                    stepText = "Checking available menu categories and cuisines…";
+                    thinkingSteps.Add(stepText);
+                    if (onEvent is not null) await onEvent(new AiStreamEvent("step", stepText));
                     var taxonomy = await GetCategoriesAndCuisinesInternalAsync(cancellationToken);
                     resultNode = JsonSerializer.SerializeToNode(taxonomy);
                 }
                 else if (string.Equals(fnName, "GetDishDetails", StringComparison.OrdinalIgnoreCase))
                 {
                     int dishId = TryGetInt(fnArgs, "dishId") ?? 0;
-                    thinkingSteps.Add($"Reading full details and verified reviews for dish #{dishId}…");
+                    stepText = $"Reading full details and verified reviews for dish #{dishId}…";
+                    thinkingSteps.Add(stepText);
+                    if (onEvent is not null) await onEvent(new AiStreamEvent("step", stepText));
                     var (detailsObj, dishCard) = await GetDishDetailsInternalAsync(dishId, cancellationToken);
                     if (dishCard is not null)
                     {
@@ -497,7 +715,9 @@ public partial class AiAssistantService(
                 }
                 else if (string.Equals(fnName, "GetMyRecentOrders", StringComparison.OrdinalIgnoreCase))
                 {
-                    thinkingSteps.Add("Checking your recent HomeChef orders…");
+                    stepText = "Checking your recent HomeChef orders…";
+                    thinkingSteps.Add(stepText);
+                    if (onEvent is not null) await onEvent(new AiStreamEvent("step", stepText));
                     var ordersObj = await GetMyRecentOrdersInternalAsync(user, cancellationToken);
                     resultNode = JsonSerializer.SerializeToNode(ordersObj);
                 }
@@ -512,7 +732,9 @@ public partial class AiAssistantService(
                         string? area = TryGetString(fnArgs, "area");
                         decimal? maxPrice = TryGetDecimal(fnArgs, "maxPrice");
 
-                        thinkingSteps.Add(BuildSearchStepDescription(searchTerm, category, cuisine, area, maxPrice));
+                        stepText = BuildSearchStepDescription(searchTerm, category, cuisine, area, maxPrice);
+                        thinkingSteps.Add(stepText);
+                        if (onEvent is not null) await onEvent(new AiStreamEvent("step", stepText));
                         toolDishes = await SearchDishesInternalAsync(
                             searchTerm, category, cuisine, area, maxPrice, user?.Allergies, 8, cancellationToken);
                     }
@@ -520,7 +742,9 @@ public partial class AiAssistantService(
                     {
                         string? area = TryGetString(fnArgs, "area");
                         decimal? maxPrice = TryGetDecimal(fnArgs, "maxPrice");
-                        thinkingSteps.Add("Checking top-rated dishes across all open verified kitchens…");
+                        stepText = "Checking top-rated dishes across all open verified kitchens…";
+                        thinkingSteps.Add(stepText);
+                        if (onEvent is not null) await onEvent(new AiStreamEvent("step", stepText));
                         toolDishes = await GetFeaturedDishesInternalAsync(maxPrice, area, user?.Allergies, 8, cancellationToken);
                     }
 

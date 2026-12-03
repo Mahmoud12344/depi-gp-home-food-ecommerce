@@ -12,6 +12,15 @@ public class AiAssistantPageVM
     public List<AiChatTurnVM> Messages { get; set; } = [];
     public List<AiRecommendedDishVM> FeaturedDishes { get; set; } = [];
     public List<AiModelOptionVM> AvailableModels { get; set; } = [];
+    public List<AiConversationSummaryVM> RecentConversations { get; set; } = [];
+}
+
+public class AiConversationSummaryVM
+{
+    public int Id { get; set; }
+    public string Title { get; set; } = "New conversation";
+    public DateTime CreatedAt { get; set; }
+    public int MessageCount { get; set; }
 }
 
 public class AiModelOptionVM
@@ -61,4 +70,7 @@ public class AiAskResponseVM
     public int RemainingQuota { get; set; }
     public bool UsedFallback { get; set; }
     public string? ModelUsed { get; set; }
+    public List<AiConversationSummaryVM> RecentConversations { get; set; } = [];
 }
+
+public sealed record AiStreamEvent(string Type, string? Text = null, AiAskResponseVM? DonePayload = null);
