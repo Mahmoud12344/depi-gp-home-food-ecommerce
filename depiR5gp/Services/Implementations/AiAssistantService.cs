@@ -193,7 +193,8 @@ public partial class AiAssistantService(
             foreach (var d in fallbackDishes) discoveredDishes[d.Id] = d;
         }
 
-        // Order recommended dishes: prioritize dishes explicitly linked in the reply
+        // Show ONLY the exact dishes Gemini recommended in its reply (if any were linked).
+        // Only fall back to discovered tool dishes if Gemini didn't include explicit links.
         var mentionedIds = DishLinkRegex().Matches(replyText)
             .Select(m => int.TryParse(m.Groups[1].Value, out int id) ? id : 0)
             .Where(id => id > 0)
@@ -201,26 +202,19 @@ public partial class AiAssistantService(
             .ToList();
 
         var recommended = new List<AiRecommendedDishVM>();
-        foreach (int id in mentionedIds)
+        if (mentionedIds.Count > 0)
         {
-            if (discoveredDishes.TryGetValue(id, out var d))
+            foreach (int id in mentionedIds)
             {
-                recommended.Add(d);
+                if (discoveredDishes.TryGetValue(id, out var d))
+                {
+                    recommended.Add(d);
+                }
             }
         }
-
-        foreach (var d in discoveredDishes.Values)
+        else if (discoveredDishes.Count > 0)
         {
-            if (recommended.Count >= 4) break;
-            if (recommended.All(r => r.Id != d.Id))
-            {
-                recommended.Add(d);
-            }
-        }
-
-        if (recommended.Count == 0)
-        {
-            recommended = await GetFeaturedDishesInternalAsync(null, user?.PrimaryArea, user?.Allergies, 4, cancellationToken);
+            recommended.AddRange(discoveredDishes.Values.Take(6));
         }
 
         if (user is not null && conversation is not null)

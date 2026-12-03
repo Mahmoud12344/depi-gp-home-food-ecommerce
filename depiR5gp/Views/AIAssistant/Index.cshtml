@@ -363,7 +363,7 @@
                         steps: data.thinkingSteps || []
                     });
 
-                    if (Array.isArray(data.recommendedDishes) && data.recommendedDishes.length > 0) {
+                    if (Array.isArray(data.recommendedDishes)) {
                         this.recommendedDishes = data.recommendedDishes;
                     }
                     this.scrollToBottom();
