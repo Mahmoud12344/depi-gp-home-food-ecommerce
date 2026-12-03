@@ -13,15 +13,18 @@ namespace depiR5gp.Services.Implementation
         private readonly IUnitOfWork _unitOfWork;
         private readonly IStripePaymentService _stripePaymentService;
         private readonly ILoyaltyPointsService _loyaltyPointsService;
+        private readonly INotificationService _notificationService;
 
         public AdminService(
             IUnitOfWork unitOfWork,
             IStripePaymentService stripePaymentService,
-            ILoyaltyPointsService loyaltyPointsService)
+            ILoyaltyPointsService loyaltyPointsService,
+            INotificationService notificationService)
         {
             _unitOfWork = unitOfWork;
             _stripePaymentService = stripePaymentService;
             _loyaltyPointsService = loyaltyPointsService;
+            _notificationService = notificationService;
         }
 
         public async Task<List<ChefProfile>> GetChefApplicationsAsync(string? status = null)
@@ -46,6 +49,13 @@ namespace depiR5gp.Services.Implementation
 
             _unitOfWork.Chefs.Update(chefProfile);
             await _unitOfWork.SaveChangesAsync();
+
+            await _notificationService.NotifyAsync(
+                chefProfile.UserId,
+                "Chef",
+                $"Congratulations! Your kitchen '{chefProfile.KitchenName}' has been approved and is now live.",
+                "/ChefDashboard");
+
             return true;
         }
 
@@ -61,6 +71,13 @@ namespace depiR5gp.Services.Implementation
 
             _unitOfWork.Chefs.Update(chefProfile);
             await _unitOfWork.SaveChangesAsync();
+
+            await _notificationService.NotifyAsync(
+                chefProfile.UserId,
+                "Chef",
+                $"Your kitchen application was rejected: {chefProfile.RejectionReason}",
+                "/Chefs/Onboarding");
+
             return true;
         }
 
@@ -101,6 +118,13 @@ namespace depiR5gp.Services.Implementation
 
             await _unitOfWork.SaveChangesAsync();
             await _loyaltyPointsService.HandleApprovedCardRefundAsync(refund.OrderId);
+
+            await _notificationService.NotifyAsync(
+                refund.UserId,
+                "Refund",
+                $"Your refund of {refund.Amount:N2} EGP for order #{refund.Order.Reference} has been approved and issued.",
+                $"/Orders/Track/{refund.OrderId}");
+
             return (true, $"Refund for Order #{refund.Order.Reference} ({refund.Amount:N2} EGP) processed in Stripe ({refundId}).");
         }
 
@@ -125,6 +149,13 @@ namespace depiR5gp.Services.Implementation
             refund.Order.AppendPaymentEvent("RefundRejected", adminUserId, cleanReason ?? "Refund rejected by Admin");
 
             await _unitOfWork.SaveChangesAsync();
+
+            await _notificationService.NotifyAsync(
+                refund.UserId,
+                "Refund",
+                $"Your refund request for order #{refund.Order.Reference} was rejected{(string.IsNullOrWhiteSpace(cleanReason) ? "." : $": {cleanReason}")}",
+                $"/Orders/Track/{refund.OrderId}");
+
             return (true, $"Refund for Order #{refund.Order.Reference} has been rejected.");
         }
 
@@ -170,6 +201,13 @@ namespace depiR5gp.Services.Implementation
             });
 
             await _unitOfWork.SaveChangesAsync();
+
+            await _notificationService.NotifyAsync(
+                chef.UserId,
+                "Payout",
+                $"Your payout of {payout.Amount:N2} EGP has been approved and transferred!",
+                "/ChefDashboard/Wallet");
+
             return (true, $"Transferred {payout.Amount:N2} EGP to {chef.KitchenName} via Stripe Connect ({transferId}).");
         }
 
@@ -190,6 +228,16 @@ namespace depiR5gp.Services.Implementation
             _unitOfWork.Payouts.Update(payout);
 
             await _unitOfWork.SaveChangesAsync();
+
+            if (payout.ChefProfile is not null)
+            {
+                await _notificationService.NotifyAsync(
+                    payout.ChefProfile.UserId,
+                    "Payout",
+                    $"Your payout request ({payout.Amount:N2} EGP) was rejected{(string.IsNullOrWhiteSpace(cleanReason) ? "." : $": {cleanReason}")}",
+                    "/ChefDashboard/Wallet");
+            }
+
             return (true, $"Payout request {payout.Reference ?? $"#{payout.Id}"} has been rejected.");
         }
     }

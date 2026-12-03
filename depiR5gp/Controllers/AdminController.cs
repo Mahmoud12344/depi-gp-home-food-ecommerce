@@ -23,17 +23,20 @@ public class AdminController : Controller
     private readonly IAdminService _adminService;
     private readonly IAdminDashboardService _dashboardService;
     private readonly IChefService _chefService;
+    private readonly INotificationService _notificationService;
 
     public AdminController(
         IUnitOfWork unitOfWork,
         IAdminService adminService,
         IAdminDashboardService dashboardService,
-        IChefService chefService)
+        IChefService chefService,
+        INotificationService notificationService)
     {
         _unitOfWork = unitOfWork;
         _adminService = adminService;
         _dashboardService = dashboardService;
         _chefService = chefService;
+        _notificationService = notificationService;
     }
 
     [HttpGet]
@@ -296,10 +299,20 @@ public class AdminController : Controller
                 case "Approve":
                     review.ModerationStatus = "Approved";
                     await _unitOfWork.SaveChangesAsync();
+                    await _notificationService.NotifyAsync(
+                        review.UserId,
+                        "Review",
+                        "Your review has been approved and is now visible on the kitchen profile.",
+                        $"/Orders/Track/{review.OrderId}");
                     break;
                 case "Reject":
                     review.ModerationStatus = "Rejected";
                     await _unitOfWork.SaveChangesAsync();
+                    await _notificationService.NotifyAsync(
+                        review.UserId,
+                        "Review",
+                        "Your review was not approved by moderation.",
+                        $"/Orders/Track/{review.OrderId}");
                     break;
                 case "Delete":
                     _unitOfWork.Reviews.Remove(review);

@@ -20,6 +20,7 @@ public class CheckoutController(
     UserManager<AppUser> userManager,
     IStripePaymentService stripePaymentService,
     ILoyaltyPointsService loyaltyPointsService,
+    INotificationService notificationService,
     ILogger<CheckoutController> logger) : Controller
 {
     [HttpGet]
@@ -214,6 +215,21 @@ public class CheckoutController(
         if (pointsToRedeem > 0)
         {
             await loyaltyPointsService.RecordRedemptionAsync(order, user, pointsToRedeem);
+        }
+
+        if (!isCard)
+        {
+            await notificationService.NotifyAsync(
+                cart.ChefProfile.UserId,
+                "Order",
+                $"New order #{order.Reference} ({order.Total:0.00} EGP) received from {order.CustomerName ?? "a customer"}.",
+                "/ChefDashboard/Orders");
+
+            await notificationService.NotifyAsync(
+                user.Id,
+                "Order",
+                $"Order #{order.Reference} ({order.Total:0.00} EGP) placed! Cash due at pickup.",
+                $"/Orders/Track/{order.Id}");
         }
 
         if (isCard)

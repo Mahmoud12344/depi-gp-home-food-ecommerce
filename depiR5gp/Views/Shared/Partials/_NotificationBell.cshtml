@@ -1,4 +1,4 @@
-﻿@model string
+@model string
 @{
     // "header" (customer navbar) | "chef" | "admin" (sidebar bottom bar)
     var mode = Model ?? "header";
@@ -13,7 +13,7 @@
 
     // Sidebars clip/transform children, so their panel is fixed and opens upward above the bottom bar.
     var panelClass = isSidebar
-        ? "fixed bottom-20 start-3 w-60 bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl shadow-xl p-3 z-[70]"
+        ? "fixed bottom-20 start-3 w-72 bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl shadow-xl p-3 z-[70]"
         : "absolute end-0 mt-2 w-72 sm:w-80 bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl shadow-xl p-3 z-50";
 }
 
@@ -40,15 +40,24 @@
             </button>
         </div>
 
-        <div class="space-y-2 max-h-60 overflow-y-auto">
+        <div class="space-y-1.5 max-h-72 overflow-y-auto pe-0.5">
             <p x-show="items.length === 0" class="py-6 text-center text-xs text-[var(--color-text-muted)]">No notifications yet.</p>
 
             <template x-for="n in items" :key="n.id">
                 <a :href="'/Notifications/Open/' + n.id"
-                   class="block p-2 rounded-xl text-xs transition-colors"
-                   :class="n.isRead ? 'opacity-70 hover:bg-[var(--color-surface-subtle)]' : 'bg-[var(--color-primary-light)] font-medium'">
-                    <p class="text-[11px] text-[var(--color-text)]" x-text="n.message"></p>
-                    <p class="text-[10px] text-[var(--color-text-muted)] mt-0.5" x-text="timeAgo(n.createdAt)"></p>
+                   class="block p-2.5 rounded-xl text-xs transition-colors border"
+                   :class="n.isRead
+                       ? 'border-transparent opacity-70 hover:bg-[var(--color-surface-subtle)]'
+                       : 'border-[var(--color-primary)]/20 bg-[var(--color-primary-light)] font-medium hover:border-[var(--color-primary)]/40'">
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-[var(--color-card-bg)] border border-[var(--color-border)] text-[var(--color-primary)]"
+                              x-text="n.type || 'Update'"></span>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <span class="text-[10px] text-[var(--color-text-muted)]" x-text="timeAgo(n.createdAt)"></span>
+                            <span x-show="!n.isRead" class="w-1.5 h-1.5 rounded-full bg-[var(--color-primary)]"></span>
+                        </div>
+                    </div>
+                    <p class="text-[11px] text-[var(--color-text)] leading-snug" x-text="n.message"></p>
                 </a>
             </template>
         </div>

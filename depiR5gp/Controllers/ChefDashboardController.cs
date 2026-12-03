@@ -20,7 +20,8 @@ public class ChefDashboardController(
     IChefBalanceService chefBalanceService,
     IStripePaymentService stripePaymentService,
     IUserManagementService userManagementService,
-    ILoyaltyPointsService loyaltyPointsService) : Controller
+    ILoyaltyPointsService loyaltyPointsService,
+    INotificationService notificationService) : Controller
 {
     private static readonly string[] DayNames =
         ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -295,6 +296,16 @@ public class ChefDashboardController(
         order.AppendStatusEvent(nextStatus, chefUserId);
 
         await context.SaveChangesAsync();
+
+        string statusMsg = nextStatus switch
+        {
+            "Preparing" => $"Chef {chef.KitchenName} started preparing your order #{order.Reference}!",
+            "Ready" => $"Your order #{order.Reference} from {chef.KitchenName} is Ready for pickup!",
+            "Completed" => $"Your order #{order.Reference} has been marked Completed.",
+            _ => $"Your order #{order.Reference} status updated to {nextStatus}."
+        };
+        await notificationService.NotifyAsync(order.UserId, "Order", statusMsg, $"/Orders/Track/{order.Id}");
+
         TempData["SuccessMessage"] = $"Order #{order.Reference} updated to {nextStatus}.";
         return RedirectToAction(nameof(Orders));
     }
@@ -347,6 +358,11 @@ public class ChefDashboardController(
         }
 
         await context.SaveChangesAsync();
+        await notificationService.NotifyAsync(
+            order.UserId,
+            "Order",
+            $"Your order #{order.Reference} from {chef.KitchenName} has been marked Completed.",
+            $"/Orders/Track/{order.Id}");
         if (string.Equals(order.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase))
         {
             await loyaltyPointsService.AwardOrderEarnedPointsAsync(order.Id);
@@ -427,6 +443,22 @@ public class ChefDashboardController(
         }
 
         await context.SaveChangesAsync();
+
+        await notificationService.NotifyAsync(
+            order.UserId,
+            "Order",
+            $"Your order #{order.Reference} was declined by {chef.KitchenName}: {fullReason}",
+            $"/Orders/Track/{order.Id}");
+
+        if (string.Equals(order.PaymentMethod, "Card", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(order.PaymentStatus, "RefundQueued", StringComparison.OrdinalIgnoreCase))
+        {
+            await notificationService.NotifyAdminsAsync(
+                "Refund",
+                $"Automatic refund queued for rejected order #{order.Reference} ({order.Total:0.00} EGP).",
+                "/Admin/Refunds");
+        }
+
         TempData["SuccessMessage"] = $"Order #{order.Reference} has been rejected.";
         return RedirectToAction(nameof(Orders));
     }
@@ -710,6 +742,11 @@ public class ChefDashboardController(
 
         context.Payouts.Add(payout);
         await context.SaveChangesAsync();
+
+        await notificationService.NotifyAdminsAsync(
+            "Payout",
+            $"New payout request ({balance.AvailableBalance:N2} EGP, {payout.Reference}) from {chef.KitchenName}.",
+            "/Admin/Payouts");
 
         TempData["SuccessMessage"] = $"Payout request for {balance.AvailableBalance:N2} EGP ({payout.Reference}) has been submitted for Admin approval.";
         return RedirectToAction(nameof(Wallet));

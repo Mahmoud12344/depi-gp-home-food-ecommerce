@@ -12,7 +12,7 @@ using depiR5gp.Data;
 namespace depiR5gp.Migrations
 {
     [DbContext(typeof(ApplicationDbContext))]
-    [Migration("20261202004358_AddNotificationIndex")]
+    [Migration("20261203184200_AddNotificationIndex")]
     partial class AddNotificationIndex
     {
         /// <inheritdoc />
@@ -836,7 +836,7 @@ namespace depiR5gp.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "IsRead", "CreatedAt");
 
                     b.ToTable("Notifications", (string)null);
                 });

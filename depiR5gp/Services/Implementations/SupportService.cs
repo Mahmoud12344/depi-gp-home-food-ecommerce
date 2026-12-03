@@ -1,4 +1,4 @@
-﻿using depiR5gp.Data;
+using depiR5gp.Data;
 using depiR5gp.Models.Messaging;
 using depiR5gp.Models.Orders;
 using depiR5gp.Models.Support;
@@ -297,6 +297,7 @@ public class SupportService(ApplicationDbContext db, UserManager<AppUser> userMa
 
         c.ClosedAt = DateTime.UtcNow;
         SetStatus(c, SupportCaseStatus.Closed, adminId, "Ticket closed");
+        AddNotification(c.UserId, $"Your support ticket CASE-{c.Id} has been closed.", $"/Support/CaseDetails/{c.Id}");
         await db.SaveChangesAsync();
         return (true, "Ticket closed.");
     }
