@@ -5,6 +5,7 @@
     Layout = "~/Views/Shared/_Layout.cshtml";
     ViewData["HideHeader"] = true;
     ViewData["HideFooter"] = true;
+    ViewData["HideAIAssistant"] = true;
 
     var activeTab = (ViewData["ActiveAdminTab"] as string ?? "kpis").ToLowerInvariant();
     var adminName = User.Identity?.Name ?? "Platform Administrator";

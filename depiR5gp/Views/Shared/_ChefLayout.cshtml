@@ -3,6 +3,7 @@
     Layout = "~/Views/Shared/_Layout.cshtml";
     ViewData["HideHeader"] = true;
     ViewData["HideFooter"] = true;
+    ViewData["HideAIAssistant"] = true;
 
     var activeTab = (ViewData["ActiveChefTab"] as string ?? "overview").ToLowerInvariant();
     var activeSubTab = (ViewData["ActiveChefSubTab"] as string ?? "").ToLowerInvariant();

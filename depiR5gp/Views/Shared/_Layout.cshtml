@@ -113,7 +113,7 @@
     @await Html.PartialAsync("~/Views/Shared/Partials/_QuickViewModal.cshtml")
     @await Html.PartialAsync("~/Views/Shared/Partials/_ToastContainer.cshtml")
     @await Html.PartialAsync("~/Views/Shared/Partials/_ChatModal.cshtml")
-    @if (ViewData["HideAIAssistant"] as bool? != true)
+    @if (ViewData["HideAIAssistant"] as bool? != true && !User.IsInRole("Admin") && !User.IsInRole("Chef"))
     {
         @await Html.PartialAsync("~/Views/Shared/Partials/_AIAssistantWidget.cshtml")
     }
