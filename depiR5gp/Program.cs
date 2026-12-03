@@ -114,6 +114,7 @@ if (!builder.Environment.IsDevelopment())
 //Admin Service
 builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddScoped<ISupportService, depiR5gp.Services.Implementations.SupportService>();
+builder.Services.AddScoped<INotificationService, depiR5gp.Services.Implementations.NotificationService>();
 
 //ChefProfile Service 
 builder.Services.AddScoped<IChefProfileService, ChefProfileService>();
