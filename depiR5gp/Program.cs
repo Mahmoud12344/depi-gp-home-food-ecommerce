@@ -35,6 +35,14 @@ builder.Services.AddOptions<AppUrlOptions>()
     .Bind(builder.Configuration.GetSection(AppUrlOptions.SectionName))
     .ValidateDataAnnotations();
 
+builder.Services.AddOptions<AiAssistantOptions>()
+    .Bind(builder.Configuration.GetSection(AiAssistantOptions.SectionName));
+builder.Services.AddHttpClient("GeminiAi", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(30);
+});
+builder.Services.AddScoped<IAiAssistantService, AiAssistantService>();
+
 builder.Services.AddScoped<IStripePaymentService, StripePaymentService>();
 
 // 1. Cross-platform DB Configuration (Windows / Linux Docker / Azure)

@@ -1,0 +1,768 @@
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using depiR5gp.Data;
+using depiR5gp.Models.AIAssistant;
+using depiR5gp.Models.Chefs;
+using depiR5gp.Models.Users;
+using depiR5gp.Options;
+using depiR5gp.Services.Interfaces;
+using depiR5gp.ViewModels;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace depiR5gp.Services.Implementations;
+
+public partial class AiAssistantService(
+    ApplicationDbContext context,
+    IHttpClientFactory httpClientFactory,
+    IOptions<AiAssistantOptions> options,
+    ILogger<AiAssistantService> logger) : IAiAssistantService
+{
+    private readonly AiAssistantOptions _options = options.Value;
+
+    public async Task<AiAssistantPageVM> GetPageModelAsync(AppUser? user, CancellationToken cancellationToken = default)
+    {
+        var featured = await GetFeaturedDishesInternalAsync(null, user?.PrimaryArea, user?.Allergies, 4, cancellationToken);
+        var dailyLimit = Math.Max(1, _options.DailyRequestLimit);
+
+        if (user is null)
+        {
+            return new AiAssistantPageVM
+            {
+                IsAuthenticated = false,
+                DailyLimit = dailyLimit,
+                RemainingQuota = dailyLimit,
+                FeaturedDishes = featured
+            };
+        }
+
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var usage = await context.AssistantUsages
+            .AsNoTracking()
+            .FirstOrDefaultAsync(u => u.UserId == user.Id && u.UsageDate == today, cancellationToken);
+
+        var latestConversation = await context.AssistantConversations
+            .AsNoTracking()
+            .Where(c => c.UserId == user.Id)
+            .OrderByDescending(c => c.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+
+        var messages = latestConversation is null
+            ? []
+            : await context.AssistantMessages
+                .AsNoTracking()
+                .Where(m => m.AssistantConversationId == latestConversation.Id)
+                .OrderByDescending(m => m.CreatedAt)
+                .Take(20)
+                .OrderBy(m => m.CreatedAt)
+                .Select(m => new AiChatTurnVM
+                {
+                    Role = m.Role,
+                    Content = m.Content,
+                    CreatedAt = m.CreatedAt
+                })
+                .ToListAsync(cancellationToken);
+
+        return new AiAssistantPageVM
+        {
+            ConversationId = latestConversation?.Id,
+            IsAuthenticated = true,
+            CustomerArea = user.PrimaryArea,
+            DietaryPreferences = user.DietaryPreferences,
+            Allergies = user.Allergies,
+            DailyLimit = dailyLimit,
+            RemainingQuota = Math.Max(0, dailyLimit - (usage?.RequestCount ?? 0)),
+            Messages = messages,
+            FeaturedDishes = featured
+        };
+    }
+
+    public async Task<int?> StartNewConversationAsync(AppUser user, CancellationToken cancellationToken = default)
+    {
+        var conversation = new AssistantConversation
+        {
+            UserId = user.Id,
+            CreatedAt = DateTime.UtcNow
+        };
+        context.AssistantConversations.Add(conversation);
+        await context.SaveChangesAsync(cancellationToken);
+        return conversation.Id;
+    }
+
+    public async Task<AiAskResponseVM> AskAsync(AppUser? user, AiAskRequestVM request, CancellationToken cancellationToken = default)
+    {
+        var prompt = request.Prompt?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(prompt))
+        {
+            return new AiAskResponseVM { Success = false, ErrorMessage = "Please enter a message first." };
+        }
+
+        if (prompt.Length > 1000)
+        {
+            prompt = prompt[..1000];
+        }
+
+        int dailyLimit = Math.Max(1, _options.DailyRequestLimit);
+        int remainingQuota = dailyLimit;
+        AssistantConversation? conversation = null;
+        List<AiChatTurnVM> history = [];
+
+        if (user is not null)
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var usage = await context.AssistantUsages
+                .FirstOrDefaultAsync(u => u.UserId == user.Id && u.UsageDate == today, cancellationToken);
+
+            if (usage is not null && usage.RequestCount >= dailyLimit)
+            {
+                return new AiAskResponseVM
+                {
+                    Success = false,
+                    ErrorMessage = $"You have reached your daily AI Assistant limit ({dailyLimit} requests/day). Please try again tomorrow.",
+                    RemainingQuota = 0
+                };
+            }
+
+            if (request.ConversationId.HasValue)
+            {
+                conversation = await context.AssistantConversations
+                    .FirstOrDefaultAsync(c => c.Id == request.ConversationId.Value && c.UserId == user.Id, cancellationToken);
+            }
+
+            conversation ??= await context.AssistantConversations
+                .Where(c => c.UserId == user.Id)
+                .OrderByDescending(c => c.CreatedAt)
+                .FirstOrDefaultAsync(cancellationToken);
+
+            if (conversation is null)
+            {
+                conversation = new AssistantConversation { UserId = user.Id, CreatedAt = DateTime.UtcNow };
+                context.AssistantConversations.Add(conversation);
+                await context.SaveChangesAsync(cancellationToken);
+            }
+
+            history = await context.AssistantMessages
+                .AsNoTracking()
+                .Where(m => m.AssistantConversationId == conversation.Id)
+                .OrderByDescending(m => m.CreatedAt)
+                .Take(8)
+                .OrderBy(m => m.CreatedAt)
+                .Select(m => new AiChatTurnVM { Role = m.Role, Content = m.Content, CreatedAt = m.CreatedAt })
+                .ToListAsync(cancellationToken);
+
+            if (usage is null)
+            {
+                usage = new AssistantUsage { UserId = user.Id, UsageDate = today, RequestCount = 1 };
+                context.AssistantUsages.Add(usage);
+            }
+            else
+            {
+                usage.RequestCount += 1;
+            }
+
+            remainingQuota = Math.Max(0, dailyLimit - usage.RequestCount);
+        }
+
+        var thinkingSteps = new List<string>();
+        var discoveredDishes = new Dictionary<int, AiRecommendedDishVM>();
+        string replyText;
+        bool usedFallback = false;
+
+        if (!string.IsNullOrWhiteSpace(_options.ApiKey))
+        {
+            var geminiResult = await CallGeminiWithToolsAsync(
+                user, history, prompt, thinkingSteps, discoveredDishes, cancellationToken);
+
+            if (geminiResult.Success && !string.IsNullOrWhiteSpace(geminiResult.Text))
+            {
+                replyText = geminiResult.Text;
+            }
+            else
+            {
+                usedFallback = true;
+                (replyText, var fallbackDishes) = await BuildLocalFallbackAsync(user, prompt, thinkingSteps, cancellationToken);
+                foreach (var d in fallbackDishes) discoveredDishes[d.Id] = d;
+            }
+        }
+        else
+        {
+            usedFallback = true;
+            (replyText, var fallbackDishes) = await BuildLocalFallbackAsync(user, prompt, thinkingSteps, cancellationToken);
+            foreach (var d in fallbackDishes) discoveredDishes[d.Id] = d;
+        }
+
+        // Order recommended dishes: prioritize dishes explicitly linked in the reply
+        var mentionedIds = DishLinkRegex().Matches(replyText)
+            .Select(m => int.TryParse(m.Groups[1].Value, out int id) ? id : 0)
+            .Where(id => id > 0)
+            .Distinct()
+            .ToList();
+
+        var recommended = new List<AiRecommendedDishVM>();
+        foreach (int id in mentionedIds)
+        {
+            if (discoveredDishes.TryGetValue(id, out var d))
+            {
+                recommended.Add(d);
+            }
+        }
+
+        foreach (var d in discoveredDishes.Values)
+        {
+            if (recommended.Count >= 4) break;
+            if (recommended.All(r => r.Id != d.Id))
+            {
+                recommended.Add(d);
+            }
+        }
+
+        if (recommended.Count == 0)
+        {
+            recommended = await GetFeaturedDishesInternalAsync(null, user?.PrimaryArea, user?.Allergies, 4, cancellationToken);
+        }
+
+        if (user is not null && conversation is not null)
+        {
+            var now = DateTime.UtcNow;
+            context.AssistantMessages.Add(new AssistantMessage
+            {
+                AssistantConversationId = conversation.Id,
+                Role = "user",
+                Content = prompt,
+                CreatedAt = now
+            });
+            context.AssistantMessages.Add(new AssistantMessage
+            {
+                AssistantConversationId = conversation.Id,
+                Role = "assistant",
+                Content = replyText,
+                CreatedAt = now.AddMilliseconds(50)
+            });
+            await context.SaveChangesAsync(cancellationToken);
+        }
+
+        return new AiAskResponseVM
+        {
+            Success = true,
+            ConversationId = conversation?.Id,
+            Reply = replyText,
+            ThinkingSteps = request.ThinkEnabled ? thinkingSteps : [],
+            RecommendedDishes = recommended,
+            RemainingQuota = remainingQuota,
+            UsedFallback = usedFallback
+        };
+    }
+
+    private async Task<(bool Success, string Text)> CallGeminiWithToolsAsync(
+        AppUser? user,
+        List<AiChatTurnVM> history,
+        string userPrompt,
+        List<string> thinkingSteps,
+        Dictionary<int, AiRecommendedDishVM> discoveredDishes,
+        CancellationToken cancellationToken)
+    {
+        var models = new List<string>();
+        if (!string.IsNullOrWhiteSpace(_options.PrimaryModel)) models.Add(_options.PrimaryModel.Trim());
+        if (!string.IsNullOrWhiteSpace(_options.FallbackModel) &&
+            !models.Contains(_options.FallbackModel.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            models.Add(_options.FallbackModel.Trim());
+        }
+
+        foreach (var model in models)
+        {
+            try
+            {
+                thinkingSteps.Add("Analyzing your request and kitchen preferences…");
+                var text = await RunGeminiAgentLoopAsync(
+                    model, user, history, userPrompt, thinkingSteps, discoveredDishes, cancellationToken);
+
+                if (!string.IsNullOrWhiteSpace(text))
+                {
+                    return (true, text);
+                }
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Gemini model {Model} failed during AI Assistant request.", model);
+            }
+        }
+
+        return (false, string.Empty);
+    }
+
+    private async Task<string> RunGeminiAgentLoopAsync(
+        string model,
+        AppUser? user,
+        List<AiChatTurnVM> history,
+        string userPrompt,
+        List<string> thinkingSteps,
+        Dictionary<int, AiRecommendedDishVM> discoveredDishes,
+        CancellationToken cancellationToken)
+    {
+        var systemPrompt = BuildSystemPrompt(user);
+
+        var contents = new JsonArray();
+        foreach (var turn in history)
+        {
+            contents.Add(new JsonObject
+            {
+                ["role"] = string.Equals(turn.Role, "assistant", StringComparison.OrdinalIgnoreCase) ? "model" : "user",
+                ["parts"] = new JsonArray { new JsonObject { ["text"] = turn.Content } }
+            });
+        }
+
+        contents.Add(new JsonObject
+        {
+            ["role"] = "user",
+            ["parts"] = new JsonArray { new JsonObject { ["text"] = userPrompt } }
+        });
+
+        var tools = BuildGeminiToolsSchema();
+        var client = httpClientFactory.CreateClient("GeminiAi");
+        string endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
+
+        const int maxIterations = 4;
+        for (int iteration = 0; iteration < maxIterations; iteration++)
+        {
+            var payload = new JsonObject
+            {
+                ["systemInstruction"] = new JsonObject
+                {
+                    ["parts"] = new JsonArray { new JsonObject { ["text"] = systemPrompt } }
+                },
+                ["contents"] = JsonNode.Parse(contents.ToJsonString()),
+                ["tools"] = JsonNode.Parse(tools.ToJsonString()),
+                ["generationConfig"] = new JsonObject
+                {
+                    ["temperature"] = 0.6,
+                    ["maxOutputTokens"] = 900
+                }
+            };
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, endpoint);
+            req.Headers.Add("x-goog-api-key", _options.ApiKey);
+            req.Content = new StringContent(payload.ToJsonString(), Encoding.UTF8, "application/json");
+
+            using var res = await client.SendAsync(req, cancellationToken);
+            string body = await res.Content.ReadAsStringAsync(cancellationToken);
+            if (!res.IsSuccessStatusCode)
+            {
+                throw new InvalidOperationException($"Gemini API returned {(int)res.StatusCode}: {body}");
+            }
+
+            using var doc = JsonDocument.Parse(body);
+            if (!doc.RootElement.TryGetProperty("candidates", out var candidates) || candidates.GetArrayLength() == 0)
+            {
+                break;
+            }
+
+            var contentEl = candidates[0].GetProperty("content");
+            if (!contentEl.TryGetProperty("parts", out var partsEl))
+            {
+                break;
+            }
+
+            var functionCalls = new List<(string Name, JsonElement Args)>();
+            var textBuilder = new StringBuilder();
+
+            foreach (var part in partsEl.EnumerateArray())
+            {
+                if (part.TryGetProperty("functionCall", out var fnCall))
+                {
+                    string fnName = fnCall.GetProperty("name").GetString() ?? string.Empty;
+                    JsonElement fnArgs = fnCall.TryGetProperty("args", out var a) ? a : default;
+                    functionCalls.Add((fnName, fnArgs));
+                }
+                else if (part.TryGetProperty("text", out var txt))
+                {
+                    textBuilder.Append(txt.GetString());
+                }
+            }
+
+            if (functionCalls.Count == 0)
+            {
+                thinkingSteps.Add("Formatting your personalized home-kitchen recommendations…");
+                return textBuilder.ToString().Trim();
+            }
+
+            // Append the model's functionCall turn
+            contents.Add(JsonNode.Parse(contentEl.GetRawText()));
+
+            // Execute each tool call against our live SQL Server catalog
+            var toolResponseParts = new JsonArray();
+            foreach (var (fnName, fnArgs) in functionCalls)
+            {
+                List<AiRecommendedDishVM> toolDishes;
+                if (string.Equals(fnName, "SearchDishes", StringComparison.OrdinalIgnoreCase))
+                {
+                    string? searchTerm = TryGetString(fnArgs, "searchTerm");
+                    string? category = TryGetString(fnArgs, "category");
+                    string? cuisine = TryGetString(fnArgs, "cuisine");
+                    string? area = TryGetString(fnArgs, "area");
+                    decimal? maxPrice = TryGetDecimal(fnArgs, "maxPrice");
+
+                    thinkingSteps.Add(BuildSearchStepDescription(searchTerm, category, cuisine, area, maxPrice));
+                    toolDishes = await SearchDishesInternalAsync(
+                        searchTerm, category, cuisine, area, maxPrice, user?.Allergies, 6, cancellationToken);
+                }
+                else
+                {
+                    string? area = TryGetString(fnArgs, "area") ?? user?.PrimaryArea;
+                    decimal? maxPrice = TryGetDecimal(fnArgs, "maxPrice");
+                    thinkingSteps.Add("Checking top-rated dishes from open verified kitchens…");
+                    toolDishes = await GetFeaturedDishesInternalAsync(maxPrice, area, user?.Allergies, 6, cancellationToken);
+                }
+
+                foreach (var d in toolDishes)
+                {
+                    discoveredDishes[d.Id] = d;
+                }
+
+                var resultNode = JsonSerializer.SerializeToNode(new
+                {
+                    count = toolDishes.Count,
+                    dishes = toolDishes.Select(d => new
+                    {
+                        d.Id,
+                        d.Name,
+                        PriceEgp = d.Price,
+                        d.KitchenName,
+                        d.Area,
+                        d.CategoryName,
+                        d.CuisineName,
+                        d.Rating,
+                        DetailsUrl = $"/Dishes/Details/{d.Id}"
+                    })
+                });
+
+                toolResponseParts.Add(new JsonObject
+                {
+                    ["functionResponse"] = new JsonObject
+                    {
+                        ["name"] = fnName,
+                        ["response"] = resultNode
+                    }
+                });
+            }
+
+            contents.Add(new JsonObject
+            {
+                ["role"] = "user",
+                ["parts"] = toolResponseParts
+            });
+        }
+
+        return string.Empty;
+    }
+
+    private static string BuildSystemPrompt(AppUser? user)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("You are the HomeChef AI Culinary Concierge for an Egyptian homemade food marketplace.");
+        sb.AppendLine("Your job is to help customers discover real, available homemade dishes from verified home kitchens.");
+        sb.AppendLine();
+        sb.AppendLine("STRICT RULES:");
+        sb.AppendLine("1. ALWAYS use the SearchDishes or GetFeaturedDishes tool before recommending dishes. NEVER invent dish names, prices, or kitchens.");
+        sb.AppendLine("2. Format all prices in Egyptian Pounds (EGP).");
+        sb.AppendLine("3. Whenever you mention a dish from tool results, format it as a clickable markdown link: [Dish Name](/Dishes/Details/{Id}).");
+        sb.AppendLine("4. Reply in the same language the customer uses (English or Arabic).");
+        sb.AppendLine("5. Keep responses warm, concise, and easy to scan with bullet points.");
+        sb.AppendLine("6. If no exact match is found, explain clearly and suggest the closest available dishes from GetFeaturedDishes.");
+
+        if (user is not null)
+        {
+            sb.AppendLine();
+            sb.AppendLine("CUSTOMER PROFILE CONTEXT:");
+            if (!string.IsNullOrWhiteSpace(user.PrimaryArea))
+                sb.AppendLine($"- Preferred pickup area: {user.PrimaryArea}");
+            if (!string.IsNullOrWhiteSpace(user.DietaryPreferences))
+                sb.AppendLine($"- Dietary preferences: {user.DietaryPreferences}");
+            if (!string.IsNullOrWhiteSpace(user.Allergies))
+                sb.AppendLine($"- ALLERGIES (strictly avoid): {user.Allergies}");
+        }
+
+        return sb.ToString();
+    }
+
+    private static JsonArray BuildGeminiToolsSchema() =>
+    [
+        new JsonObject
+        {
+            ["functionDeclarations"] = new JsonArray
+            {
+                new JsonObject
+                {
+                    ["name"] = "SearchDishes",
+                    ["description"] = "Search available homemade dishes in the HomeChef database by keyword, category, cuisine, pickup area, or max price in EGP.",
+                    ["parameters"] = new JsonObject
+                    {
+                        ["type"] = "OBJECT",
+                        ["properties"] = new JsonObject
+                        {
+                            ["searchTerm"] = new JsonObject { ["type"] = "STRING", ["description"] = "Keyword to match dish name or description (e.g., 'molokhia', 'duck', 'tagine', 'dessert', 'feteer', 'spicy')." },
+                            ["category"] = new JsonObject { ["type"] = "STRING", ["description"] = "Optional category name (e.g., 'Main Courses', 'Desserts', 'Appetizers')." },
+                            ["cuisine"] = new JsonObject { ["type"] = "STRING", ["description"] = "Optional cuisine name (e.g., 'Egyptian', 'Levantine')." },
+                            ["area"] = new JsonObject { ["type"] = "STRING", ["description"] = "Optional Cairo/Giza pickup neighborhood (e.g., 'Maadi', 'Zamalek', 'New Cairo')." },
+                            ["maxPrice"] = new JsonObject { ["type"] = "NUMBER", ["description"] = "Optional maximum dish price in EGP." }
+                        }
+                    }
+                },
+                new JsonObject
+                {
+                    ["name"] = "GetFeaturedDishes",
+                    ["description"] = "Get top-rated available dishes from open home kitchens. Use for open-ended requests like meal planning or popular specials.",
+                    ["parameters"] = new JsonObject
+                    {
+                        ["type"] = "OBJECT",
+                        ["properties"] = new JsonObject
+                        {
+                            ["area"] = new JsonObject { ["type"] = "STRING", ["description"] = "Optional preferred pickup neighborhood." },
+                            ["maxPrice"] = new JsonObject { ["type"] = "NUMBER", ["description"] = "Optional maximum price in EGP." }
+                        }
+                    }
+                }
+            }
+        }
+    ];
+
+    private async Task<List<AiRecommendedDishVM>> SearchDishesInternalAsync(
+        string? searchTerm,
+        string? category,
+        string? cuisine,
+        string? area,
+        decimal? maxPrice,
+        string? allergies,
+        int take,
+        CancellationToken cancellationToken)
+    {
+        var query = BaseAvailableDishesQuery();
+
+        if (maxPrice.HasValue && maxPrice.Value > 0)
+        {
+            query = query.Where(d => d.Price <= maxPrice.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            var cat = category.Trim();
+            query = query.Where(d => d.Category.Name.Contains(cat));
+        }
+
+        if (!string.IsNullOrWhiteSpace(cuisine))
+        {
+            var cui = cuisine.Trim();
+            query = query.Where(d => d.Cuisine.Name.Contains(cui));
+        }
+
+        if (!string.IsNullOrWhiteSpace(area))
+        {
+            var a = area.Trim();
+            query = query.Where(d =>
+                (d.ChefProfile.Area != null && d.ChefProfile.Area.Contains(a)) ||
+                (d.ChefProfile.Address != null && d.ChefProfile.Address.Contains(a)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(searchTerm))
+        {
+            var term = searchTerm.Trim();
+            query = query.Where(d =>
+                d.Name.Contains(term) ||
+                (d.Description != null && d.Description.Contains(term)) ||
+                d.Category.Name.Contains(term) ||
+                d.Cuisine.Name.Contains(term) ||
+                d.ChefProfile.KitchenName.Contains(term));
+        }
+
+        var list = await ProjectDishesAsync(query, allergies, take, cancellationToken);
+        if (list.Count == 0 && !string.IsNullOrWhiteSpace(searchTerm))
+        {
+            // Broaden search by splitting words if exact phrase returned nothing
+            var tokens = searchTerm.Split(' ', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(t => t.Length >= 3)
+                .Take(3)
+                .ToList();
+
+            foreach (var token in tokens)
+            {
+                var q2 = BaseAvailableDishesQuery().Where(d =>
+                    d.Name.Contains(token) ||
+                    (d.Description != null && d.Description.Contains(token)) ||
+                    d.Category.Name.Contains(token));
+                if (maxPrice.HasValue && maxPrice.Value > 0) q2 = q2.Where(d => d.Price <= maxPrice.Value);
+
+                list = await ProjectDishesAsync(q2, allergies, take, cancellationToken);
+                if (list.Count > 0) break;
+            }
+        }
+
+        return list;
+    }
+
+    private async Task<List<AiRecommendedDishVM>> GetFeaturedDishesInternalAsync(
+        decimal? maxPrice,
+        string? area,
+        string? allergies,
+        int take,
+        CancellationToken cancellationToken)
+    {
+        var query = BaseAvailableDishesQuery();
+        if (maxPrice.HasValue && maxPrice.Value > 0)
+        {
+            query = query.Where(d => d.Price <= maxPrice.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(area))
+        {
+            var a = area.Trim();
+            var areaMatches = await ProjectDishesAsync(
+                query.Where(d =>
+                    (d.ChefProfile.Area != null && d.ChefProfile.Area.Contains(a)) ||
+                    (d.ChefProfile.Address != null && d.ChefProfile.Address.Contains(a))),
+                allergies, take, cancellationToken);
+            if (areaMatches.Count > 0) return areaMatches;
+        }
+
+        return await ProjectDishesAsync(query, allergies, take, cancellationToken);
+    }
+
+    private IQueryable<Models.Menu.Dish> BaseAvailableDishesQuery() =>
+        context.Dishes
+            .AsNoTracking()
+            .Where(d => !d.IsArchived
+                        && d.IsAvailable
+                        && d.ChefProfile.Status == "Approved"
+                        && d.ChefProfile.User.Status == UserStatus.Active
+                        && d.ChefProfile.IsAcceptingOrders);
+
+    private async Task<List<AiRecommendedDishVM>> ProjectDishesAsync(
+        IQueryable<Models.Menu.Dish> query,
+        string? allergies,
+        int take,
+        CancellationToken cancellationToken)
+    {
+        var raw = await query
+            .Select(d => new
+            {
+                d.Id,
+                d.Name,
+                d.Description,
+                d.Price,
+                d.OriginalPrice,
+                d.ImageUrl,
+                KitchenName = d.ChefProfile.KitchenName,
+                Area = d.ChefProfile.Area,
+                Address = d.ChefProfile.Address,
+                CategoryName = d.Category.Name,
+                CuisineName = d.Cuisine.Name,
+                Rating = d.ChefProfile.Reviews
+                    .Where(r => r.ModerationStatus == "Approved")
+                    .Select(r => (double?)r.Rating)
+                    .Average() ?? 0.0
+            })
+            .OrderByDescending(d => d.Rating)
+            .ThenBy(d => d.Price)
+            .Take(take * 2)
+            .ToListAsync(cancellationToken);
+
+        var allergyTokens = string.IsNullOrWhiteSpace(allergies)
+            ? []
+            : allergies.Split([',', ';', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Where(t => t.Length >= 3)
+                .ToList();
+
+        return raw
+            .Where(d => allergyTokens.Count == 0 || !allergyTokens.Any(a =>
+                d.Name.Contains(a, StringComparison.OrdinalIgnoreCase) ||
+                (!string.IsNullOrWhiteSpace(d.Description) && d.Description.Contains(a, StringComparison.OrdinalIgnoreCase))))
+            .Take(take)
+            .Select(d => new AiRecommendedDishVM
+            {
+                Id = d.Id,
+                Name = d.Name,
+                Price = d.Price,
+                OriginalPrice = d.OriginalPrice,
+                ImageUrl = d.ImageUrl,
+                KitchenName = d.KitchenName,
+                Area = !string.IsNullOrWhiteSpace(d.Area) ? PickupAreas.NameOf(d.Area) : (d.Address ?? "Cairo"),
+                CategoryName = d.CategoryName,
+                CuisineName = d.CuisineName,
+                Rating = Math.Round(d.Rating, 1)
+            })
+            .ToList();
+    }
+
+    private async Task<(string Reply, List<AiRecommendedDishVM> Dishes)> BuildLocalFallbackAsync(
+        AppUser? user,
+        string prompt,
+        List<string> thinkingSteps,
+        CancellationToken cancellationToken)
+    {
+        thinkingSteps.Add("Searching verified home kitchens directly in our live menu…");
+
+        decimal? maxPrice = null;
+        var priceMatch = PriceRegex().Match(prompt);
+        if (priceMatch.Success && decimal.TryParse(priceMatch.Groups[1].Value, out var parsedPrice))
+        {
+            maxPrice = parsedPrice;
+        }
+
+        var dishes = await SearchDishesInternalAsync(prompt, null, null, null, maxPrice, user?.Allergies, 4, cancellationToken);
+        if (dishes.Count == 0)
+        {
+            dishes = await GetFeaturedDishesInternalAsync(maxPrice, user?.PrimaryArea, user?.Allergies, 4, cancellationToken);
+        }
+
+        if (dishes.Count == 0)
+        {
+            return ("I couldn't find any currently available dishes matching that right now. Try browsing our full menu or adjusting your budget!", []);
+        }
+
+        var sb = new StringBuilder();
+        sb.AppendLine("Here are real, currently available dishes from our verified home kitchens:");
+        sb.AppendLine();
+        foreach (var d in dishes)
+        {
+            sb.AppendLine($"• [{d.Name}](/Dishes/Details/{d.Id}) — **{d.Price:0.##} EGP** · {d.KitchenName} ({d.Area})");
+        }
+        sb.AppendLine();
+        sb.Append("Click any dish above or use the cards on the right to view full details or add directly to your cart.");
+        return (sb.ToString(), dishes);
+    }
+
+    private static string BuildSearchStepDescription(
+        string? searchTerm, string? category, string? cuisine, string? area, decimal? maxPrice)
+    {
+        var filters = new List<string>();
+        if (!string.IsNullOrWhiteSpace(searchTerm)) filters.Add($"\"{searchTerm}\"");
+        if (!string.IsNullOrWhiteSpace(category)) filters.Add(category);
+        if (!string.IsNullOrWhiteSpace(cuisine)) filters.Add(cuisine);
+        if (!string.IsNullOrWhiteSpace(area)) filters.Add($"in {area}");
+        if (maxPrice.HasValue) filters.Add($"under {maxPrice.Value:0} EGP");
+
+        return filters.Count > 0
+            ? $"Searching live home kitchens for {string.Join(", ", filters)}…"
+            : "Scanning available dishes across verified home kitchens…";
+    }
+
+    private static string? TryGetString(JsonElement el, string prop) =>
+        el.ValueKind == JsonValueKind.Object && el.TryGetProperty(prop, out var val) && val.ValueKind == JsonValueKind.String
+            ? val.GetString()
+            : null;
+
+    private static decimal? TryGetDecimal(JsonElement el, string prop)
+    {
+        if (el.ValueKind != JsonValueKind.Object || !el.TryGetProperty(prop, out var val)) return null;
+        if (val.ValueKind == JsonValueKind.Number && val.TryGetDecimal(out var dec)) return dec;
+        if (val.ValueKind == JsonValueKind.String && decimal.TryParse(val.GetString(), out var parsed)) return parsed;
+        return null;
+    }
+
+    [GeneratedRegex(@"/Dishes/Details/(\d+)", RegexOptions.IgnoreCase)]
+    private static partial Regex DishLinkRegex();
+
+    [GeneratedRegex(@"(?:under|below|max|less than|<|أقل من)\s*(\d+(?:\.\d+)?)", RegexOptions.IgnoreCase)]
+    private static partial Regex PriceRegex();
+}
