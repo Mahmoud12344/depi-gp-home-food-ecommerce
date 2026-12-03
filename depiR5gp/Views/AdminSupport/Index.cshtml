@@ -1,4 +1,4 @@
-﻿@model depiR5gp.ViewModels.Support.AdminSupportQueueVM
+@model depiR5gp.ViewModels.Support.AdminSupportQueueVM
 @using depiR5gp.Models.Support
 @using System.Globalization
 @{
@@ -8,10 +8,6 @@
     var inv = CultureInfo.InvariantCulture;
     int Count(string s) => Model.Counts.TryGetValue(s, out var n) ? n : 0;
     int activeCount = SupportCaseStatus.Active.Sum(Count);
-    int openCount = Count(SupportCaseStatus.Open);
-    int inReviewCount = Count(SupportCaseStatus.InReview);
-    int waitingCount = Count(SupportCaseStatus.WaitingForUser);
-    int resolvedCount = Count(SupportCaseStatus.Resolved) + Count(SupportCaseStatus.Closed);
     int needsReplyCount = Model.Items.Count(c => c.AwaitingSupport && SupportCaseStatus.Active.Contains(c.Status));
     bool hasFilter = !string.IsNullOrWhiteSpace(Model.Role) || !string.IsNullOrWhiteSpace(Model.Search);
 
@@ -50,57 +46,6 @@
                     <span>@needsReplyCount ticket@(needsReplyCount == 1 ? "" : "s") awaiting support reply</span>
                 </div>
             }
-        </div>
-
-        <!-- KPI Summary Cards -->
-        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <a href="?status=active&role=@Model.Role&search=@Model.Search"
-               class="group bg-[var(--color-card-bg)] border border-[var(--color-border)] hover:border-[var(--color-primary)]/60 rounded-2xl p-4 shadow-xs transition-all">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Active Queue</span>
-                    <span class="w-8 h-8 rounded-xl bg-[var(--color-primary)]/10 text-[var(--color-primary)] flex items-center justify-center">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#inbox"></use></svg>
-                    </span>
-                </div>
-                <p class="text-2xl font-extrabold text-[var(--color-text)] mt-2">@activeCount</p>
-                <p class="text-[11px] text-[var(--color-text-muted)] mt-0.5">@inReviewCount in review</p>
-            </a>
-
-            <a href="?status=@SupportCaseStatus.Open&role=@Model.Role&search=@Model.Search"
-               class="group bg-[var(--color-card-bg)] border border-[var(--color-border)] hover:border-amber-500/60 rounded-2xl p-4 shadow-xs transition-all">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">New / Open</span>
-                    <span class="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#alert-circle"></use></svg>
-                    </span>
-                </div>
-                <p class="text-2xl font-extrabold text-[var(--color-text)] mt-2">@openCount</p>
-                <p class="text-[11px] text-[var(--color-text-muted)] mt-0.5">Unclaimed or fresh</p>
-            </a>
-
-            <a href="?status=@SupportCaseStatus.WaitingForUser&role=@Model.Role&search=@Model.Search"
-               class="group bg-[var(--color-card-bg)] border border-[var(--color-border)] hover:border-sky-500/60 rounded-2xl p-4 shadow-xs transition-all">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Waiting on User</span>
-                    <span class="w-8 h-8 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
-                    </span>
-                </div>
-                <p class="text-2xl font-extrabold text-[var(--color-text)] mt-2">@waitingCount</p>
-                <p class="text-[11px] text-[var(--color-text-muted)] mt-0.5">Info requested</p>
-            </a>
-
-            <a href="?status=@SupportCaseStatus.Resolved&role=@Model.Role&search=@Model.Search"
-               class="group bg-[var(--color-card-bg)] border border-[var(--color-border)] hover:border-emerald-500/60 rounded-2xl p-4 shadow-xs transition-all">
-                <div class="flex items-center justify-between">
-                    <span class="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Resolved &amp; Closed</span>
-                    <span class="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#check-circle-2"></use></svg>
-                    </span>
-                </div>
-                <p class="text-2xl font-extrabold text-[var(--color-text)] mt-2">@resolvedCount</p>
-                <p class="text-[11px] text-[var(--color-text-muted)] mt-0.5">Completed cases</p>
-            </a>
         </div>
 
         <!-- Filter Bar & Status Tabs -->

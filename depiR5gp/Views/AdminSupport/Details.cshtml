@@ -1,4 +1,4 @@
-﻿@model depiR5gp.ViewModels.Support.SupportCaseDetailsVM
+@model depiR5gp.ViewModels.Support.SupportCaseDetailsVM
 @using depiR5gp.Models.Support
 @using System.Globalization
 @{
@@ -315,14 +315,13 @@
                     }
                 </div>
 
-                <!-- Vertical Status Timeline Card -->
+                <!-- Activity Timeline Card -->
                 <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-5 shadow-xs">
                     <h2 class="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-4">Activity Timeline</h2>
-                    <ol class="relative border-s-2 border-[var(--color-border)] ms-2.5 space-y-4">
+                    <ol class="space-y-4">
                         @foreach (var h in Model.History.AsEnumerable().Reverse())
                         {
-                            <li class="ms-4 space-y-1">
-                                <span class="absolute -start-[7px] mt-1 w-3 h-3 rounded-full bg-[var(--color-primary)] ring-4 ring-[var(--color-card-bg)]"></span>
+                            <li class="ps-3.5 border-s-2 border-[var(--color-border)] space-y-1">
                                 <div class="flex items-center justify-between gap-2 flex-wrap">
                                     <span class="px-2.5 py-0.5 rounded-full text-[10px] font-bold border @SupportCaseStatus.Badge(h.Status)">
                                         @SupportCaseStatus.Label(h.Status)
