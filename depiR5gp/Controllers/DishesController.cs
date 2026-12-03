@@ -11,7 +11,7 @@ using depiR5gp.ViewModels;
 
 namespace depiR5gp.Controllers;
 
-public class DishesController(ApplicationDbContext context, UserManager<AppUser> userManager, ILogger<DishesController> logger, IDishService dishService) : Controller
+public class DishesController(ApplicationDbContext context, UserManager<AppUser> userManager, ILogger<DishesController> logger, IDishService dishService, IWebHostEnvironment env) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Index(DishFilterViewModel filter)
@@ -51,25 +51,51 @@ public class DishesController(ApplicationDbContext context, UserManager<AppUser>
 
         double averageRating = reviews.Count > 0 ? Math.Round(reviews.Average(r => (double)r.Rating), 1) : 0;
 
-        // Build dynamic gallery starting with this dish's photo, then other photos from the same kitchen
+        // Build dynamic gallery: start with this dish's main photo, then any dish-specific gallery photos
+        // (/images/dishes/gallery/{slug}-2.jpg .. -4.jpg), falling back to sibling dishes from the same kitchen.
         List<string> galleryImages = [];
         if (!string.IsNullOrWhiteSpace(dish.ImageUrl))
         {
             galleryImages.Add(dish.ImageUrl);
+
+            if (dish.ImageUrl.StartsWith("/images/dishes/", StringComparison.OrdinalIgnoreCase))
+            {
+                var slug = Path.GetFileNameWithoutExtension(dish.ImageUrl);
+                var galleryDir = Path.Combine(env.WebRootPath, "images", "dishes", "gallery");
+                if (Directory.Exists(galleryDir))
+                {
+                    foreach (var ext in new[] { ".jpg", ".jpeg", ".png", ".webp" })
+                    {
+                        for (int idx = 1; idx <= 6; idx++)
+                        {
+                            var fileName = $"{slug}-{idx}{ext}";
+                            var fullPath = Path.Combine(galleryDir, fileName);
+                            if (System.IO.File.Exists(fullPath))
+                            {
+                                var url = $"/images/dishes/gallery/{fileName}";
+                                if (!galleryImages.Contains(url)) galleryImages.Add(url);
+                            }
+                        }
+                    }
+                }
+            }
         }
 
-        List<string?> siblingDishImages = await context.Dishes
-            .AsNoTracking()
-            .Where(d => d.ChefProfileId == dish.ChefProfileId && d.Id != dish.Id && !d.IsArchived && d.ImageUrl != null)
-            .Select(d => d.ImageUrl)
-            .Take(4)
-            .ToListAsync();
-
-        foreach (var img in siblingDishImages)
+        if (galleryImages.Count < 4)
         {
-            if (!string.IsNullOrWhiteSpace(img) && !galleryImages.Contains(img))
+            List<string?> siblingDishImages = await context.Dishes
+                .AsNoTracking()
+                .Where(d => d.ChefProfileId == dish.ChefProfileId && d.Id != dish.Id && !d.IsArchived && d.ImageUrl != null)
+                .Select(d => d.ImageUrl)
+                .Take(4)
+                .ToListAsync();
+
+            foreach (var img in siblingDishImages)
             {
-                galleryImages.Add(img);
+                if (!string.IsNullOrWhiteSpace(img) && !galleryImages.Contains(img) && galleryImages.Count < 4)
+                {
+                    galleryImages.Add(img);
+                }
             }
         }
 

@@ -138,6 +138,58 @@ public sealed class DemoDishesSeeder : ISeeder
 
     public async Task SeedAsync(SeedContext context)
     {
+        var curatedNames = Dishes.Select(d => d.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        // Remove or archive any old/test dishes outside the 25 curated dishes
+        var legacyDishes = await context.DbContext.Dishes
+            .Where(d => !curatedNames.Contains(d.Name))
+            .ToListAsync(context.CancellationToken);
+
+        if (legacyDishes.Count > 0)
+        {
+            var legacyIds = legacyDishes.Select(d => d.Id).ToList();
+            var referencedInOrders = (await context.DbContext.OrderItems
+                .AsNoTracking()
+                .Where(oi => legacyIds.Contains(oi.DishId))
+                .Select(oi => oi.DishId)
+                .Distinct()
+                .ToListAsync(context.CancellationToken))
+                .ToHashSet();
+
+            var staleCartItems = await context.DbContext.CartItems
+                .Where(ci => legacyIds.Contains(ci.DishId))
+                .ToListAsync(context.CancellationToken);
+            if (staleCartItems.Count > 0)
+            {
+                context.DbContext.CartItems.RemoveRange(staleCartItems);
+            }
+
+            var staleFavorites = await context.DbContext.Favorites
+                .Where(f => f.DishId.HasValue && legacyIds.Contains(f.DishId.Value))
+                .ToListAsync(context.CancellationToken);
+            if (staleFavorites.Count > 0)
+            {
+                context.DbContext.Favorites.RemoveRange(staleFavorites);
+            }
+
+            foreach (var oldDish in legacyDishes)
+            {
+                if (referencedInOrders.Contains(oldDish.Id))
+                {
+                    // Preserve FK integrity for historical orders, but hide completely from storefront & AI
+                    oldDish.IsArchived = true;
+                    oldDish.IsAvailable = false;
+                }
+                else
+                {
+                    context.DbContext.Dishes.Remove(oldDish);
+                }
+            }
+
+            await context.DbContext.SaveChangesAsync(context.CancellationToken);
+            context.Logger.LogInformation("Cleaned up {Count} non-curated dishes so only the 25 showcase dishes are active.", legacyDishes.Count);
+        }
+
         foreach (DishSeed seed in Dishes)
         {
             var existing = await context.DbContext.Dishes
