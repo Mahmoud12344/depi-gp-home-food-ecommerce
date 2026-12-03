@@ -4,6 +4,7 @@ using depiR5gp.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace depiR5gp.Controllers;
 
@@ -36,6 +37,7 @@ public class AIAssistantController(
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    [EnableRateLimiting("AiAssistantPolicy")]
     public async Task<IActionResult> Ask([FromBody] AiAskRequestVM request, CancellationToken cancellationToken)
     {
         if (request is null || string.IsNullOrWhiteSpace(request.Prompt))

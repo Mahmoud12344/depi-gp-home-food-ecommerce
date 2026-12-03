@@ -103,6 +103,12 @@
                                     </template>
                                     <template x-if="msg.role !== 'user'">
                                         <div class="space-y-2">
+                                            <template x-if="msg.usedFallback">
+                                                <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-[11px] font-medium text-amber-800 dark:text-amber-200">
+                                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
+                                                    <span>Showing direct live menu results — AI model temporarily busy (daily quota not charged).</span>
+                                                </div>
+                                            </template>
                                             <div class="ai-markdown space-y-1.5" x-html="renderMarkdown(msg.content)"></div>
                                             <template x-if="(msg.steps && msg.steps.length > 0) || msg.modelUsed">
                                                 <div class="pt-2 border-t border-[var(--color-border-light)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-text-muted)]">
@@ -433,7 +439,8 @@
                         role: 'assistant',
                         content: data.reply,
                         steps: data.thinkingSteps || [],
-                        modelUsed: data.modelUsed || null
+                        modelUsed: data.modelUsed || null,
+                        usedFallback: Boolean(data.usedFallback)
                     });
 
                     if (Array.isArray(data.recommendedDishes)) {
@@ -463,15 +470,70 @@
             },
 
             renderMarkdown(raw) {
+                const formatInline = (text) => text
+                    .replace(/\[([^\]]+)\]\((\/(?:Dishes|Chefs|Orders)\/Details\/\d+|\/Account\/Login)\)/g,
+                        '<a href="$2" class="font-semibold text-[var(--color-primary)] underline hover:opacity-80">$1</a>')
+                    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+                    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+
                 const escaped = String(raw || '')
                     .replace(/&/g, '&amp;')
                     .replace(/</g, '&lt;')
                     .replace(/>/g, '&gt;');
-                return escaped
-                    .replace(/\[([^\]]+)\]\((\/(?:Dishes|Chefs)\/Details\/\d+)\)/g,
-                        '<a href="$2" class="font-semibold text-[var(--color-primary)] underline hover:opacity-80">$1</a>')
-                    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-                    .replace(/\n/g, '<br />');
+
+                const lines = escaped.split(/\r?\n/);
+                let html = '';
+                let listType = null;
+
+                const closeList = () => {
+                    if (listType) {
+                        html += listType === 'ul' ? '</ul>' : '</ol>';
+                        listType = null;
+                    }
+                };
+
+                for (const rawLine of lines) {
+                    const line = rawLine.trim();
+                    if (!line) {
+                        closeList();
+                        continue;
+                    }
+
+                    const headingMatch = line.match(/^#{1,4}\s+(.+)$/);
+                    if (headingMatch) {
+                        closeList();
+                        html += `<h4 class="font-bold text-[var(--color-text)] pt-1">${formatInline(headingMatch[1])}</h4>`;
+                        continue;
+                    }
+
+                    const ulMatch = line.match(/^(?:[-*•])\s+(.+)$/);
+                    if (ulMatch) {
+                        if (listType !== 'ul') {
+                            closeList();
+                            html += '<ul class="list-disc ps-5 space-y-1">';
+                            listType = 'ul';
+                        }
+                        html += `<li>${formatInline(ulMatch[1])}</li>`;
+                        continue;
+                    }
+
+                    const olMatch = line.match(/^\d+\.\s+(.+)$/);
+                    if (olMatch) {
+                        if (listType !== 'ol') {
+                            closeList();
+                            html += '<ol class="list-decimal ps-5 space-y-1">';
+                            listType = 'ol';
+                        }
+                        html += `<li>${formatInline(olMatch[1])}</li>`;
+                        continue;
+                    }
+
+                    closeList();
+                    html += `<p>${formatInline(line)}</p>`;
+                }
+
+                closeList();
+                return html;
             }
         };
     }

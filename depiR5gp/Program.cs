@@ -1,3 +1,4 @@
+using System.Threading.RateLimiting;
 using depiR5gp.Data;
 using depiR5gp.Data.Seeding;
 using depiR5gp.Models.Users;
@@ -42,6 +43,47 @@ builder.Services.AddHttpClient("GeminiAi", client =>
     client.Timeout = TimeSpan.FromSeconds(30);
 });
 builder.Services.AddScoped<IAiAssistantService, AiAssistantService>();
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = async (context, token) =>
+    {
+        context.HttpContext.Response.ContentType = "application/json";
+        var isGuest = context.HttpContext.User.Identity?.IsAuthenticated != true;
+        var msg = isGuest
+            ? "You've reached the guest AI Assistant limit (10 requests/hour). Sign in for up to 30 requests/day or try again shortly."
+            : "You're sending messages too quickly. Please wait a moment and try again.";
+
+        await context.HttpContext.Response.WriteAsJsonAsync(new
+        {
+            success = false,
+            errorMessage = msg
+        }, token);
+    };
+
+    options.AddPolicy("AiAssistantPolicy", httpContext =>
+    {
+        if (httpContext.User.Identity?.IsAuthenticated == true)
+        {
+            var userKey = "user:" + (httpContext.User.Identity.Name ?? "auth");
+            return RateLimitPartition.GetFixedWindowLimiter(userKey, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 20,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            });
+        }
+
+        var ip = httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        return RateLimitPartition.GetFixedWindowLimiter("guest:" + ip, _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 10,
+            Window = TimeSpan.FromHours(1),
+            QueueLimit = 0
+        });
+    });
+});
 
 builder.Services.AddScoped<IStripePaymentService, StripePaymentService>();
 
@@ -252,6 +294,7 @@ app.UseHttpsRedirection();
 app.UseStaticFiles();
 app.UseRouting();
 app.UseAuthentication();
+app.UseRateLimiter();
 app.UseAuthorization();
 
 app.MapControllerRoute(

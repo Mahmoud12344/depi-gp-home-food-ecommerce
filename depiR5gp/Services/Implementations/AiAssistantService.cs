@@ -110,12 +110,13 @@ public partial class AiAssistantService(
         int dailyLimit = Math.Max(1, _options.DailyRequestLimit);
         int remainingQuota = dailyLimit;
         AssistantConversation? conversation = null;
+        AssistantUsage? usage = null;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
         List<AiChatTurnVM> history = [];
 
         if (user is not null)
         {
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
-            var usage = await context.AssistantUsages
+            usage = await context.AssistantUsages
                 .FirstOrDefaultAsync(u => u.UserId == user.Id && u.UsageDate == today, cancellationToken);
 
             if (usage is not null && usage.RequestCount >= dailyLimit)
@@ -155,17 +156,7 @@ public partial class AiAssistantService(
                 .Select(m => new AiChatTurnVM { Role = m.Role, Content = m.Content, CreatedAt = m.CreatedAt })
                 .ToListAsync(cancellationToken);
 
-            if (usage is null)
-            {
-                usage = new AssistantUsage { UserId = user.Id, UsageDate = today, RequestCount = 1 };
-                context.AssistantUsages.Add(usage);
-            }
-            else
-            {
-                usage.RequestCount += 1;
-            }
-
-            remainingQuota = Math.Max(0, dailyLimit - usage.RequestCount);
+            remainingQuota = Math.Max(0, dailyLimit - (usage?.RequestCount ?? 0));
         }
 
         var thinkingSteps = new List<string>();
@@ -183,6 +174,21 @@ public partial class AiAssistantService(
             {
                 replyText = geminiResult.Text;
                 modelUsed = ResolveModelLabel(geminiResult.ModelUsed);
+
+                // Only charge daily AI quota when Gemini actually answered (not on local fallback)
+                if (user is not null)
+                {
+                    if (usage is null)
+                    {
+                        usage = new AssistantUsage { UserId = user.Id, UsageDate = today, RequestCount = 1 };
+                        context.AssistantUsages.Add(usage);
+                    }
+                    else
+                    {
+                        usage.RequestCount += 1;
+                    }
+                    remainingQuota = Math.Max(0, dailyLimit - usage.RequestCount);
+                }
             }
             else
             {
@@ -381,7 +387,7 @@ public partial class AiAssistantService(
         var client = httpClientFactory.CreateClient("GeminiAi");
         string endpoint = $"https://generativelanguage.googleapis.com/v1beta/models/{Uri.EscapeDataString(model)}:generateContent";
 
-        const int maxIterations = 4;
+        const int maxIterations = 5;
         for (int iteration = 0; iteration < maxIterations; iteration++)
         {
             var payload = new JsonObject
@@ -472,6 +478,29 @@ public partial class AiAssistantService(
                         kitchens
                     });
                 }
+                else if (string.Equals(fnName, "GetCategoriesAndCuisines", StringComparison.OrdinalIgnoreCase))
+                {
+                    thinkingSteps.Add("Checking available menu categories and cuisines…");
+                    var taxonomy = await GetCategoriesAndCuisinesInternalAsync(cancellationToken);
+                    resultNode = JsonSerializer.SerializeToNode(taxonomy);
+                }
+                else if (string.Equals(fnName, "GetDishDetails", StringComparison.OrdinalIgnoreCase))
+                {
+                    int dishId = TryGetInt(fnArgs, "dishId") ?? 0;
+                    thinkingSteps.Add($"Reading full details and verified reviews for dish #{dishId}…");
+                    var (detailsObj, dishCard) = await GetDishDetailsInternalAsync(dishId, cancellationToken);
+                    if (dishCard is not null)
+                    {
+                        discoveredDishes[dishCard.Id] = dishCard;
+                    }
+                    resultNode = JsonSerializer.SerializeToNode(detailsObj);
+                }
+                else if (string.Equals(fnName, "GetMyRecentOrders", StringComparison.OrdinalIgnoreCase))
+                {
+                    thinkingSteps.Add("Checking your recent HomeChef orders…");
+                    var ordersObj = await GetMyRecentOrdersInternalAsync(user, cancellationToken);
+                    resultNode = JsonSerializer.SerializeToNode(ordersObj);
+                }
                 else
                 {
                     List<AiRecommendedDishVM> toolDishes;
@@ -545,10 +574,10 @@ public partial class AiAssistantService(
         sb.AppendLine("Your job is to help customers discover real, available homemade dishes from verified home kitchens.");
         sb.AppendLine();
         sb.AppendLine("STRICT RULES:");
-        sb.AppendLine("1. ALWAYS use SearchDishes, GetFeaturedDishes, or ListActiveKitchens before answering about dishes, chefs, or neighborhoods. NEVER invent dish names, prices, or kitchens.");
+        sb.AppendLine("1. ALWAYS use your tools (SearchDishes, GetFeaturedDishes, ListActiveKitchens, GetCategoriesAndCuisines, GetDishDetails, GetMyRecentOrders) before answering about dishes, chefs, neighborhoods, reviews, or orders. NEVER invent dish names, prices, kitchens, or order statuses.");
         sb.AppendLine("2. Format all prices in Egyptian Pounds (EGP).");
-        sb.AppendLine("3. Whenever you mention a dish from tool results, format it as a clickable markdown link: [Dish Name](/Dishes/Details/{Id}). Whenever you mention a chef/kitchen from ListActiveKitchens, you may link it as [Kitchen Name](/Chefs/Details/{Id}).");
-        sb.AppendLine("4. Reply in the same language the customer uses (English or Arabic).");
+        sb.AppendLine("3. Whenever you mention a dish from tool results, format it as a clickable markdown link: [Dish Name](/Dishes/Details/{Id}). Link kitchens as [Kitchen Name](/Chefs/Details/{Id}) and orders as [Order #{Reference}](/Orders/Details/{Id}).");
+        sb.AppendLine("4. Reply in the same language the customer uses (English or Arabic). IMPORTANT: Since dish names, categories, cuisines, and areas are stored in English in the database, ALWAYS translate Arabic food/area keywords into English when passing arguments to SearchDishes, GetFeaturedDishes, or ListActiveKitchens, while still replying in natural Arabic.");
         sb.AppendLine("5. Keep responses warm, concise, and easy to scan with bullet points.");
         sb.AppendLine("6. If no exact match is found, explain clearly and suggest the closest available dishes from GetFeaturedDishes.");
 
@@ -615,6 +644,40 @@ public partial class AiAssistantService(
                         {
                             ["area"] = new JsonObject { ["type"] = "STRING", ["description"] = "Optional neighborhood filter (leave empty to list ALL active kitchens across Cairo and Giza)." }
                         }
+                    }
+                },
+                new JsonObject
+                {
+                    ["name"] = "GetCategoriesAndCuisines",
+                    ["description"] = "Get the exact list of menu categories and cuisines currently available across open kitchens, along with dish counts. Use before filtering by category or cuisine, or when the customer asks what kinds of food are on the menu.",
+                    ["parameters"] = new JsonObject
+                    {
+                        ["type"] = "OBJECT",
+                        ["properties"] = new JsonObject()
+                    }
+                },
+                new JsonObject
+                {
+                    ["name"] = "GetDishDetails",
+                    ["description"] = "Get full details for a specific dish by its numeric dishId, including full description, price, kitchen info, and recent approved customer reviews.",
+                    ["parameters"] = new JsonObject
+                    {
+                        ["type"] = "OBJECT",
+                        ["properties"] = new JsonObject
+                        {
+                            ["dishId"] = new JsonObject { ["type"] = "INTEGER", ["description"] = "Numeric ID of the dish." }
+                        },
+                        ["required"] = new JsonArray { "dishId" }
+                    }
+                },
+                new JsonObject
+                {
+                    ["name"] = "GetMyRecentOrders",
+                    ["description"] = "Get the signed-in customer's 5 most recent HomeChef orders (order reference, status, payment status, kitchen, total, and items). Use when the customer asks about their order status, past orders, or recommendations based on what they ordered before.",
+                    ["parameters"] = new JsonObject
+                    {
+                        ["type"] = "OBJECT",
+                        ["properties"] = new JsonObject()
                     }
                 }
             }
@@ -776,6 +839,158 @@ public partial class AiAssistantService(
         }).ToList();
     }
 
+    private async Task<object> GetCategoriesAndCuisinesInternalAsync(CancellationToken cancellationToken)
+    {
+        var available = BaseAvailableDishesQuery();
+
+        var categories = await available
+            .GroupBy(d => d.Category.Name)
+            .Select(g => new { Name = g.Key, DishCount = g.Count() })
+            .OrderByDescending(x => x.DishCount)
+            .ToListAsync(cancellationToken);
+
+        var cuisines = await available
+            .GroupBy(d => d.Cuisine.Name)
+            .Select(g => new { Name = g.Key, DishCount = g.Count() })
+            .OrderByDescending(x => x.DishCount)
+            .ToListAsync(cancellationToken);
+
+        return new { categories, cuisines };
+    }
+
+    private async Task<(object Details, AiRecommendedDishVM? Card)> GetDishDetailsInternalAsync(int dishId, CancellationToken cancellationToken)
+    {
+        if (dishId <= 0)
+        {
+            return (new { found = false, message = "Invalid dish ID." }, null);
+        }
+
+        var dish = await BaseAvailableDishesQuery()
+            .Where(d => d.Id == dishId)
+            .Select(d => new
+            {
+                d.Id,
+                d.Name,
+                d.Description,
+                d.Price,
+                d.OriginalPrice,
+                d.ImageUrl,
+                d.ChefProfileId,
+                KitchenName = d.ChefProfile.KitchenName,
+                Area = d.ChefProfile.Area,
+                Address = d.ChefProfile.Address,
+                CategoryName = d.Category.Name,
+                CuisineName = d.Cuisine.Name,
+                Rating = d.ChefProfile.Reviews
+                    .Where(r => r.ModerationStatus == "Approved")
+                    .Select(r => (double?)r.Rating)
+                    .Average() ?? 0.0
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (dish is null)
+        {
+            return (new { found = false, message = "Dish not found or currently unavailable." }, null);
+        }
+
+        var reviews = await context.Reviews
+            .AsNoTracking()
+            .Where(r => r.ChefProfileId == dish.ChefProfileId && r.ModerationStatus == "Approved")
+            .OrderByDescending(r => r.CreatedAt)
+            .Take(4)
+            .Select(r => new
+            {
+                r.Rating,
+                Comment = r.Comment ?? string.Empty,
+                CustomerName = (r.User.FirstName + " " + r.User.LastName).Trim(),
+                Date = r.CreatedAt.ToString("yyyy-MM-dd")
+            })
+            .ToListAsync(cancellationToken);
+
+        var resolvedArea = !string.IsNullOrWhiteSpace(dish.Area) ? PickupAreas.NameOf(dish.Area) : (dish.Address ?? "Cairo");
+        var roundedRating = Math.Round(dish.Rating, 1);
+
+        var card = new AiRecommendedDishVM
+        {
+            Id = dish.Id,
+            Name = dish.Name,
+            Price = dish.Price,
+            OriginalPrice = dish.OriginalPrice,
+            ImageUrl = dish.ImageUrl,
+            KitchenName = dish.KitchenName,
+            Area = resolvedArea,
+            CategoryName = dish.CategoryName,
+            CuisineName = dish.CuisineName,
+            Rating = roundedRating
+        };
+
+        var details = new
+        {
+            found = true,
+            dish.Id,
+            dish.Name,
+            Description = dish.Description ?? string.Empty,
+            PriceEgp = dish.Price,
+            OriginalPriceEgp = dish.OriginalPrice,
+            dish.CategoryName,
+            dish.CuisineName,
+            dish.KitchenName,
+            Area = resolvedArea,
+            KitchenRating = roundedRating,
+            DetailsUrl = $"/Dishes/Details/{dish.Id}",
+            ChefUrl = $"/Chefs/Details/{dish.ChefProfileId}",
+            RecentKitchenReviews = reviews
+        };
+
+        return (details, card);
+    }
+
+    private async Task<object> GetMyRecentOrdersInternalAsync(AppUser? user, CancellationToken cancellationToken)
+    {
+        if (user is null)
+        {
+            return new
+            {
+                authenticated = false,
+                message = "The customer is not signed in. Invite them to sign in at /Account/Login to check their orders."
+            };
+        }
+
+        var orders = await context.Orders
+            .AsNoTracking()
+            .Where(o => o.UserId == user.Id)
+            .OrderByDescending(o => o.CreatedAt)
+            .Take(5)
+            .Select(o => new
+            {
+                o.Id,
+                o.Reference,
+                o.Status,
+                o.PaymentStatus,
+                o.PaymentMethod,
+                TotalEgp = o.Total,
+                o.PickupSlot,
+                KitchenName = o.ChefProfile.KitchenName,
+                CreatedAt = o.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
+                DetailsUrl = $"/Orders/Details/{o.Id}",
+                Items = o.Items.Select(i => new
+                {
+                    i.DishId,
+                    i.DishName,
+                    i.Quantity,
+                    UnitPriceEgp = i.UnitPrice
+                }).ToList()
+            })
+            .ToListAsync(cancellationToken);
+
+        return new
+        {
+            authenticated = true,
+            count = orders.Count,
+            orders
+        };
+    }
+
     private async Task<List<AiRecommendedDishVM>> ProjectDishesAsync(
         IQueryable<Models.Menu.Dish> query,
         string? allergies,
@@ -923,6 +1138,14 @@ public partial class AiAssistantService(
         if (el.ValueKind != JsonValueKind.Object || !el.TryGetProperty(prop, out var val)) return null;
         if (val.ValueKind == JsonValueKind.Number && val.TryGetDecimal(out var dec)) return dec;
         if (val.ValueKind == JsonValueKind.String && decimal.TryParse(val.GetString(), out var parsed)) return parsed;
+        return null;
+    }
+
+    private static int? TryGetInt(JsonElement el, string prop)
+    {
+        if (el.ValueKind != JsonValueKind.Object || !el.TryGetProperty(prop, out var val)) return null;
+        if (val.ValueKind == JsonValueKind.Number && val.TryGetInt32(out var i)) return i;
+        if (val.ValueKind == JsonValueKind.String && int.TryParse(val.GetString(), out var parsed)) return parsed;
         return null;
     }
 
