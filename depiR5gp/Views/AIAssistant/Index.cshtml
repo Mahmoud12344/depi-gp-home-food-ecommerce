@@ -1,550 +1,727 @@
+@using System.Text.Json
+@model depiR5gp.ViewModels.AiAssistantPageVM
 @{
     ViewData["Title"] = "AI Culinary Concierge";
+    ViewData["HideAIAssistant"] = true;
+
+    var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    var initialMessagesJson = JsonSerializer.Serialize(Model.Messages, jsonOptions);
+    var initialDishesJson = JsonSerializer.Serialize(Model.FeaturedDishes, jsonOptions);
+    var availableModelsJson = JsonSerializer.Serialize(Model.AvailableModels, jsonOptions);
+    var recentConversationsJson = JsonSerializer.Serialize(Model.RecentConversations, jsonOptions);
 }
-<!-- Views/AIAssistant/Index.cshtml -->
-<!-- Source: home_chef/src/pages/AIAssistantPage.tsx (Views/AIAssistant/Partials/_AIAssistant.cshtml lines 1-493) -->
-<!-- TODO(backend): Connect to live LLM endpoint / SignalR stream and catalog embeddings -->
 
-<div x-data="{
-    status: 'idle',
-    currentPrompt: '',
-    inputValue: '',
-    thinkEnabled: true,
-    steps: [],
-    answer: '',
-    elapsedSeconds: 0,
-    activePresetId: null,
-    timerId: null,
-    intervalId: null,
-    presets: [
-        {
-            id: 'family-feast',
-            icon: '🍲',
-            titleEn: 'Traditional Family Feast for 6',
-            promptEn: 'Plan a traditional Egyptian family dinner for 6 under 750 EGP with authentic baladi ghee',
-            stepsEn: [
-                'Scanning verified domestic kitchens in Maadi & Zamalek…',
-                'Filtering for 100% baladi ghee and slow-cooked roasts…',
-                'Balancing portions: duck, tagines, rice, and freshly baked bread…',
-                'Verifying live kitchen capacity and counter pickup readiness…',
-                'Finalizing tailored multi-course menu under 750 EGP…'
-            ],
-            answerEn: 'Here is a curated authentic home-cooked feast tailored for 6 people:\n\n1. Main Course: Molokhia with Roasted Baladi Duck (Chef Amina Mansour, Maadi) · Rich slow-simmered duck broth with fragrant garlic coriander ta\'shaa and vermicelli rice.\n2. Centerpiece Tagine: Braised Oxtail Clay Pot with Caramelized Baby Onions (Chef Hany El-Sayed, Zamalek) · Slow-braised in Egyptian earthenware until meltingly tender.\n3. Artisan Side: Rustic Baladi Feteer Meshaltet served warm with clover honey and aged old roomi cheese.\n\nTotal Estimate: ~710 EGP · High in traditional flavor, zero industrial oils, direct counter pickup.'
-        },
-        {
-            id: 'spicy-tagines',
-            icon: '🔥',
-            titleEn: 'Slow-Cooked Meat Tagines',
-            promptEn: 'Recommend rich clay pot tagines and tender meat dishes ready for pickup this evening',
-            stepsEn: [
-                'Querying active casseroles and wood-fired ovens…',
-                'Checking meat cuts: Egyptian veal shanks and braised oxtail…',
-                'Filtering kitchens with 4.8+ customer food safety ratings…',
-                'Synthesizing chef cooking secrets and spice notes…'
-            ],
-            answerEn: 'For lovers of slow-simmered, tender meats cooked in genuine clay pots:\n\n• Braised Oxtail Clay Pot (Chef Hany El-Sayed, Zamalek) · 275 EGP · Cooked with nutmeg, cardamom, and sweet caramelized shallots.\n• Molokhia with Roasted Baladi Duck (Chef Amina Mansour, Maadi) · 240 EGP · Fall-off-the-bone tender roasted bird with heritage stock.\n\nBoth dishes are freshly prepped in earthenware vessels that seal in the savory aromas.'
-        },
-        {
-            id: 'sweet-treats',
-            icon: '🍯',
-            titleEn: 'Desserts & Sweets',
-            promptEn: 'What is the best warm dessert with pure baladi cream for a weekend treat?',
-            stepsEn: [
-                'Scanning pastry chefs and domestic confectionery ovens…',
-                'Verifying real water-buffalo clotted cream (eshta baladi)…',
-                'Calculating baking times for piping hot service…'
-            ],
-            answerEn: 'The gold standard for a comforting Egyptian dessert:\n\n• Royal Egyptian Om Ali with Clotted Cream (Chef Amina Mansour) · 135 EGP · Flaky baked puff pastry drowned in sweetened rich buffalo milk, layered with toasted pistachios, almonds, raisins, and a scorched golden crust of pure eshta baladi.\n\nServed warm directly from the domestic oven!'
-        },
-        {
-            id: 'quick-pickup',
-            icon: '⚡',
-            titleEn: 'Quick Pickup (< 45 min)',
-            promptEn: 'Suggest freshly made home meals ready for pickup in under 45 minutes in Maadi or Zamalek',
-            stepsEn: [
-                'Querying kitchens with active immediate cook status…',
-                'Sorting dishes with prep time <= 45 minutes…',
-                'Verifying counter pickup parking and access…'
-            ],
-            answerEn: 'Top recommendations ready on short notice:\n\n1. Molokhia with Roasted Duck · 45 mins prep · Kitchen counter pickup in Degla, Maadi.\n2. Authentic Feteer Meshaltet · 40 mins prep · Warm layered pastry, ready for quick pickup in Maadi.\n\nSave delivery wait times and pick up steaming hot directly from the chef\'s counter!'
-        }
-    ],
-    clearAll() {
-        if (this.timerId) clearInterval(this.timerId);
-        if (this.intervalId) clearInterval(this.intervalId);
-    },
-    handlePresetClick(preset) {
-        this.activePresetId = preset.id;
-        this.inputValue = preset.promptEn;
-        this.executePrompt(preset.promptEn, this.thinkEnabled, preset);
-    },
-    executePrompt(userPrompt, useThinking, presetObj) {
-        this.clearAll();
-        this.currentPrompt = userPrompt;
-        this.answer = '';
-        this.elapsedSeconds = 0;
+<div x-data="aiAssistantPage()" class="w-full min-h-[calc(100vh-160px)] bg-[var(--color-bg)] py-6 sm:py-10 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-[1440px] w-full mx-auto space-y-6">
+        <!-- Breadcrumb & Profile Context -->
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-2 text-xs text-[var(--color-text-muted)] font-medium">
+                <a href="/" class="hover:text-[var(--color-primary)] transition-colors">Home</a>
+                <span>/</span>
+                <span class="text-[var(--color-primary)] font-semibold flex items-center gap-1.5">
+                    <svg class="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
+                    <span>AI Culinary Concierge</span>
+                </span>
+            </div>
 
-        const preset = presetObj || this.presets.find(p => p.id === this.activePresetId) || this.presets[0];
-        const stepTexts = preset.stepsEn;
-        const targetAnswer = preset.answerEn;
-
-        if (useThinking) {
-            this.status = 'thinking';
-            this.steps = [];
-
-            this.timerId = setInterval(() => {
-                this.elapsedSeconds += 1;
-            }, 950);
-
-            stepTexts.forEach((text, idx) => {
-                setTimeout(() => {
-                    this.steps = this.steps.map(s => ({ ...s, status: 'complete' }));
-                    this.steps.push({ id: `step-${idx}`, text, status: 'active' });
-                }, (idx + 1) * 600);
-            });
-
-            setTimeout(() => {
-                if (this.timerId) clearInterval(this.timerId);
-                this.steps = this.steps.map(s => ({ ...s, status: 'complete' }));
-                this.status = 'answering';
-
-                let charIndex = 0;
-                this.intervalId = setInterval(() => {
-                    charIndex += 4;
-                    this.answer = targetAnswer.slice(0, charIndex);
-                    if (charIndex >= targetAnswer.length) {
-                        clearInterval(this.intervalId);
-                        this.status = 'done';
-                    }
-                }, 20);
-            }, (stepTexts.length + 1) * 600);
-        } else {
-            this.status = 'answering';
-            this.steps = [];
-
-            let charIndex = 0;
-            this.intervalId = setInterval(() => {
-                charIndex += 5;
-                this.answer = targetAnswer.slice(0, charIndex);
-                if (charIndex >= targetAnswer.length) {
-                    clearInterval(this.intervalId);
-                    this.status = 'done';
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+                @if (!string.IsNullOrWhiteSpace(Model.CustomerArea))
+                {
+                    <span class="px-3 py-1 rounded-full bg-[var(--color-card-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)]">
+                        Area: <strong class="text-[var(--color-text)]">@Model.CustomerArea</strong>
+                    </span>
                 }
-            }, 18);
-        }
-    },
-    handleFormSubmit() {
-        if (!this.inputValue.trim()) return;
-        this.executePrompt(this.inputValue.trim(), this.thinkEnabled);
-    },
-    resetChat() {
-        this.clearAll();
-        this.status = 'idle';
-        this.answer = '';
-        this.activePresetId = null;
-        this.inputValue = '';
-    }
-}" class="w-full min-h-[calc(100vh-160px)] bg-[var(--color-bg)] py-6 sm:py-10 px-4 sm:px-6 lg:px-8">
-
-    <div class="max-w-[1520px] w-full mx-auto space-y-6">
-        <!-- 1. Breadcrumb banner -->
-        <div class="flex items-center gap-2 text-xs text-[var(--color-text-muted)] font-medium">
-            <a href="/" class="hover:text-[var(--color-primary)] transition-colors cursor-pointer">Home</a>
-            <span>/</span>
-            <span class="text-[var(--color-primary)] font-semibold flex items-center gap-1.5">
-                <svg class="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
-                <span>AI Culinary Concierge</span>
-            </span>
+                @if (!string.IsNullOrWhiteSpace(Model.Allergies))
+                {
+                    <span class="px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 font-medium">
+                        Avoiding: @Model.Allergies
+                    </span>
+                }
+                @if (Model.IsAuthenticated)
+                {
+                    <span class="px-3 py-1 rounded-full bg-[var(--color-card-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)]">
+                        <strong class="text-[var(--color-text)]" x-text="remainingQuota"></strong>/@Model.DailyLimit requests left today
+                    </span>
+                }
+            </div>
         </div>
 
-        <!-- 2. Main Interactive Workspace: 2-Column Grid -->
+        <!-- Main 2-Column Workspace -->
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
 
-            <!-- Left / Center Column: Thinking Prompt Input Component -->
+            <!-- Left Column: Live AI Conversation -->
             <div class="lg:col-span-8 space-y-6">
-
-                <!-- Thinking Prompt Card Container -->
-                <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-5 sm:p-7 shadow-lg flex flex-col min-h-[560px]">
-                    <div class="mb-4 pb-3 border-b border-[var(--color-border)] flex items-center justify-between">
-                        <div class="flex items-center gap-2">
-                            <div class="w-8 h-8 rounded-full bg-[var(--color-primary)] text-white flex items-center justify-center">
+                <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-5 sm:p-7 shadow-sm flex flex-col min-h-[580px]">
+                    <!-- Header -->
+                    <div class="mb-4 pb-3 border-b border-[var(--color-border)] flex items-center justify-between gap-3">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-full bg-[var(--color-primary)] text-white flex items-center justify-center shrink-0">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#chef-hat"></use></svg>
                             </div>
                             <div>
-                                <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--color-text)]">
-                                    Interactive Concierge Session
-                                </h2>
-                                <p class="text-[11px] text-[var(--color-text-muted)]"
-                                   x-text="status === 'thinking' ? 'Thinking through ingredients and kitchen availability…' : (status === 'answering' ? 'Streaming culinary recommendation…' : 'Ask anything about dishes, ingredients, or portions')">
-                                    Ask anything about dishes, ingredients, or portions
+                                <h1 class="text-sm font-bold uppercase tracking-wider text-[var(--color-text)]">
+                                    HomeChef AI Concierge
+                                </h1>
+                                <p class="text-xs text-[var(--color-text-muted)]"
+                                   x-text="loading ? (liveStatus || 'Searching verified home kitchens…') : 'Powered by Google Gemini · Grounded in live kitchen menus'">
+                                    Powered by Google Gemini · Grounded in live kitchen menus
                                 </p>
                             </div>
                         </div>
 
-                        <template x-if="status !== 'idle'">
-                            <button type="button"
-                                    @@click="resetChat()"
-                                    class="flex items-center gap-1 text-[11px] font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-primary)] transition-colors cursor-pointer">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#rotate-ccw"></use></svg>
-                                <span>New Query</span>
-                            </button>
-                        </template>
-                    </div>
+                        <div class="flex items-center gap-2">
+                            @if (Model.IsAuthenticated)
+                            {
+                                <!-- Past Conversations Switcher -->
+                                <div class="relative" @@click.outside="historyMenuOpen = false">
+                                    <button type="button"
+                                            @@click="historyMenuOpen = !historyMenuOpen"
+                                            class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-primary)] hover:border-[var(--color-primary)] transition-colors cursor-pointer">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
+                                        <span class="hidden sm:inline">Recent Chats</span>
+                                        <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-[var(--color-surface-subtle)] text-[var(--color-text)]"
+                                              x-text="recentConversations.length"
+                                              x-show="recentConversations.length > 0"></span>
+                                    </button>
 
-                    <!-- Conversation and Steps display -->
-                    <div class="flex-1 flex flex-col justify-end w-full space-y-4">
-                        @* PROTOTYPE-ONLY: BEGIN (Simulated AI thinking steps and streaming answer animation — replace with real SignalR/SSE stream) *@
-                        <!-- Thinking Steps (if active) -->
-                        <div x-show="status === 'thinking' || steps.length > 0" class="bg-[var(--color-surface-subtle)] p-4 rounded-2xl border border-[var(--color-border-light)] space-y-2">
-                            <div class="flex items-center justify-between text-xs font-bold text-[var(--color-primary)]">
-                                <span class="flex items-center gap-1.5">
-                                    <svg class="w-4 h-4 animate-spin text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
-                                    <span>Culinary Reasoning:</span>
-                                </span>
-                                <span class="font-mono text-[10px]" x-text="`${elapsedSeconds}s`"></span>
-                            </div>
+                                    <div x-show="historyMenuOpen"
+                                         x-cloak
+                                         x-transition:enter="transition ease-out duration-150"
+                                         x-transition:enter-start="opacity-0 -translate-y-1 scale-95"
+                                         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                                         x-transition:leave="transition ease-in duration-100"
+                                         x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+                                         x-transition:leave-end="opacity-0 -translate-y-1 scale-95"
+                                         class="absolute end-0 mt-2 w-72 bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl shadow-xl p-1.5 z-30">
+                                        <div class="px-2.5 py-1.5 flex items-center justify-between border-b border-[var(--color-border-light)] mb-1">
+                                            <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Past Conversations</span>
+                                            <button type="button"
+                                                    @@click="startNewChat(); historyMenuOpen = false;"
+                                                    class="text-[10px] font-bold text-[var(--color-primary)] hover:underline cursor-pointer">
+                                                + New
+                                            </button>
+                                        </div>
 
-                            <div class="space-y-1.5 text-xs">
-                                <template x-for="(s, idx) in steps" :key="idx">
-                                    <div class="flex items-center gap-2"
-                                         :class="s.status === 'active' ? 'text-[var(--color-primary)] font-semibold' : 'text-[var(--color-text-muted)] opacity-70'">
-                                        <template x-if="s.status === 'complete'">
-                                            <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#check-circle-2"></use></svg>
+                                        <template x-if="recentConversations.length === 0">
+                                            <p class="text-xs text-[var(--color-text-muted)] text-center py-4">No past chats yet.</p>
                                         </template>
-                                        <template x-if="s.status === 'active'">
-                                            <span class="w-2 h-2 rounded-full bg-amber-500 animate-ping shrink-0"></span>
-                                        </template>
-                                        <span x-text="s.text"></span>
+
+                                        <div class="max-h-64 overflow-y-auto space-y-0.5">
+                                            <template x-for="conv in recentConversations" :key="conv.id">
+                                                <div :class="conversationId === conv.id
+                                                        ? 'bg-[var(--color-primary)]/10 text-[var(--color-primary)]'
+                                                        : 'text-[var(--color-text)] hover:bg-[var(--color-surface-subtle)]'"
+                                                     class="group flex items-center gap-1.5 px-2.5 py-2 rounded-xl transition-colors">
+                                                    <button type="button"
+                                                            @@click="loadConversation(conv.id)"
+                                                            class="flex-1 min-w-0 text-start cursor-pointer">
+                                                        <div class="text-xs font-semibold truncate" x-text="conv.title"></div>
+                                                        <div class="text-[10px] text-[var(--color-text-muted)]"
+                                                             x-text="conv.messageCount + ' msgs · ' + formatDate(conv.createdAt)"></div>
+                                                    </button>
+                                                    <button type="button"
+                                                            @@click.stop="deleteConversation(conv.id)"
+                                                            title="Delete chat"
+                                                            class="p-1 rounded-lg text-[var(--color-text-muted)] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-60 group-hover:opacity-100 transition-opacity cursor-pointer">
+                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#x"></use></svg>
+                                                    </button>
+                                                </div>
+                                            </template>
+                                        </div>
                                     </div>
-                                </template>
-                            </div>
+                                </div>
+                            }
+
+                            <button type="button"
+                                    x-show="messages.length > 0"
+                                    @@click="startNewChat()"
+                                    class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-primary)] hover:border-[var(--color-primary)] transition-colors cursor-pointer">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#rotate-ccw"></use></svg>
+                                <span>New Chat</span>
+                            </button>
                         </div>
-
-                        <!-- Streamed Answer -->
-                        <div x-show="answer" class="p-4 rounded-2xl bg-white dark:bg-neutral-800 border border-[var(--color-border-light)] text-xs text-[var(--color-text)] leading-relaxed whitespace-pre-line shadow-xs">
-                            <p x-text="answer"></p>
-                            <p class="text-[10px] text-[var(--color-text-muted)] mt-3 pt-2 border-t border-[var(--color-border-light)] italic">
-                                Recommendations grounded in verified Cairo &amp; Giza home kitchen menus and certified hygiene standards.
-                            </p>
-                        </div>
-                        @* PROTOTYPE-ONLY: END *@
-
-                        <!-- Prompt Input Form -->
-                        <!-- TODO(backend): Stream LLM reasoning tokens and recommendation response via SignalR AIAssistantHub or POST /AIAssistant -->
-                        <form method="post" action="/AIAssistant" @@submit.prevent="handleFormSubmit()" class="relative pt-2">
-                            @Html.AntiForgeryToken()
-                            <div class="flex items-center gap-2 mb-2">
-                                <label class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--color-text-muted)] cursor-pointer">
-                                    <input type="checkbox" name="thinkEnabled" x-model="thinkEnabled" class="rounded text-[var(--color-primary)] focus:ring-0 cursor-pointer" />
-                                    <span>Enable step-by-step thinking</span>
-                                </label>
-                            </div>
-
-                            <div class="relative flex items-center">
-                                <input type="text"
-                                       name="prompt"
-                                       x-model="inputValue"
-                                       placeholder="Ask anything (e.g. Plan a family feast, recommend spicy clay pot tagine)..."
-                                       class="w-full text-xs sm:text-sm p-3.5 pe-12 bg-white dark:bg-neutral-900 text-[var(--color-text)] placeholder:text-neutral-500 dark:placeholder:text-neutral-400 border border-[var(--color-border)] rounded-full focus:border-[var(--color-primary)] focus:outline-hidden font-medium shadow-inner" />
-                                <button type="submit"
-                                        class="absolute end-2 w-9 h-9 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white flex items-center justify-center transition-all cursor-pointer shadow-md">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-up"></use></svg>
-                                </button>
-                            </div>
-                        </form>
                     </div>
+
+                    <!-- Messages Thread -->
+                    <div x-ref="chatScroll" class="flex-1 overflow-y-auto max-h-[440px] space-y-4 pe-1">
+                        <!-- Empty Welcome State -->
+                        <template x-if="messages.length === 0 && !loading">
+                            <div class="py-10 text-center space-y-3">
+                                <div class="w-12 h-12 rounded-2xl bg-[var(--color-primary-light)] text-[var(--color-primary)] mx-auto flex items-center justify-center">
+                                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
+                                </div>
+                                <h2 class="text-base font-bold text-[var(--color-text)]">What are you craving today?</h2>
+                                <p class="text-sm text-[var(--color-text-muted)] max-w-md mx-auto">
+                                    Ask in English or Arabic — I'll search real, currently available homemade dishes from our verified kitchens and respect your budget and allergies.
+                                </p>
+                            </div>
+                        </template>
+
+                        <!-- Chat Turns -->
+                        <template x-for="(msg, idx) in messages" :key="idx">
+                            <div :class="msg.role === 'user' ? 'flex justify-end' : 'flex justify-start'">
+                                <div :class="msg.role === 'user'
+                                        ? 'bg-[var(--color-primary)] text-white rounded-2xl rounded-br-sm max-w-[82%] px-4 py-3 text-sm leading-relaxed'
+                                        : 'bg-[var(--color-surface-subtle)] text-[var(--color-text)] border border-[var(--color-border-light)] rounded-2xl rounded-bl-sm max-w-[88%] px-4 py-3 text-sm leading-relaxed space-y-2'">
+                                    <template x-if="msg.role === 'user'">
+                                        <p class="whitespace-pre-line" x-text="msg.content"></p>
+                                    </template>
+                                    <template x-if="msg.role !== 'user'">
+                                        <div class="space-y-2">
+                                            <template x-if="msg.usedFallback">
+                                                <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-[11px] font-medium text-amber-800 dark:text-amber-200">
+                                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
+                                                    <span>Showing direct live menu results — AI model temporarily busy (daily quota not charged).</span>
+                                                </div>
+                                            </template>
+                                            <div class="ai-markdown space-y-1.5" x-html="renderMarkdown(msg.content)"></div>
+                                            <template x-if="msg.streaming">
+                                                <span class="inline-block w-2 h-4 bg-[var(--color-primary)]/70 rounded-xs animate-pulse align-middle"></span>
+                                            </template>
+                                            <template x-if="(msg.steps && msg.steps.length > 0) || msg.modelUsed">
+                                                <div class="pt-2 border-t border-[var(--color-border-light)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-text-muted)]">
+                                                    <template x-if="msg.steps && msg.steps.length > 0">
+                                                        <details class="flex-1 min-w-[160px]">
+                                                            <summary class="cursor-pointer font-semibold hover:text-[var(--color-primary)]">
+                                                                View search steps (<span x-text="msg.steps.length"></span>)
+                                                            </summary>
+                                                            <ul class="mt-1.5 space-y-1 ps-2">
+                                                                <template x-for="(st, si) in msg.steps" :key="si">
+                                                                    <li class="flex items-center gap-1.5">
+                                                                        <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#check-circle-2"></use></svg>
+                                                                        <span x-text="st"></span>
+                                                                    </li>
+                                                                </template>
+                                                            </ul>
+                                                        </details>
+                                                    </template>
+                                                    <template x-if="msg.modelUsed">
+                                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--color-card-bg)] border border-[var(--color-border)] text-[10px] font-semibold text-[var(--color-text-muted)] ms-auto">
+                                                            <svg class="w-3 h-3 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
+                                                            <span x-text="msg.modelUsed"></span>
+                                                        </span>
+                                                    </template>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </template>
+                                </div>
+                            </div>
+                        </template>
+
+                        <!-- Loading Indicator (shown while tools run before first token arrives) -->
+                        <div x-show="loading && (!messages.length || !messages[messages.length - 1].streaming || !messages[messages.length - 1].content)" x-cloak class="flex justify-start">
+                            <div class="bg-[var(--color-surface-subtle)] border border-[var(--color-border-light)] rounded-2xl px-4 py-3 text-xs text-[var(--color-primary)] flex items-center gap-2 font-semibold">
+                                <svg class="w-4 h-4 animate-spin text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
+                                <span x-text="liveStatus || 'Checking verified kitchens and live dish availability…'"></span>
+                            </div>
+                        </div>
+
+                        <!-- Error Alert -->
+                        <div x-show="errorMsg" x-cloak class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 font-medium" x-text="errorMsg"></div>
+                    </div>
+
+                    <!-- Prompt Input Bar -->
+                    <form @@submit.prevent="sendMessage()" class="pt-4 mt-4 border-t border-[var(--color-border-light)] space-y-2.5">
+                        <div class="flex items-center justify-between gap-2">
+                            <label class="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-text-muted)] cursor-pointer">
+                                <input type="checkbox" x-model="thinkEnabled" class="rounded accent-[var(--color-primary)] cursor-pointer" />
+                                <span>Show search reasoning steps</span>
+                            </label>
+                            @if (!Model.IsAuthenticated)
+                            {
+                                <a href="/Account/Login?ReturnUrl=/AIAssistant" class="text-xs font-semibold text-[var(--color-primary)] hover:underline">
+                                    Sign in to save chat history &amp; allergies
+                                </a>
+                            }
+                        </div>
+
+                        <div class="relative flex items-center gap-1.5 p-1.5 bg-white dark:bg-neutral-900 border border-[var(--color-border)] rounded-full focus-within:border-[var(--color-primary)] shadow-inner">
+                            <!-- Model Selector Dropup (NiceShop style) -->
+                            <div class="relative shrink-0" @@click.outside="modelMenuOpen = false">
+                                <button type="button"
+                                        :disabled="loading"
+                                        @@click="modelMenuOpen = !modelMenuOpen"
+                                        title="Switch AI model"
+                                        class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--color-surface-subtle)] hover:bg-[var(--color-primary)]/10 border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text)] transition-colors cursor-pointer disabled:opacity-60">
+                                    <svg class="w-3.5 h-3.5 text-amber-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
+                                    <span class="max-w-[120px] sm:max-w-[150px] truncate" x-text="selectedModelLabel()"></span>
+                                    <svg class="w-3 h-3 text-[var(--color-text-muted)] shrink-0 transition-transform" :class="modelMenuOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
+                                    </svg>
+                                </button>
+
+                                <div x-show="modelMenuOpen"
+                                     x-cloak
+                                     x-transition:enter="transition ease-out duration-150"
+                                     x-transition:enter-start="opacity-0 translate-y-2 scale-95"
+                                     x-transition:enter-end="opacity-100 translate-y-0 scale-100"
+                                     x-transition:leave="transition ease-in duration-100"
+                                     x-transition:leave-start="opacity-100 translate-y-0 scale-100"
+                                     x-transition:leave-end="opacity-0 translate-y-2 scale-95"
+                                     class="absolute bottom-full start-0 mb-2 w-64 bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl shadow-xl p-1.5 z-30 space-y-0.5">
+                                    <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                                        AI Model
+                                    </div>
+                                    <template x-for="m in availableModels" :key="m.id">
+                                        <button type="button"
+                                                @@click="selectModel(m.id)"
+                                                :class="selectedModel === m.id
+                                                    ? 'bg-[var(--color-primary)]/10 text-[var(--color-primary)]'
+                                                    : 'text-[var(--color-text)] hover:bg-[var(--color-surface-subtle)]'"
+                                                class="w-full text-start px-2.5 py-2 rounded-xl transition-colors cursor-pointer flex items-start justify-between gap-2">
+                                            <div class="min-w-0">
+                                                <div class="text-xs font-bold truncate" x-text="m.label"></div>
+                                                <div class="text-[10px] text-[var(--color-text-muted)] truncate" x-text="m.description"></div>
+                                            </div>
+                                            <svg x-show="selectedModel === m.id" class="w-4 h-4 text-[var(--color-primary)] shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                <use href="#check-circle-2"></use>
+                                            </svg>
+                                        </button>
+                                    </template>
+                                </div>
+                            </div>
+
+                            <input type="text"
+                                   x-model="inputValue"
+                                   :disabled="loading"
+                                   placeholder="Ask anything (e.g., Traditional dinner under 250 EGP, spicy tagine, warm dessert)..."
+                                   class="flex-1 min-w-0 text-sm py-2 px-2 bg-transparent text-[var(--color-text)] placeholder:text-neutral-500 border-0 focus:outline-hidden disabled:opacity-60" />
+
+                            <button type="submit"
+                                    :disabled="loading || !inputValue.trim()"
+                                    aria-label="Send message"
+                                    class="w-9 h-9 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white flex items-center justify-center transition-all cursor-pointer shadow-md shrink-0 disabled:opacity-50">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-up"></use></svg>
+                            </button>
+                        </div>
+                    </form>
                 </div>
 
                 <!-- Quick Inspiration Prompts -->
-                <!-- TODO(backend): Loop through curated system prompts / meal planning templates (e.g. Model.AIPresets) -->
                 <div class="space-y-3">
-                    <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--color-text)] flex items-center gap-2">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--color-text)] flex items-center gap-2">
                         <svg class="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
-                        <span>Inspiration &amp; Quick Inquiries</span>
-                    </h3>
-
+                        <span>Quick Ideas</span>
+                    </h2>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <template x-for="preset in presets" :key="preset.id">
+                        <template x-for="preset in presets" :key="preset.title">
                             <button type="button"
-                                    @@click="handlePresetClick(preset)"
-                                    class="text-start p-3.5 rounded-2xl border transition-all cursor-pointer flex items-start gap-3"
-                                    :class="activePresetId === preset.id ? 'border-[var(--color-primary)] bg-[var(--color-primary)]/5 shadow-xs' : 'border-[var(--color-border)] bg-[var(--color-card-bg)] hover:border-[var(--color-primary)]/50 hover:bg-[var(--color-surface-subtle)]'">
-                                <span class="text-xl shrink-0 p-1 bg-white/60 dark:bg-neutral-800 rounded-lg" x-text="preset.icon"></span>
+                                    :disabled="loading"
+                                    @@click="askPreset(preset.prompt)"
+                                    class="text-start p-3.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card-bg)] hover:border-[var(--color-primary)]/60 hover:bg-[var(--color-surface-subtle)] transition-all cursor-pointer flex items-start gap-3 disabled:opacity-60">
+                                <span class="text-xl shrink-0" x-text="preset.icon"></span>
                                 <div class="min-w-0">
-                                    <h4 class="text-xs font-bold text-[var(--color-text)]" x-text="preset.titleEn"></h4>
-                                    <p class="text-[11px] text-[var(--color-text-muted)] line-clamp-2 mt-0.5" x-text="preset.promptEn"></p>
+                                    <h3 class="text-xs font-bold text-[var(--color-text)]" x-text="preset.title"></h3>
+                                    <p class="text-xs text-[var(--color-text-muted)] line-clamp-2 mt-0.5" x-text="preset.prompt"></p>
                                 </div>
                             </button>
                         </template>
                     </div>
                 </div>
-
             </div>
 
-            <!-- Right Column: Grounded Recommended Dishes Panel -->
-            <!-- TODO(backend): Bind catalog dishes grounded in LLM context vector embeddings (e.g. Model.GroundedDishes); bind DishId, Name, Price, KitchenName, ImageUrl, and AddToCart action -->
-            <div class="lg:col-span-4 space-y-6">
-
+            <!-- Right Column: Live Grounded Recommended Dishes -->
+            <div class="lg:col-span-4 space-y-5">
                 <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-5 sm:p-6 shadow-sm">
                     <div class="flex items-center justify-between pb-3 mb-4 border-b border-[var(--color-border)]">
                         <div class="flex items-center gap-2">
                             <svg class="w-4 h-4 text-[var(--color-primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#utensils"></use></svg>
-                            <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--color-text)]">
-                                Recommended Fresh Dishes
-                            </h3>
+                            <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--color-text)]">
+                                Matched Live Dishes
+                            </h2>
                         </div>
-                        <span class="text-[11px] font-bold text-[var(--color-primary)]">
-                            4 Dishes
-                        </span>
+                        <span class="text-xs font-bold text-[var(--color-primary)]" x-text="recommendedDishes.length + ' Dishes'"></span>
                     </div>
 
-                    <div class="space-y-4">
-                        <!-- BEGIN SAMPLE: Unrolled 4 Recommended Dishes from _AIAssistant.cshtml -->
-                        <!-- Dish 1: Baladi Duck Molokhia with Vermicelli Rice -->
-                        <div class="group border border-[var(--color-border)] hover:border-[var(--color-primary)] rounded-2xl p-3.5 bg-white dark:bg-neutral-800/80 transition-all shadow-xs flex flex-col gap-3">
-                            <div class="flex items-start gap-3">
-                                <img src="https://images.unsplash.com/photo-1547928576-a4a33237cbc3?w=600&auto=format&fit=crop&q=80"
-                                     alt="Baladi Duck Molokhia with Vermicelli Rice"
-                                     class="w-20 h-20 rounded-xl object-cover shrink-0 group-hover:scale-105 transition-transform duration-300" />
-                                <div class="flex-1 min-w-0 space-y-1">
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-[10px] font-bold text-[var(--color-primary)] bg-[var(--color-primary)]/10 px-2 py-0.5 rounded-full uppercase">
-                                            Amina's Heritage Kitchen
-                                        </span>
-                                        <span class="text-[10px] font-bold text-white bg-[var(--color-sale)] px-1.5 py-0.2 rounded-xs">
-                                            SALE
-                                        </span>
-                                    </div>
+                    <template x-if="recommendedDishes.length === 0">
+                        <p class="text-xs text-[var(--color-text-muted)] py-6 text-center">
+                            No available dishes matched right now.
+                        </p>
+                    </template>
 
-                                    <h4 class="font-bold text-xs text-[var(--color-text)] truncate hover:text-[var(--color-primary)] transition-colors">
-                                        <a href="/Dishes/Details">Baladi Duck Molokhia with Vermicelli Rice</a>
-                                    </h4>
+                    <div class="space-y-3.5" x-show="recommendedDishes.length > 0">
+                        <template x-for="dish in recommendedDishes" :key="dish.id">
+                            <div class="group border border-[var(--color-border)] hover:border-[var(--color-primary)] rounded-2xl p-3.5 bg-white dark:bg-neutral-800/80 transition-all shadow-xs flex flex-col gap-3">
+                                <div class="flex items-start gap-3">
+                                    <template x-if="dish.imageUrl">
+                                        <img :src="dish.imageUrl" :alt="dish.name"
+                                             class="w-20 h-20 rounded-xl object-cover shrink-0 group-hover:scale-105 transition-transform duration-300" />
+                                    </template>
+                                    <template x-if="!dish.imageUrl">
+                                        <div class="w-20 h-20 rounded-xl bg-[var(--color-surface-subtle)] text-[var(--color-text-muted)] flex items-center justify-center shrink-0">
+                                            <svg class="w-7 h-7 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#utensils"></use></svg>
+                                        </div>
+                                    </template>
 
-                                    <div class="flex items-center gap-3 text-[11px] text-[var(--color-text-muted)]">
-                                        <span class="flex items-center gap-1 text-amber-500 font-semibold">
-                                            <svg class="w-3 h-3 fill-amber-400 text-amber-400" fill="currentColor" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                                            <span>4.9</span>
-                                        </span>
-                                        <span>•</span>
-                                        <span class="flex items-center gap-1">
-                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
-                                            <span>45 min</span>
-                                        </span>
-                                    </div>
+                                    <div class="flex-1 min-w-0 space-y-1">
+                                        <span class="inline-block text-[10px] font-bold text-[var(--color-primary)] bg-[var(--color-primary)]/10 px-2 py-0.5 rounded-full truncate max-w-full"
+                                              x-text="dish.kitchenName"></span>
 
-                                    <div class="flex items-baseline gap-2 pt-0.5">
-                                        <span class="text-xs font-bold text-[var(--color-primary)]">240.00 EGP</span>
-                                        <span class="text-[10px] text-[var(--color-text-muted)] line-through">280.00 EGP</span>
-                                    </div>
-                                </div>
-                            </div>
+                                        <h3 class="font-bold text-xs text-[var(--color-text)] truncate hover:text-[var(--color-primary)]">
+                                            <a :href="'/Dishes/Details/' + dish.id" x-text="dish.name"></a>
+                                        </h3>
 
-                            <div class="pt-2 border-t border-[var(--color-border-light)] flex items-center justify-between gap-2">
-                                <a href="/Dishes/Details"
-                                   class="text-[11px] font-semibold text-[var(--color-text)] hover:text-[var(--color-primary)] transition-colors flex items-center gap-1 cursor-pointer">
-                                    <span>View Full Details</span>
-                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-right"></use></svg>
-                                </a>
+                                        <div class="flex items-center gap-2 text-[11px] text-[var(--color-text-muted)]">
+                                            <template x-if="dish.rating > 0">
+                                                <span class="flex items-center gap-0.5 text-amber-500 font-semibold">
+                                                    <span>★</span>
+                                                    <span x-text="dish.rating.toFixed(1)"></span>
+                                                </span>
+                                            </template>
+                                            <span class="truncate" x-text="dish.area"></span>
+                                        </div>
 
-                                <form method="post" action="/Cart" class="inline">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="dishId" value="dish-1" />
-                                    <input type="hidden" name="quantity" value="1" />
-                                    <button type="submit"
-                                            class="bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-[11px] font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 transition-colors cursor-pointer">
-                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#shopping-bag"></use></svg>
-                                        <span>Add to Cart</span>
-                                    </button>
-                                </form>
-                            </div>
-                        </div>
-
-                        <!-- Dish 2: Braised Oxtail Clay Pot with Caramelized Onions -->
-                        <div class="group border border-[var(--color-border)] hover:border-[var(--color-primary)] rounded-2xl p-3.5 bg-white dark:bg-neutral-800/80 transition-all shadow-xs flex flex-col gap-3">
-                            <div class="flex items-start gap-3">
-                                <img src="https://images.unsplash.com/photo-1544025162-d76694265947?w=600&auto=format&fit=crop&q=80"
-                                     alt="Braised Oxtail Clay Pot with Caramelized Onions"
-                                     class="w-20 h-20 rounded-xl object-cover shrink-0 group-hover:scale-105 transition-transform duration-300" />
-                                <div class="flex-1 min-w-0 space-y-1">
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-[10px] font-bold text-[var(--color-primary)] bg-[var(--color-primary)]/10 px-2 py-0.5 rounded-full uppercase">
-                                            Hany's Gourmet Grills
-                                        </span>
-                                        <span class="text-[10px] font-bold text-white bg-[var(--color-sale)] px-1.5 py-0.2 rounded-xs">
-                                            SALE
-                                        </span>
-                                    </div>
-
-                                    <h4 class="font-bold text-xs text-[var(--color-text)] truncate hover:text-[var(--color-primary)] transition-colors">
-                                        <a href="/Dishes/Details">Braised Oxtail Clay Pot with Caramelized Onions</a>
-                                    </h4>
-
-                                    <div class="flex items-center gap-3 text-[11px] text-[var(--color-text-muted)]">
-                                        <span class="flex items-center gap-1 text-amber-500 font-semibold">
-                                            <svg class="w-3 h-3 fill-amber-400 text-amber-400" fill="currentColor" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                                            <span>5.0</span>
-                                        </span>
-                                        <span>•</span>
-                                        <span class="flex items-center gap-1">
-                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
-                                            <span>60 min</span>
-                                        </span>
-                                    </div>
-
-                                    <div class="flex items-baseline gap-2 pt-0.5">
-                                        <span class="text-xs font-bold text-[var(--color-primary)]">275.00 EGP</span>
-                                        <span class="text-[10px] text-[var(--color-text-muted)] line-through">310.00 EGP</span>
+                                        <div class="flex items-baseline gap-2 pt-0.5">
+                                            <span class="text-xs font-bold text-[var(--color-primary)]" x-text="Number(dish.price).toFixed(2) + ' EGP'"></span>
+                                            <template x-if="dish.originalPrice && dish.originalPrice > dish.price">
+                                                <span class="text-[10px] text-[var(--color-text-muted)] line-through" x-text="Number(dish.originalPrice).toFixed(2) + ' EGP'"></span>
+                                            </template>
+                                        </div>
                                     </div>
                                 </div>
-                            </div>
 
-                            <div class="pt-2 border-t border-[var(--color-border-light)] flex items-center justify-between gap-2">
-                                <a href="/Dishes/Details"
-                                   class="text-[11px] font-semibold text-[var(--color-text)] hover:text-[var(--color-primary)] transition-colors flex items-center gap-1 cursor-pointer">
-                                    <span>View Full Details</span>
-                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-right"></use></svg>
-                                </a>
+                                <div class="pt-2 border-t border-[var(--color-border-light)] flex items-center justify-between gap-2">
+                                    <a :href="'/Dishes/Details/' + dish.id"
+                                       class="text-xs font-semibold text-[var(--color-text)] hover:text-[var(--color-primary)] flex items-center gap-1">
+                                        <span>Details</span>
+                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-right"></use></svg>
+                                    </a>
 
-                                <form method="post" action="/Cart" class="inline">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="dishId" value="dish-2" />
-                                    <input type="hidden" name="quantity" value="1" />
-                                    <button type="submit"
-                                            class="bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-[11px] font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 transition-colors cursor-pointer">
-                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#shopping-bag"></use></svg>
-                                        <span>Add to Cart</span>
-                                    </button>
-                                </form>
-                            </div>
-                        </div>
-
-                        <!-- Dish 4: Authentic Baladi Feteer Meshaltet (Plain & Sweet) -->
-                        <div class="group border border-[var(--color-border)] hover:border-[var(--color-primary)] rounded-2xl p-3.5 bg-white dark:bg-neutral-800/80 transition-all shadow-xs flex flex-col gap-3">
-                            <div class="flex items-start gap-3">
-                                <img src="https://images.unsplash.com/photo-1509440159596-0249088772ff?w=600&auto=format&fit=crop&q=80"
-                                     alt="Authentic Baladi Feteer Meshaltet (Plain & Sweet)"
-                                     class="w-20 h-20 rounded-xl object-cover shrink-0 group-hover:scale-105 transition-transform duration-300" />
-                                <div class="flex-1 min-w-0 space-y-1">
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-[10px] font-bold text-[var(--color-primary)] bg-[var(--color-primary)]/10 px-2 py-0.5 rounded-full uppercase">
-                                            Amina's Heritage Kitchen
-                                        </span>
-                                    </div>
-
-                                    <h4 class="font-bold text-xs text-[var(--color-text)] truncate hover:text-[var(--color-primary)] transition-colors">
-                                        <a href="/Dishes/Details">Authentic Baladi Feteer Meshaltet (Plain &amp; Sweet)</a>
-                                    </h4>
-
-                                    <div class="flex items-center gap-3 text-[11px] text-[var(--color-text-muted)]">
-                                        <span class="flex items-center gap-1 text-amber-500 font-semibold">
-                                            <svg class="w-3 h-3 fill-amber-400 text-amber-400" fill="currentColor" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                                            <span>4.9</span>
-                                        </span>
-                                        <span>•</span>
-                                        <span class="flex items-center gap-1">
-                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
-                                            <span>40 min</span>
-                                        </span>
-                                    </div>
-
-                                    <div class="flex items-baseline gap-2 pt-0.5">
-                                        <span class="text-xs font-bold text-[var(--color-primary)]">160.00 EGP</span>
-                                    </div>
+                                    <form method="post" action="/Cart/Add" class="inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="dishId" :value="dish.id" />
+                                        <input type="hidden" name="quantity" value="1" />
+                                        <button type="submit"
+                                                class="bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 transition-colors cursor-pointer">
+                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#shopping-bag"></use></svg>
+                                            <span>Add to Cart</span>
+                                        </button>
+                                    </form>
                                 </div>
                             </div>
-
-                            <div class="pt-2 border-t border-[var(--color-border-light)] flex items-center justify-between gap-2">
-                                <a href="/Dishes/Details"
-                                   class="text-[11px] font-semibold text-[var(--color-text)] hover:text-[var(--color-primary)] transition-colors flex items-center gap-1 cursor-pointer">
-                                    <span>View Full Details</span>
-                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-right"></use></svg>
-                                </a>
-
-                                <form method="post" action="/Cart" class="inline">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="dishId" value="dish-4" />
-                                    <input type="hidden" name="quantity" value="1" />
-                                    <button type="submit"
-                                            class="bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-[11px] font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 transition-colors cursor-pointer">
-                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#shopping-bag"></use></svg>
-                                        <span>Add to Cart</span>
-                                    </button>
-                                </form>
-                            </div>
-                        </div>
-
-                        <!-- Dish 6: Royal Egyptian Om Ali with Clotted Cream & Nuts -->
-                        <div class="group border border-[var(--color-border)] hover:border-[var(--color-primary)] rounded-2xl p-3.5 bg-white dark:bg-neutral-800/80 transition-all shadow-xs flex flex-col gap-3">
-                            <div class="flex items-start gap-3">
-                                <img src="https://images.unsplash.com/photo-1579954115545-a95591f28bfc?w=600&auto=format&fit=crop&q=80"
-                                     alt="Royal Egyptian Om Ali with Clotted Cream & Nuts"
-                                     class="w-20 h-20 rounded-xl object-cover shrink-0 group-hover:scale-105 transition-transform duration-300" />
-                                <div class="flex-1 min-w-0 space-y-1">
-                                    <div class="flex items-center gap-2">
-                                        <span class="text-[10px] font-bold text-[var(--color-primary)] bg-[var(--color-primary)]/10 px-2 py-0.5 rounded-full uppercase">
-                                            Amina's Heritage Kitchen
-                                        </span>
-                                    </div>
-
-                                    <h4 class="font-bold text-xs text-[var(--color-text)] truncate hover:text-[var(--color-primary)] transition-colors">
-                                        <a href="/Dishes/Details">Royal Egyptian Om Ali with Clotted Cream &amp; Nuts</a>
-                                    </h4>
-
-                                    <div class="flex items-center gap-3 text-[11px] text-[var(--color-text-muted)]">
-                                        <span class="flex items-center gap-1 text-amber-500 font-semibold">
-                                            <svg class="w-3 h-3 fill-amber-400 text-amber-400" fill="currentColor" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                                            <span>4.9</span>
-                                        </span>
-                                        <span>•</span>
-                                        <span class="flex items-center gap-1">
-                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
-                                            <span>25 min</span>
-                                        </span>
-                                    </div>
-
-                                    <div class="flex items-baseline gap-2 pt-0.5">
-                                        <span class="text-xs font-bold text-[var(--color-primary)]">135.00 EGP</span>
-                                    </div>
-                                </div>
-                            </div>
-
-                            <div class="pt-2 border-t border-[var(--color-border-light)] flex items-center justify-between gap-2">
-                                <a href="/Dishes/Details"
-                                   class="text-[11px] font-semibold text-[var(--color-text)] hover:text-[var(--color-primary)] transition-colors flex items-center gap-1 cursor-pointer">
-                                    <span>View Full Details</span>
-                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-right"></use></svg>
-                                </a>
-
-                                <form method="post" action="/Cart" class="inline">
-                                    @Html.AntiForgeryToken()
-                                    <input type="hidden" name="dishId" value="dish-6" />
-                                    <input type="hidden" name="quantity" value="1" />
-                                    <button type="submit"
-                                            class="bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-[11px] font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 transition-colors cursor-pointer">
-                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#shopping-bag"></use></svg>
-                                        <span>Add to Cart</span>
-                                    </button>
-                                </form>
-                            </div>
-                        </div>
-                        <!-- END SAMPLE -->
+                        </template>
                     </div>
                 </div>
 
-                <!-- Chef Credentials Box -->
-                <div class="bg-amber-500/5 border border-amber-500/20 rounded-2xl p-4 space-y-2 text-xs">
+                <div class="bg-amber-500/5 border border-amber-500/20 rounded-2xl p-4 space-y-1.5 text-xs">
                     <div class="flex items-center gap-2 font-bold text-[var(--color-text)]">
-                        <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#chef-hat"></use></svg>
-                        <span>HomeChef Kitchen Standard</span>
+                        <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#shield-check"></use></svg>
+                        <span>100% Real Kitchen Inventory</span>
                     </div>
-                    <p class="text-[11px] text-[var(--color-text-muted)] leading-relaxed">
-                        All dishes suggested by our culinary AI are prepared by vetted, food-safety inspected domestic home chefs using fresh natural ingredients and zero artificial preservatives.
+                    <p class="text-xs text-[var(--color-text-muted)] leading-relaxed">
+                        Every dish shown here is verified live from currently open HomeChef kitchens — zero invented items or outdated prices.
                     </p>
                 </div>
-
             </div>
-
         </div>
-
     </div>
 </div>
+
+@section Scripts {
+<script>
+    function aiAssistantPage() {
+        return {
+            conversationId: @(Model.ConversationId?.ToString() ?? "null"),
+            remainingQuota: @Model.RemainingQuota,
+            messages: @Html.Raw(initialMessagesJson),
+            recommendedDishes: @Html.Raw(initialDishesJson),
+            availableModels: @Html.Raw(availableModelsJson),
+            recentConversations: @Html.Raw(recentConversationsJson),
+            selectedModel: localStorage.getItem('homechef_ai_model') || '',
+            modelMenuOpen: false,
+            historyMenuOpen: false,
+            liveStatus: '',
+            inputValue: '',
+            thinkEnabled: true,
+            loading: false,
+            errorMsg: '',
+
+            formatDate(iso) {
+                if (!iso) return '';
+                try {
+                    return new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+                } catch { return ''; }
+            },
+
+            selectModel(modelId) {
+                this.selectedModel = modelId || '';
+                localStorage.setItem('homechef_ai_model', this.selectedModel);
+                this.modelMenuOpen = false;
+            },
+
+            selectedModelLabel() {
+                const match = this.availableModels.find(m => m.id === this.selectedModel);
+                return match ? match.label : 'Auto';
+            },
+            presets: [
+                { icon: '🍲', title: 'Traditional Egyptian Dinner', prompt: 'Recommend a traditional Egyptian dinner from available kitchens' },
+                { icon: '💰', title: 'Meals Under 200 EGP', prompt: 'Suggest delicious homemade dishes under 200 EGP' },
+                { icon: '🍯', title: 'Warm Homemade Desserts', prompt: 'What homemade desserts or sweet dishes are available right now?' },
+                { icon: '🔥', title: 'Chef Top-Rated Specials', prompt: 'What are the highest-rated signature dishes available today?' }
+            ],
+
+            getAntiForgeryToken() {
+                return document.querySelector('#__AjaxGlobalAntiForgeryForm input[name="__RequestVerificationToken"]')?.value || '';
+            },
+
+            scrollToBottom() {
+                this.$nextTick(() => {
+                    const el = this.$refs.chatScroll;
+                    if (el) el.scrollTop = el.scrollHeight;
+                });
+            },
+
+            askPreset(prompt) {
+                this.inputValue = prompt;
+                this.sendMessage();
+            },
+
+            async sendMessage() {
+                const prompt = this.inputValue.trim();
+                if (!prompt || this.loading) return;
+
+                this.errorMsg = '';
+                this.liveStatus = 'Connecting to HomeChef AI…';
+                this.inputValue = '';
+                this.messages.push({ role: 'user', content: prompt });
+                this.loading = true;
+                this.scrollToBottom();
+
+                const assistantMsg = {
+                    role: 'assistant',
+                    content: '',
+                    steps: [],
+                    modelUsed: null,
+                    usedFallback: false,
+                    streaming: true
+                };
+                let pushedAssistant = false;
+
+                try {
+                    const res = await fetch('/AIAssistant/AskStream', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'RequestVerificationToken': this.getAntiForgeryToken()
+                        },
+                        body: JSON.stringify({
+                            prompt,
+                            conversationId: this.conversationId,
+                            thinkEnabled: this.thinkEnabled,
+                            model: this.selectedModel || null
+                        })
+                    });
+
+                    if (!res.ok) {
+                        let errText = 'Could not reach the AI Assistant right now.';
+                        try {
+                            const errData = await res.json();
+                            if (errData && errData.errorMessage) errText = errData.errorMessage;
+                        } catch {}
+                        this.errorMsg = errText;
+                        return;
+                    }
+
+                    const reader = res.body.getReader();
+                    const decoder = new TextDecoder();
+                    let buffer = '';
+
+                    while (true) {
+                        const { done, value } = await reader.read();
+                        if (done) break;
+                        buffer += decoder.decode(value, { stream: true });
+
+                        const blocks = buffer.split('\n\n');
+                        buffer = blocks.pop() || '';
+
+                        for (const block of blocks) {
+                            const dataLine = block.split('\n').find(l => l.startsWith('data:'));
+                            if (!dataLine) continue;
+
+                            let ev;
+                            try {
+                                ev = JSON.parse(dataLine.slice(5).trim());
+                            } catch { continue; }
+
+                            if (ev.type === 'step' && ev.text) {
+                                this.liveStatus = ev.text;
+                            } else if (ev.type === 'token' && ev.text) {
+                                if (!pushedAssistant) {
+                                    this.messages.push(assistantMsg);
+                                    pushedAssistant = true;
+                                }
+                                assistantMsg.content += ev.text;
+                                this.scrollToBottom();
+                            } else if (ev.type === 'error') {
+                                this.errorMsg = ev.errorMessage || 'Could not reach the AI Assistant right now.';
+                                if (typeof ev.remainingQuota === 'number') {
+                                    this.remainingQuota = ev.remainingQuota;
+                                }
+                            } else if (ev.type === 'done' && ev.payload) {
+                                const data = ev.payload;
+                                this.conversationId = data.conversationId ?? this.conversationId;
+                                if (typeof data.remainingQuota === 'number') {
+                                    this.remainingQuota = data.remainingQuota;
+                                }
+                                if (Array.isArray(data.recentConversations)) {
+                                    this.recentConversations = data.recentConversations;
+                                }
+                                if (!pushedAssistant) {
+                                    this.messages.push(assistantMsg);
+                                    pushedAssistant = true;
+                                }
+                                assistantMsg.content = data.reply || assistantMsg.content;
+                                assistantMsg.steps = data.thinkingSteps || [];
+                                assistantMsg.modelUsed = data.modelUsed || null;
+                                assistantMsg.usedFallback = Boolean(data.usedFallback);
+                                assistantMsg.streaming = false;
+
+                                if (Array.isArray(data.recommendedDishes)) {
+                                    this.recommendedDishes = data.recommendedDishes;
+                                }
+                                this.scrollToBottom();
+                            }
+                        }
+                    }
+                } catch (e) {
+                    this.errorMsg = 'Network error while contacting the AI Assistant. Please try again.';
+                } finally {
+                    assistantMsg.streaming = false;
+                    this.liveStatus = '';
+                    this.loading = false;
+                }
+            },
+
+            async loadConversation(id) {
+                if (!id || this.loading) return;
+                this.errorMsg = '';
+                this.historyMenuOpen = false;
+                try {
+                    const res = await fetch('/AIAssistant/Conversation/' + id);
+                    if (res.ok) {
+                        const data = await res.json();
+                        this.conversationId = data.conversationId;
+                        this.messages = (data.messages || []).map(m => ({
+                            role: m.role,
+                            content: m.content,
+                            steps: [],
+                            modelUsed: null,
+                            usedFallback: false,
+                            streaming: false
+                        }));
+                        this.scrollToBottom();
+                    }
+                } catch (e) {
+                    this.errorMsg = 'Could not load that conversation.';
+                }
+            },
+
+            async deleteConversation(id) {
+                if (!id || this.loading) return;
+                try {
+                    const res = await fetch('/AIAssistant/DeleteConversation/' + id, {
+                        method: 'POST',
+                        headers: { 'RequestVerificationToken': this.getAntiForgeryToken() }
+                    });
+                    if (res.ok) {
+                        const data = await res.json();
+                        if (Array.isArray(data.recentConversations)) {
+                            this.recentConversations = data.recentConversations;
+                        }
+                        if (this.conversationId === id) {
+                            this.conversationId = null;
+                            this.messages = [];
+                        }
+                    }
+                } catch (e) {}
+            },
+
+            async startNewChat() {
+                this.errorMsg = '';
+                this.messages = [];
+                try {
+                    const res = await fetch('/AIAssistant/NewChat', {
+                        method: 'POST',
+                        headers: { 'RequestVerificationToken': this.getAntiForgeryToken() }
+                    });
+                    if (res.ok) {
+                        const data = await res.json();
+                        this.conversationId = data.conversationId ?? null;
+                        if (Array.isArray(data.recentConversations)) {
+                            this.recentConversations = data.recentConversations;
+                        }
+                    }
+                } catch (e) {}
+            },
+
+            renderMarkdown(raw) {
+                const formatInline = (text) => text
+                    .replace(/\[([^\]]+)\]\((\/(?:Dishes|Chefs|Orders)\/Details\/\d+|\/Account\/Login)\)/g,
+                        '<a href="$2" class="font-semibold text-[var(--color-primary)] underline hover:opacity-80">$1</a>')
+                    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+                    .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+
+                const escaped = String(raw || '')
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;');
+
+                const lines = escaped.split(/\r?\n/);
+                let html = '';
+                let listType = null;
+
+                const closeList = () => {
+                    if (listType) {
+                        html += listType === 'ul' ? '</ul>' : '</ol>';
+                        listType = null;
+                    }
+                };
+
+                for (const rawLine of lines) {
+                    const line = rawLine.trim();
+                    if (!line) {
+                        closeList();
+                        continue;
+                    }
+
+                    const headingMatch = line.match(/^#{1,4}\s+(.+)$/);
+                    if (headingMatch) {
+                        closeList();
+                        html += `<h4 class="font-bold text-[var(--color-text)] pt-1">${formatInline(headingMatch[1])}</h4>`;
+                        continue;
+                    }
+
+                    const ulMatch = line.match(/^(?:[-*•])\s+(.+)$/);
+                    if (ulMatch) {
+                        if (listType !== 'ul') {
+                            closeList();
+                            html += '<ul class="list-disc ps-5 space-y-1">';
+                            listType = 'ul';
+                        }
+                        html += `<li>${formatInline(ulMatch[1])}</li>`;
+                        continue;
+                    }
+
+                    const olMatch = line.match(/^\d+\.\s+(.+)$/);
+                    if (olMatch) {
+                        if (listType !== 'ol') {
+                            closeList();
+                            html += '<ol class="list-decimal ps-5 space-y-1">';
+                            listType = 'ol';
+                        }
+                        html += `<li>${formatInline(olMatch[1])}</li>`;
+                        continue;
+                    }
+
+                    closeList();
+                    html += `<p>${formatInline(line)}</p>`;
+                }
+
+                closeList();
+                return html;
+            }
+        };
+    }
+</script>
+}
