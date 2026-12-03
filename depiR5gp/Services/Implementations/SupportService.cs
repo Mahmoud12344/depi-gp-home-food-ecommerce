@@ -401,7 +401,7 @@ public class SupportService(ApplicationDbContext db, UserManager<AppUser> userMa
                 .OrderBy(m => m.CreatedAt)
                 .Select(m => new SupportMessageVM
                 {
-                    AuthorName = !isAdmin && IsStaff(m.AuthorRole) ? "HomeChef Support" : DisplayName(m.AuthorUser),
+                    AuthorName = !isAdmin && IsStaff(m.AuthorRole) ? "SofraDayma Support" : DisplayName(m.AuthorUser),
                     AuthorRole = m.AuthorRole,
                     Text = m.Text,
                     CreatedAt = m.CreatedAt,
@@ -418,7 +418,7 @@ public class SupportService(ApplicationDbContext db, UserManager<AppUser> userMa
                     Note = h.Note,
                     ChangedByName = h.ChangedByUser is null ? "System"
                         : (!isAdmin && IsStaff(h.ChangedByUser.Id == c.AssignedAdminId ? AppRoles.Admin : string.Empty)
-                            ? "HomeChef Support" : DisplayName(h.ChangedByUser)),
+                            ? "SofraDayma Support" : DisplayName(h.ChangedByUser)),
                     ChangedAt = h.ChangedAt
                 }).ToList(),
 

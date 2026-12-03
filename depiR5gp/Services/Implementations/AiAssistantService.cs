@@ -718,7 +718,7 @@ public partial class AiAssistantService(
                 }
                 else if (string.Equals(fnName, "GetMyRecentOrders", StringComparison.OrdinalIgnoreCase))
                 {
-                    stepText = "Checking your recent HomeChef orders…";
+                    stepText = "Checking your recent SofraDayma orders…";
                     thinkingSteps.Add(stepText);
                     if (onEvent is not null) await onEvent(new AiStreamEvent("step", stepText));
                     var ordersObj = await GetMyRecentOrdersInternalAsync(user, cancellationToken);
@@ -727,7 +727,7 @@ public partial class AiAssistantService(
                 else if (string.Equals(fnName, "SearchPlatformFaqs", StringComparison.OrdinalIgnoreCase))
                 {
                     string? faqQuery = TryGetString(fnArgs, "query");
-                    stepText = "Checking HomeChef FAQ & platform policies…";
+                    stepText = "Checking SofraDayma FAQ & platform policies…";
                     thinkingSteps.Add(stepText);
                     if (onEvent is not null) await onEvent(new AiStreamEvent("step", stepText));
                     var faqsObj = await SearchPlatformFaqsInternalAsync(faqQuery, cancellationToken);
@@ -806,7 +806,7 @@ public partial class AiAssistantService(
     private static string BuildSystemPrompt(AppUser? user)
     {
         var sb = new StringBuilder();
-        sb.AppendLine("You are the HomeChef AI Culinary Concierge for an Egyptian homemade food marketplace.");
+        sb.AppendLine("You are the SofraDayma AI Culinary Concierge for an Egyptian homemade food marketplace.");
         sb.AppendLine("Your job is to help customers discover real, available homemade dishes from verified home kitchens.");
         sb.AppendLine();
         sb.AppendLine("STRICT RULES:");
@@ -841,7 +841,7 @@ public partial class AiAssistantService(
                 new JsonObject
                 {
                     ["name"] = "SearchDishes",
-                    ["description"] = "Search available homemade dishes in the HomeChef database by keyword, category, cuisine, pickup area, or max price in EGP.",
+                    ["description"] = "Search available homemade dishes in the SofraDayma database by keyword, category, cuisine, pickup area, or max price in EGP.",
                     ["parameters"] = new JsonObject
                     {
                         ["type"] = "OBJECT",
@@ -909,7 +909,7 @@ public partial class AiAssistantService(
                 new JsonObject
                 {
                     ["name"] = "GetMyRecentOrders",
-                    ["description"] = "Get the signed-in customer's 5 most recent HomeChef orders (order reference, status, payment status, kitchen, total, and items). Use when the customer asks about their order status, past orders, or recommendations based on what they ordered before.",
+                    ["description"] = "Get the signed-in customer's 5 most recent SofraDayma orders (order reference, status, payment status, kitchen, total, and items). Use when the customer asks about their order status, past orders, or recommendations based on what they ordered before.",
                     ["parameters"] = new JsonObject
                     {
                         ["type"] = "OBJECT",
@@ -919,7 +919,7 @@ public partial class AiAssistantService(
                 new JsonObject
                 {
                     ["name"] = "SearchPlatformFaqs",
-                    ["description"] = "Search the HomeChef FAQ knowledge base managed by platform admins (pickup rules, refunds, cancellations, loyalty points, becoming a chef, payment methods). Use when the customer asks how HomeChef works or about policies.",
+                    ["description"] = "Search the SofraDayma FAQ knowledge base managed by platform admins (pickup rules, refunds, cancellations, loyalty points, becoming a chef, payment methods). Use when the customer asks how SofraDayma works or about policies.",
                     ["parameters"] = new JsonObject
                     {
                         ["type"] = "OBJECT",

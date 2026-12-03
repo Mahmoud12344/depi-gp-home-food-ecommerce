@@ -60,7 +60,7 @@
                             </div>
                             <div>
                                 <h1 class="text-sm font-bold uppercase tracking-wider text-[var(--color-text)]">
-                                    HomeChef AI Concierge
+                                    SofraDayma AI Concierge
                                 </h1>
                                 <p class="text-xs text-[var(--color-text-muted)]"
                                    x-text="loading ? (liveStatus || 'Searching verified home kitchens…') : 'Powered by Google Gemini · Grounded in live kitchen menus'">
@@ -410,7 +410,7 @@
                         <span>100% Real Kitchen Inventory</span>
                     </div>
                     <p class="text-xs text-[var(--color-text-muted)] leading-relaxed">
-                        Every dish shown here is verified live from currently open HomeChef kitchens — zero invented items or outdated prices.
+                        Every dish shown here is verified live from currently open SofraDayma kitchens — zero invented items or outdated prices.
                     </p>
                 </div>
             </div>
@@ -482,7 +482,7 @@
                 if (!prompt || this.loading) return;
 
                 this.errorMsg = '';
-                this.liveStatus = 'Connecting to HomeChef AI…';
+                this.liveStatus = 'Connecting to SofraDayma AI…';
                 this.inputValue = '';
                 this.messages.push({ role: 'user', content: prompt });
                 this.loading = true;
