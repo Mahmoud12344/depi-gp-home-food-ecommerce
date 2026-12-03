@@ -395,7 +395,7 @@
                     .replace(/</g, '&lt;')
                     .replace(/>/g, '&gt;');
                 return escaped
-                    .replace(/\[([^\]]+)\]\((\/Dishes\/Details\/\d+)\)/g,
+                    .replace(/\[([^\]]+)\]\((\/(?:Dishes|Chefs)\/Details\/\d+)\)/g,
                         '<a href="$2" class="font-semibold text-[var(--color-primary)] underline hover:opacity-80">$1</a>')
                     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
                     .replace(/\n/g, '<br />');

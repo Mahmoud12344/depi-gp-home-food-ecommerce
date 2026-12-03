@@ -394,48 +394,66 @@ public partial class AiAssistantService(
             var toolResponseParts = new JsonArray();
             foreach (var (fnName, fnArgs) in functionCalls)
             {
-                List<AiRecommendedDishVM> toolDishes;
-                if (string.Equals(fnName, "SearchDishes", StringComparison.OrdinalIgnoreCase))
+                JsonNode? resultNode;
+                if (string.Equals(fnName, "ListActiveKitchens", StringComparison.OrdinalIgnoreCase))
                 {
-                    string? searchTerm = TryGetString(fnArgs, "searchTerm");
-                    string? category = TryGetString(fnArgs, "category");
-                    string? cuisine = TryGetString(fnArgs, "cuisine");
                     string? area = TryGetString(fnArgs, "area");
-                    decimal? maxPrice = TryGetDecimal(fnArgs, "maxPrice");
+                    thinkingSteps.Add(string.IsNullOrWhiteSpace(area)
+                        ? "Checking all active verified home kitchens and neighborhoods…"
+                        : $"Checking active verified home kitchens in {area}…");
 
-                    thinkingSteps.Add(BuildSearchStepDescription(searchTerm, category, cuisine, area, maxPrice));
-                    toolDishes = await SearchDishesInternalAsync(
-                        searchTerm, category, cuisine, area, maxPrice, user?.Allergies, 6, cancellationToken);
+                    var kitchens = await ListActiveKitchensInternalAsync(area, cancellationToken);
+                    resultNode = JsonSerializer.SerializeToNode(new
+                    {
+                        count = kitchens.Count,
+                        kitchens
+                    });
                 }
                 else
                 {
-                    string? area = TryGetString(fnArgs, "area") ?? user?.PrimaryArea;
-                    decimal? maxPrice = TryGetDecimal(fnArgs, "maxPrice");
-                    thinkingSteps.Add("Checking top-rated dishes from open verified kitchens…");
-                    toolDishes = await GetFeaturedDishesInternalAsync(maxPrice, area, user?.Allergies, 6, cancellationToken);
-                }
-
-                foreach (var d in toolDishes)
-                {
-                    discoveredDishes[d.Id] = d;
-                }
-
-                var resultNode = JsonSerializer.SerializeToNode(new
-                {
-                    count = toolDishes.Count,
-                    dishes = toolDishes.Select(d => new
+                    List<AiRecommendedDishVM> toolDishes;
+                    if (string.Equals(fnName, "SearchDishes", StringComparison.OrdinalIgnoreCase))
                     {
-                        d.Id,
-                        d.Name,
-                        PriceEgp = d.Price,
-                        d.KitchenName,
-                        d.Area,
-                        d.CategoryName,
-                        d.CuisineName,
-                        d.Rating,
-                        DetailsUrl = $"/Dishes/Details/{d.Id}"
-                    })
-                });
+                        string? searchTerm = TryGetString(fnArgs, "searchTerm");
+                        string? category = TryGetString(fnArgs, "category");
+                        string? cuisine = TryGetString(fnArgs, "cuisine");
+                        string? area = TryGetString(fnArgs, "area");
+                        decimal? maxPrice = TryGetDecimal(fnArgs, "maxPrice");
+
+                        thinkingSteps.Add(BuildSearchStepDescription(searchTerm, category, cuisine, area, maxPrice));
+                        toolDishes = await SearchDishesInternalAsync(
+                            searchTerm, category, cuisine, area, maxPrice, user?.Allergies, 8, cancellationToken);
+                    }
+                    else
+                    {
+                        string? area = TryGetString(fnArgs, "area");
+                        decimal? maxPrice = TryGetDecimal(fnArgs, "maxPrice");
+                        thinkingSteps.Add("Checking top-rated dishes across all open verified kitchens…");
+                        toolDishes = await GetFeaturedDishesInternalAsync(maxPrice, area, user?.Allergies, 8, cancellationToken);
+                    }
+
+                    foreach (var d in toolDishes)
+                    {
+                        discoveredDishes[d.Id] = d;
+                    }
+
+                    resultNode = JsonSerializer.SerializeToNode(new
+                    {
+                        count = toolDishes.Count,
+                        dishes = toolDishes.Select(d => new
+                        {
+                            d.Id,
+                            d.Name,
+                            PriceEgp = d.Price,
+                            d.KitchenName,
+                            d.Area,
+                            d.CategoryName,
+                            d.CuisineName,
+                            d.Rating,
+                            DetailsUrl = $"/Dishes/Details/{d.Id}"
+                        })
+                    });
+                }
 
                 toolResponseParts.Add(new JsonObject
                 {
@@ -464,9 +482,9 @@ public partial class AiAssistantService(
         sb.AppendLine("Your job is to help customers discover real, available homemade dishes from verified home kitchens.");
         sb.AppendLine();
         sb.AppendLine("STRICT RULES:");
-        sb.AppendLine("1. ALWAYS use the SearchDishes or GetFeaturedDishes tool before recommending dishes. NEVER invent dish names, prices, or kitchens.");
+        sb.AppendLine("1. ALWAYS use SearchDishes, GetFeaturedDishes, or ListActiveKitchens before answering about dishes, chefs, or neighborhoods. NEVER invent dish names, prices, or kitchens.");
         sb.AppendLine("2. Format all prices in Egyptian Pounds (EGP).");
-        sb.AppendLine("3. Whenever you mention a dish from tool results, format it as a clickable markdown link: [Dish Name](/Dishes/Details/{Id}).");
+        sb.AppendLine("3. Whenever you mention a dish from tool results, format it as a clickable markdown link: [Dish Name](/Dishes/Details/{Id}). Whenever you mention a chef/kitchen from ListActiveKitchens, you may link it as [Kitchen Name](/Chefs/Details/{Id}).");
         sb.AppendLine("4. Reply in the same language the customer uses (English or Arabic).");
         sb.AppendLine("5. Keep responses warm, concise, and easy to scan with bullet points.");
         sb.AppendLine("6. If no exact match is found, explain clearly and suggest the closest available dishes from GetFeaturedDishes.");
@@ -512,7 +530,7 @@ public partial class AiAssistantService(
                 new JsonObject
                 {
                     ["name"] = "GetFeaturedDishes",
-                    ["description"] = "Get top-rated available dishes from open home kitchens. Use for open-ended requests like meal planning or popular specials.",
+                    ["description"] = "Get a diverse mix of top-rated available dishes across all open home kitchens. Use for open-ended requests like meal planning or popular specials.",
                     ["parameters"] = new JsonObject
                     {
                         ["type"] = "OBJECT",
@@ -520,6 +538,19 @@ public partial class AiAssistantService(
                         {
                             ["area"] = new JsonObject { ["type"] = "STRING", ["description"] = "Optional preferred pickup neighborhood." },
                             ["maxPrice"] = new JsonObject { ["type"] = "NUMBER", ["description"] = "Optional maximum price in EGP." }
+                        }
+                    }
+                },
+                new JsonObject
+                {
+                    ["name"] = "ListActiveKitchens",
+                    ["description"] = "List all approved, currently open home kitchens, their neighborhoods, ratings, and available dish counts. Use when the customer asks about available chefs, kitchens, or areas.",
+                    ["parameters"] = new JsonObject
+                    {
+                        ["type"] = "OBJECT",
+                        ["properties"] = new JsonObject
+                        {
+                            ["area"] = new JsonObject { ["type"] = "STRING", ["description"] = "Optional neighborhood filter (leave empty to list ALL active kitchens across Cairo and Giza)." }
                         }
                     }
                 }
@@ -636,6 +667,52 @@ public partial class AiAssistantService(
                         && d.ChefProfile.User.Status == UserStatus.Active
                         && d.ChefProfile.IsAcceptingOrders);
 
+    private async Task<List<object>> ListActiveKitchensInternalAsync(string? area, CancellationToken cancellationToken)
+    {
+        var query = context.ChefProfiles
+            .AsNoTracking()
+            .Where(c => c.Status == "Approved"
+                        && c.User.Status == UserStatus.Active
+                        && c.IsAcceptingOrders);
+
+        if (!string.IsNullOrWhiteSpace(area))
+        {
+            var a = area.Trim();
+            query = query.Where(c =>
+                (c.Area != null && c.Area.Contains(a)) ||
+                (c.Address != null && c.Address.Contains(a)));
+        }
+
+        var chefs = await query
+            .Select(c => new
+            {
+                c.Id,
+                c.KitchenName,
+                c.Area,
+                c.Address,
+                c.Bio,
+                AvailableDishCount = c.Dishes.Count(d => !d.IsArchived && d.IsAvailable),
+                Rating = c.Reviews
+                    .Where(r => r.ModerationStatus == "Approved")
+                    .Select(r => (double?)r.Rating)
+                    .Average() ?? 0.0
+            })
+            .OrderByDescending(c => c.Rating)
+            .ThenByDescending(c => c.AvailableDishCount)
+            .Take(20)
+            .ToListAsync(cancellationToken);
+
+        return chefs.Select(c => (object)new
+        {
+            c.Id,
+            c.KitchenName,
+            Area = !string.IsNullOrWhiteSpace(c.Area) ? PickupAreas.NameOf(c.Area) : (c.Address ?? "Cairo"),
+            c.AvailableDishCount,
+            Rating = Math.Round(c.Rating, 1),
+            ProfileUrl = $"/Chefs/Details/{c.Id}"
+        }).ToList();
+    }
+
     private async Task<List<AiRecommendedDishVM>> ProjectDishesAsync(
         IQueryable<Models.Menu.Dish> query,
         string? allergies,
@@ -646,6 +723,7 @@ public partial class AiAssistantService(
             .Select(d => new
             {
                 d.Id,
+                d.ChefProfileId,
                 d.Name,
                 d.Description,
                 d.Price,
@@ -663,7 +741,7 @@ public partial class AiAssistantService(
             })
             .OrderByDescending(d => d.Rating)
             .ThenByDescending(d => d.Price)
-            .Take(take * 2)
+            .Take(40)
             .ToListAsync(cancellationToken);
 
         var allergyTokens = string.IsNullOrWhiteSpace(allergies)
@@ -672,25 +750,51 @@ public partial class AiAssistantService(
                 .Where(t => t.Length >= 3)
                 .ToList();
 
-        return raw
+        var safe = raw
             .Where(d => allergyTokens.Count == 0 || !allergyTokens.Any(a =>
                 d.Name.Contains(a, StringComparison.OrdinalIgnoreCase) ||
                 (!string.IsNullOrWhiteSpace(d.Description) && d.Description.Contains(a, StringComparison.OrdinalIgnoreCase))))
-            .Take(take)
-            .Select(d => new AiRecommendedDishVM
-            {
-                Id = d.Id,
-                Name = d.Name,
-                Price = d.Price,
-                OriginalPrice = d.OriginalPrice,
-                ImageUrl = d.ImageUrl,
-                KitchenName = d.KitchenName,
-                Area = !string.IsNullOrWhiteSpace(d.Area) ? PickupAreas.NameOf(d.Area) : (d.Address ?? "Cairo"),
-                CategoryName = d.CategoryName,
-                CuisineName = d.CuisineName,
-                Rating = Math.Round(d.Rating, 1)
-            })
             .ToList();
+
+        // Diversify across kitchens (round-robin: 1st dish from each kitchen, then 2nd, etc.)
+        // so one chef never monopolizes all recommendations.
+        var grouped = safe
+            .GroupBy(d => d.ChefProfileId)
+            .Select(g => g.ToList())
+            .ToList();
+
+        var diverse = new List<AiRecommendedDishVM>(take);
+        int round = 0;
+        while (diverse.Count < take)
+        {
+            bool addedAny = false;
+            foreach (var group in grouped)
+            {
+                if (round < group.Count)
+                {
+                    var d = group[round];
+                    diverse.Add(new AiRecommendedDishVM
+                    {
+                        Id = d.Id,
+                        Name = d.Name,
+                        Price = d.Price,
+                        OriginalPrice = d.OriginalPrice,
+                        ImageUrl = d.ImageUrl,
+                        KitchenName = d.KitchenName,
+                        Area = !string.IsNullOrWhiteSpace(d.Area) ? PickupAreas.NameOf(d.Area) : (d.Address ?? "Cairo"),
+                        CategoryName = d.CategoryName,
+                        CuisineName = d.CuisineName,
+                        Rating = Math.Round(d.Rating, 1)
+                    });
+                    addedAny = true;
+                    if (diverse.Count >= take) break;
+                }
+            }
+            if (!addedAny) break;
+            round++;
+        }
+
+        return diverse;
     }
 
     private async Task<(string Reply, List<AiRecommendedDishVM> Dishes)> BuildLocalFallbackAsync(
