@@ -724,6 +724,15 @@ public partial class AiAssistantService(
                     var ordersObj = await GetMyRecentOrdersInternalAsync(user, cancellationToken);
                     resultNode = JsonSerializer.SerializeToNode(ordersObj);
                 }
+                else if (string.Equals(fnName, "SearchPlatformFaqs", StringComparison.OrdinalIgnoreCase))
+                {
+                    string? faqQuery = TryGetString(fnArgs, "query");
+                    stepText = "Checking HomeChef FAQ & platform policies…";
+                    thinkingSteps.Add(stepText);
+                    if (onEvent is not null) await onEvent(new AiStreamEvent("step", stepText));
+                    var faqsObj = await SearchPlatformFaqsInternalAsync(faqQuery, cancellationToken);
+                    resultNode = JsonSerializer.SerializeToNode(faqsObj);
+                }
                 else
                 {
                     List<AiRecommendedDishVM> toolDishes;
@@ -801,9 +810,9 @@ public partial class AiAssistantService(
         sb.AppendLine("Your job is to help customers discover real, available homemade dishes from verified home kitchens.");
         sb.AppendLine();
         sb.AppendLine("STRICT RULES:");
-        sb.AppendLine("1. ALWAYS use your tools (SearchDishes, GetFeaturedDishes, ListActiveKitchens, GetCategoriesAndCuisines, GetDishDetails, GetMyRecentOrders) before answering about dishes, chefs, neighborhoods, reviews, or orders. NEVER invent dish names, prices, kitchens, or order statuses.");
+        sb.AppendLine("1. ALWAYS use your tools (SearchDishes, GetFeaturedDishes, ListActiveKitchens, GetCategoriesAndCuisines, GetDishDetails, GetMyRecentOrders, SearchPlatformFaqs) before answering about dishes, chefs, neighborhoods, reviews, orders, or platform FAQs/policies. NEVER invent dish names, prices, kitchens, or order statuses.");
         sb.AppendLine("2. Format all prices in Egyptian Pounds (EGP).");
-        sb.AppendLine("3. Whenever you mention a dish from tool results, format it as a clickable markdown link: [Dish Name](/Dishes/Details/{Id}). Link kitchens as [Kitchen Name](/Chefs/Details/{Id}) and orders as [Order #{Reference}](/Orders/Details/{Id}).");
+        sb.AppendLine("3. Whenever you mention a dish from tool results, format it as a clickable markdown link: [Dish Name](/Dishes/Details/{Id}). Link kitchens as [Kitchen Name](/Chefs/Details/{Id}) and orders as [Order #{Reference}](/Orders/Track/{Id}).");
         sb.AppendLine("4. Reply in the same language the customer uses (English or Arabic). IMPORTANT: Since dish names, categories, cuisines, and areas are stored in English in the database, ALWAYS translate Arabic food/area keywords into English when passing arguments to SearchDishes, GetFeaturedDishes, or ListActiveKitchens, while still replying in natural Arabic.");
         sb.AppendLine("5. Keep responses warm, concise, and easy to scan with bullet points.");
         sb.AppendLine("6. If no exact match is found, explain clearly and suggest the closest available dishes from GetFeaturedDishes.");
@@ -905,6 +914,19 @@ public partial class AiAssistantService(
                     {
                         ["type"] = "OBJECT",
                         ["properties"] = new JsonObject()
+                    }
+                },
+                new JsonObject
+                {
+                    ["name"] = "SearchPlatformFaqs",
+                    ["description"] = "Search the HomeChef FAQ knowledge base managed by platform admins (pickup rules, refunds, cancellations, loyalty points, becoming a chef, payment methods). Use when the customer asks how HomeChef works or about policies.",
+                    ["parameters"] = new JsonObject
+                    {
+                        ["type"] = "OBJECT",
+                        ["properties"] = new JsonObject
+                        {
+                            ["query"] = new JsonObject { ["type"] = "STRING", ["description"] = "Optional English keyword to filter FAQs (leave empty to retrieve all FAQs)." }
+                        }
                     }
                 }
             }
@@ -1199,7 +1221,7 @@ public partial class AiAssistantService(
                 o.PickupSlot,
                 KitchenName = o.ChefProfile.KitchenName,
                 CreatedAt = o.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
-                DetailsUrl = $"/Orders/Details/{o.Id}",
+                DetailsUrl = $"/Orders/Track/{o.Id}",
                 Items = o.Items.Select(i => new
                 {
                     i.DishId,
@@ -1216,6 +1238,34 @@ public partial class AiAssistantService(
             count = orders.Count,
             orders
         };
+    }
+
+    private async Task<object> SearchPlatformFaqsInternalAsync(string? query, CancellationToken cancellationToken)
+    {
+        var q = context.Faqs.AsNoTracking().AsQueryable();
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var term = query.Trim();
+            var filtered = await q
+                .Where(f => f.Question.Contains(term) || f.Answer.Contains(term))
+                .OrderByDescending(f => f.UpdatedAt)
+                .Take(8)
+                .Select(f => new { f.Question, f.Answer })
+                .ToListAsync(cancellationToken);
+
+            if (filtered.Count > 0)
+            {
+                return new { count = filtered.Count, faqs = filtered };
+            }
+        }
+
+        var all = await q
+            .OrderByDescending(f => f.UpdatedAt)
+            .Take(10)
+            .Select(f => new { f.Question, f.Answer })
+            .ToListAsync(cancellationToken);
+
+        return new { count = all.Count, faqs = all };
     }
 
     private async Task<List<AiRecommendedDishVM>> ProjectDishesAsync(

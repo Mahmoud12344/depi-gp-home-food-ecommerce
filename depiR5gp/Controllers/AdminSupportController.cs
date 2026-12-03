@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace depiR5gp.Controllers;
 
-[Authorize(Roles = AppRoles.Admin)]
+[Authorize(Roles = $"{AppRoles.Admin},{AppRoles.Support}")]
 [Route("Admin/Support")]
 public class AdminSupportController(ISupportService support) : Controller
 {

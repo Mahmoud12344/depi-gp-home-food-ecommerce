@@ -125,7 +125,6 @@ public class StripeWebhookController(
                     order.Payment.Status = "Expired";
                 }
                 await context.SaveChangesAsync(cancellationToken);
-                await loyaltyPointsService.AwardOrderEarnedPointsAsync(order.Id, cancellationToken);
             }
         }
 

@@ -201,7 +201,7 @@ public class ChatService(
             recipient.Id,
             "Chat",
             $"{senderName}: {preview}",
-            $"/Chat?conversationId={conversationId}");
+            $"/Chat?id={conversationId}");
 
         return vm;
     }

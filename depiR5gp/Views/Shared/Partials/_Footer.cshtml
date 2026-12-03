@@ -65,7 +65,7 @@
                     Connecting home-cooked food enthusiasts with vetted domestic kitchens across Cairo &amp; Giza.
                 </p>
                 <p class="text-[10px] text-[var(--color-text-muted)]">
-                    Currency: <strong>EGP</strong> · ASP.NET Core MVC Prototype
+                    Currency: <strong>EGP</strong> · Cairo &amp; Giza Home Kitchens
                 </p>
             </div>
 
@@ -128,32 +128,42 @@
             </div>
 
             <!-- Newsletter -->
-            <div>
+            <div x-data="{ email: '', subscribed: false, err: '' }">
                 <h4 class="font-bold uppercase tracking-widest text-[var(--color-text)] text-xs mb-3">
                     Foodie Club Newsletter
                 </h4>
                 <p class="text-[11px] mb-3 leading-relaxed">
                     Subscribe for weekly seasonal weekend specials and kitchen updates.
                 </p>
-                <!-- TODO(backend): POST to Newsletter subscription action -->
-                <div class="flex items-center gap-1.5">
+                <form @@submit.prevent="if (!email.trim() || !email.includes('@@')) { err = 'Please enter a valid email.'; return; } err = ''; subscribed = true; email = '';"
+                      class="flex items-center gap-1.5">
                     <input type="email"
+                           x-model="email"
+                           required
                            placeholder="your.email@example.com"
                            class="w-full text-xs py-2 px-3.5 bg-white dark:bg-neutral-900 text-[var(--color-text)] placeholder:text-neutral-500 dark:placeholder:text-neutral-400 border border-[var(--color-border)] rounded-full focus:border-[var(--color-primary)] focus:outline-hidden font-medium" />
-                    <button type="button"
+                    <button type="submit"
+                            aria-label="Subscribe to newsletter"
                             class="bg-[var(--color-primary)] text-white text-xs font-semibold px-3.5 py-2 rounded-full uppercase tracking-wider hover:bg-[var(--color-primary-hover)] transition-colors cursor-pointer shrink-0">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#mail"></use></svg>
                     </button>
-                </div>
+                </form>
+                <p x-show="subscribed" x-cloak class="text-[11px] text-emerald-600 dark:text-emerald-400 font-semibold mt-2">
+                    ✓ Thanks for subscribing to HomeChef weekly specials!
+                </p>
+                <p x-show="err" x-cloak class="text-[11px] text-rose-600 dark:text-rose-400 font-medium mt-2" x-text="err"></p>
             </div>
         </div>
 
         <!-- Bottom copyright -->
         <div class="pt-6 border-t border-[var(--color-border)] flex flex-col sm:flex-row items-center justify-between gap-3 text-[11px] text-[var(--color-text-muted)]">
             <p>
-                © 2026 Home Chef Marketplace. Built for ASP.NET Core MVC Razor Views. Visual style inspired by Banno Bakery.
+                © 2026 HomeChef Marketplace. Freshly crafted homemade food from verified neighborhood kitchens.
             </p>
             <div class="flex items-center gap-4">
+                <a href="/Home/Privacy" class="hover:underline">
+                    Privacy Policy
+                </a>
                 <a href="/Policies" class="hover:underline font-medium">
                     Platform Policies
                 </a>

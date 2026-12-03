@@ -163,7 +163,7 @@
         },
         renderMd(raw) {
             const fmt = (t) => t
-                .replace(/\[([^\]]+)\]\((\/(?:Dishes|Chefs|Orders)\/Details\/\d+|\/Account\/Login)\)/g,
+                .replace(/\[([^\]]+)\]\((\/(?:Dishes|Chefs)\/Details\/\d+|\/Orders\/Track\/\d+|\/Account\/Login)\)/g,
                     '<a href=&quot;$2&quot; class=&quot;font-semibold text-[var(--color-primary)] underline&quot;>$1</a>')
                 .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
                 .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');

@@ -104,7 +104,6 @@ public class SupportController(ISupportService support, ApplicationDbContext con
         return RedirectToAction(nameof(CaseDetails), new { id = caseId });
     }
 
-    // Existing static prototype - left untouched for now
     [Authorize(Roles = $"{AppRoles.Support},{AppRoles.Admin}")]
-    public IActionResult AgentDesk() => View();
+    public IActionResult AgentDesk() => Redirect("/Admin/Support");
 }
