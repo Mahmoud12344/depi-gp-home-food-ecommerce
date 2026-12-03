@@ -47,8 +47,6 @@
                     const res = await fetch('/AIAssistant/History');
                     if (res.ok) {
                         const data = await res.json();
-                        this.conversationId = data.conversationId ?? null;
-                        this.messages = (data.messages || []).slice(-6);
                         this.featuredDishes = (data.featuredDishes || []).slice(0, 2);
                         if (Array.isArray(data.availableModels) && data.availableModels.length > 0) {
                             this.availableModels = data.availableModels;
@@ -96,7 +94,8 @@
                         prompt,
                         conversationId: this.conversationId,
                         thinkEnabled: false,
-                        model: this.selectedModel || null
+                        model: this.selectedModel || null,
+                        forceNewConversation: this.conversationId === null
                     })
                 });
 

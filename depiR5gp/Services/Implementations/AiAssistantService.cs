@@ -225,10 +225,13 @@ public partial class AiAssistantService(
                     .FirstOrDefaultAsync(c => c.Id == request.ConversationId.Value && c.UserId == user.Id, cancellationToken);
             }
 
-            conversation ??= await context.AssistantConversations
-                .Where(c => c.UserId == user.Id)
-                .OrderByDescending(c => c.CreatedAt)
-                .FirstOrDefaultAsync(cancellationToken);
+            if (conversation is null && !request.ForceNewConversation)
+            {
+                conversation = await context.AssistantConversations
+                    .Where(c => c.UserId == user.Id)
+                    .OrderByDescending(c => c.CreatedAt)
+                    .FirstOrDefaultAsync(cancellationToken);
+            }
 
             if (conversation is null)
             {

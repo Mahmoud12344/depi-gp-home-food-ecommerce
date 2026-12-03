@@ -57,6 +57,7 @@ public class AiAskRequestVM
     public int? ConversationId { get; set; }
     public bool ThinkEnabled { get; set; } = true;
     public string? Model { get; set; }
+    public bool ForceNewConversation { get; set; } = false;
 }
 
 public class AiAskResponseVM
