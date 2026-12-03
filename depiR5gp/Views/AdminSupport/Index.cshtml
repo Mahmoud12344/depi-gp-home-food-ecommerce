@@ -7,83 +7,260 @@
     Layout = "~/Views/Shared/_AdminLayout.cshtml";
     var inv = CultureInfo.InvariantCulture;
     int Count(string s) => Model.Counts.TryGetValue(s, out var n) ? n : 0;
-    int ActiveCount = SupportCaseStatus.Active.Sum(Count);
+    int activeCount = SupportCaseStatus.Active.Sum(Count);
+    int openCount = Count(SupportCaseStatus.Open);
+    int inReviewCount = Count(SupportCaseStatus.InReview);
+    int waitingCount = Count(SupportCaseStatus.WaitingForUser);
+    int resolvedCount = Count(SupportCaseStatus.Resolved) + Count(SupportCaseStatus.Closed);
+    int needsReplyCount = Model.Items.Count(c => c.AwaitingSupport && SupportCaseStatus.Active.Contains(c.Status));
+    bool hasFilter = !string.IsNullOrWhiteSpace(Model.Role) || !string.IsNullOrWhiteSpace(Model.Search);
 
     string Tab(string t) => string.Equals(Model.Status, t, StringComparison.OrdinalIgnoreCase)
-        ? "bg-[var(--color-primary)] text-white shadow-xs"
-        : "bg-[var(--color-card-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)]";
+        ? "bg-[var(--color-primary)] text-white shadow-sm border-transparent"
+        : "bg-[var(--color-card-bg)] border-[var(--color-border)] text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:border-[var(--color-primary)]/50";
+
+    string Initials(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "?";
+        var parts = name.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 2
+            ? $"{parts[0][0]}{parts[^1][0]}".ToUpperInvariant()
+            : parts[0][0].ToString().ToUpperInvariant();
+    }
 }
 
-<div class="w-full pb-24">
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
-        <div>
-            <h2 class="text-lg font-bold uppercase tracking-tight text-[var(--color-text)]">Support Tickets</h2>
-            <p class="text-xs text-[var(--color-text-muted)] mt-0.5">Review tickets from customers and chefs, reply, and make the final decision.</p>
-        </div>
-
-        <div class="flex items-center gap-2 flex-wrap">
-            <a href="?status=active&role=@Model.Role&search=@Model.Search" class="px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider @Tab("active")">Active (@ActiveCount)</a>
-            @foreach (var s in SupportCaseStatus.All)
+<div class="w-full pb-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-7 space-y-6">
+        <!-- Page Header -->
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div>
+                <div class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[var(--color-primary)] mb-1">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#life-buoy"></use></svg>
+                    <span>Admin Support Desk</span>
+                </div>
+                <h1 class="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-text)]">Support Tickets</h1>
+                <p class="text-xs sm:text-sm text-[var(--color-text-muted)] mt-0.5">
+                    Triage customer and chef cases, collaborate with internal notes, and issue final decisions.
+                </p>
+            </div>
+            @if (needsReplyCount > 0)
             {
-                <a href="?status=@s&role=@Model.Role&search=@Model.Search" class="px-4 py-1.5 rounded-full text-xs font-bold uppercase tracking-wider @Tab(s)">@SupportCaseStatus.Label(s) (@Count(s))</a>
+                <div class="inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-xs font-semibold text-amber-800 dark:text-amber-200 self-start sm:self-auto">
+                    <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                    <span>@needsReplyCount ticket@(needsReplyCount == 1 ? "" : "s") awaiting support reply</span>
+                </div>
             }
         </div>
 
-        <form method="get" class="flex flex-wrap gap-2">
-            <input type="hidden" name="status" value="@Model.Status" />
-            <select name="role" class="bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl px-3 py-2 text-xs text-[var(--color-text)]">
-                <option value="">All requesters</option>
-                <option value="Customer" selected="@(Model.Role == "Customer")">Customers</option>
-                <option value="Chef" selected="@(Model.Role == "Chef")">Chefs</option>
-            </select>
-            <input type="text" name="search" value="@Model.Search" placeholder="Search subject or CASE-id"
-                   class="flex-1 min-w-[12rem] bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl px-3 py-2 text-xs text-[var(--color-text)]" />
-            <button class="px-5 py-2 rounded-xl bg-[var(--color-primary)] text-white text-xs font-bold uppercase tracking-wider">Filter</button>
-        </form>
+        <!-- KPI Summary Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <a href="?status=active&role=@Model.Role&search=@Model.Search"
+               class="group bg-[var(--color-card-bg)] border border-[var(--color-border)] hover:border-[var(--color-primary)]/60 rounded-2xl p-4 shadow-xs transition-all">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Active Queue</span>
+                    <span class="w-8 h-8 rounded-xl bg-[var(--color-primary)]/10 text-[var(--color-primary)] flex items-center justify-center">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#inbox"></use></svg>
+                    </span>
+                </div>
+                <p class="text-2xl font-extrabold text-[var(--color-text)] mt-2">@activeCount</p>
+                <p class="text-[11px] text-[var(--color-text-muted)] mt-0.5">@inReviewCount in review</p>
+            </a>
 
+            <a href="?status=@SupportCaseStatus.Open&role=@Model.Role&search=@Model.Search"
+               class="group bg-[var(--color-card-bg)] border border-[var(--color-border)] hover:border-amber-500/60 rounded-2xl p-4 shadow-xs transition-all">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">New / Open</span>
+                    <span class="w-8 h-8 rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#alert-circle"></use></svg>
+                    </span>
+                </div>
+                <p class="text-2xl font-extrabold text-[var(--color-text)] mt-2">@openCount</p>
+                <p class="text-[11px] text-[var(--color-text-muted)] mt-0.5">Unclaimed or fresh</p>
+            </a>
+
+            <a href="?status=@SupportCaseStatus.WaitingForUser&role=@Model.Role&search=@Model.Search"
+               class="group bg-[var(--color-card-bg)] border border-[var(--color-border)] hover:border-sky-500/60 rounded-2xl p-4 shadow-xs transition-all">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Waiting on User</span>
+                    <span class="w-8 h-8 rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
+                    </span>
+                </div>
+                <p class="text-2xl font-extrabold text-[var(--color-text)] mt-2">@waitingCount</p>
+                <p class="text-[11px] text-[var(--color-text-muted)] mt-0.5">Info requested</p>
+            </a>
+
+            <a href="?status=@SupportCaseStatus.Resolved&role=@Model.Role&search=@Model.Search"
+               class="group bg-[var(--color-card-bg)] border border-[var(--color-border)] hover:border-emerald-500/60 rounded-2xl p-4 shadow-xs transition-all">
+                <div class="flex items-center justify-between">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Resolved &amp; Closed</span>
+                    <span class="w-8 h-8 rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#check-circle-2"></use></svg>
+                    </span>
+                </div>
+                <p class="text-2xl font-extrabold text-[var(--color-text)] mt-2">@resolvedCount</p>
+                <p class="text-[11px] text-[var(--color-text-muted)] mt-0.5">Completed cases</p>
+            </a>
+        </div>
+
+        <!-- Filter Bar & Status Tabs -->
+        <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-4 sm:p-5 shadow-xs space-y-4">
+            <div class="flex items-center gap-2 flex-wrap">
+                <a href="?status=active&role=@Model.Role&search=@Model.Search"
+                   class="px-3.5 py-1.5 rounded-full border text-xs font-bold transition-colors @Tab("active")">
+                    Active <span class="ms-1 opacity-80">(@activeCount)</span>
+                </a>
+                @foreach (var s in SupportCaseStatus.All)
+                {
+                    <a href="?status=@s&role=@Model.Role&search=@Model.Search"
+                       class="px-3.5 py-1.5 rounded-full border text-xs font-bold transition-colors @Tab(s)">
+                        @SupportCaseStatus.Label(s) <span class="ms-1 opacity-80">(@Count(s))</span>
+                    </a>
+                }
+            </div>
+
+            <form method="get" class="flex flex-col sm:flex-row gap-2.5 pt-3 border-t border-[var(--color-border-light)]">
+                <input type="hidden" name="status" value="@Model.Status" />
+                <div class="relative flex-1">
+                    <svg class="w-4 h-4 text-[var(--color-text-muted)] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#search"></use></svg>
+                    <input type="text"
+                           name="search"
+                           value="@Model.Search"
+                           placeholder="Search by subject or CASE-id..."
+                           class="w-full ps-10 pe-3 py-2.5 bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl text-xs text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:outline-hidden focus:border-[var(--color-primary)]" />
+                </div>
+
+                <select name="role"
+                        class="sm:w-44 bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl px-3.5 py-2.5 text-xs font-medium text-[var(--color-text)] focus:outline-hidden focus:border-[var(--color-primary)]">
+                    <option value="">All Requesters</option>
+                    <option value="Customer" selected="@(Model.Role == "Customer")">Customers</option>
+                    <option value="Chef" selected="@(Model.Role == "Chef")">Chefs</option>
+                </select>
+
+                <div class="flex items-center gap-2">
+                    <button type="submit"
+                            class="px-5 py-2.5 rounded-xl bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer">
+                        Filter
+                    </button>
+                    @if (hasFilter)
+                    {
+                        <a href="?status=@Model.Status"
+                           class="px-3.5 py-2.5 rounded-xl border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-text)] hover:bg-[var(--color-surface-subtle)] transition-colors">
+                            Clear
+                        </a>
+                    }
+                </div>
+            </form>
+        </div>
+
+        <!-- Tickets Table / Empty State -->
         @if (Model.Items.Count == 0)
         {
-            <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-12 text-center shadow-xs">
+            <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-12 text-center shadow-xs space-y-3">
+                <div class="w-12 h-12 rounded-2xl bg-[var(--color-surface-subtle)] text-[var(--color-text-muted)] mx-auto flex items-center justify-center">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#check-circle-2"></use></svg>
+                </div>
                 <h3 class="text-base font-bold text-[var(--color-text)]">No tickets in this queue</h3>
+                <p class="text-xs text-[var(--color-text-muted)] max-w-sm mx-auto">
+                    @(hasFilter ? "No support cases matched your current search or role filter." : "You're all caught up! There are no tickets with this status right now.")
+                </p>
+                @if (hasFilter)
+                {
+                    <div class="pt-1">
+                        <a href="?status=@Model.Status" class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[var(--color-border)] text-xs font-bold text-[var(--color-primary)] hover:border-[var(--color-primary)]">
+                            Reset filters
+                        </a>
+                    </div>
+                }
             </div>
         }
         else
         {
-            <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl overflow-x-auto shadow-xs">
-                <table class="w-full text-xs">
-                    <thead class="text-left text-[var(--color-text-muted)] uppercase tracking-wider border-b border-[var(--color-border)]">
-                        <tr>
-                            <th class="p-3">Ticket</th>
-                            <th class="p-3">Requester</th>
-                            <th class="p-3">Category</th>
-                            <th class="p-3">Status</th>
-                            <th class="p-3">Last activity</th>
-                            <th class="p-3"></th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        @foreach (var c in Model.Items)
-                        {
-                            <tr class="border-b border-[var(--color-border-light)] hover:bg-[var(--color-surface-subtle)]">
-                                <td class="p-3">
-                                    <p class="font-bold text-[var(--color-primary)]">@c.Ticket</p>
-                                    <p class="text-[var(--color-text)] max-w-[16rem] truncate">@c.Subject</p>
-                                </td>
-                                <td class="p-3 text-[var(--color-text)]">@c.RequesterName <span class="text-[var(--color-text-muted)]">(@c.RequesterRole)</span></td>
-                                <td class="p-3 text-[var(--color-text-muted)]">@SupportCategories.Label(c.Category)</td>
-                                <td class="p-3">
-                                    <span class="px-2.5 py-0.5 rounded-full font-bold border @SupportCaseStatus.Badge(c.Status)">@SupportCaseStatus.Label(c.Status)</span>
-                                    @if (c.AwaitingSupport && SupportCaseStatus.Active.Contains(c.Status))
-                                    {
-                                        <span class="ms-1 text-amber-600 font-bold">● needs reply</span>
-                                    }
-                                </td>
-                                <td class="p-3 text-[var(--color-text-muted)]">@c.LastActivityAt.ToString("dd MMM, HH:mm", inv)</td>
-                                <td class="p-3 text-end"><a href="/Admin/Support/Details/@c.Id" class="font-bold text-[var(--color-primary)] hover:underline">Review →</a></td>
+            <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl overflow-hidden shadow-xs">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-xs">
+                        <thead class="bg-[var(--color-surface-subtle)] text-left text-[11px] font-bold text-[var(--color-text-muted)] uppercase tracking-wider border-b border-[var(--color-border)]">
+                            <tr>
+                                <th class="py-3.5 px-4">Ticket &amp; Subject</th>
+                                <th class="py-3.5 px-4">Requester</th>
+                                <th class="py-3.5 px-4">Category</th>
+                                <th class="py-3.5 px-4">Status</th>
+                                <th class="py-3.5 px-4">Last Activity</th>
+                                <th class="py-3.5 px-4 text-end">Action</th>
                             </tr>
-                        }
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody class="divide-y divide-[var(--color-border-light)]">
+                            @foreach (var c in Model.Items)
+                            {
+                                bool isChef = string.Equals(c.RequesterRole, "Chef", StringComparison.OrdinalIgnoreCase);
+                                bool needsReply = c.AwaitingSupport && SupportCaseStatus.Active.Contains(c.Status);
+                                <tr class="group hover:bg-[var(--color-surface-subtle)]/70 transition-colors">
+                                    <td class="py-3.5 px-4">
+                                        <div class="flex items-center gap-2 flex-wrap">
+                                            <span class="font-mono text-[11px] font-bold text-[var(--color-primary)] bg-[var(--color-primary)]/10 px-2 py-0.5 rounded-md">
+                                                @c.Ticket
+                                            </span>
+                                            @if (!string.IsNullOrWhiteSpace(c.OrderReference))
+                                            {
+                                                <span class="text-[10px] font-semibold text-[var(--color-text-muted)] bg-[var(--color-surface-subtle)] border border-[var(--color-border)] px-2 py-0.5 rounded-md">
+                                                    #@c.OrderReference
+                                                </span>
+                                            }
+                                        </div>
+                                        <p class="font-semibold text-[var(--color-text)] mt-1 max-w-[20rem] truncate" title="@c.Subject">@c.Subject</p>
+                                    </td>
+
+                                    <td class="py-3.5 px-4">
+                                        <div class="flex items-center gap-2.5">
+                                            <div class="w-8 h-8 rounded-full flex items-center justify-center text-[11px] font-bold shrink-0 @(isChef ? "bg-amber-500/15 text-amber-700 dark:text-amber-300" : "bg-[var(--color-primary)]/15 text-[var(--color-primary)]")">
+                                                @Initials(c.RequesterName)
+                                            </div>
+                                            <div class="min-w-0">
+                                                <p class="font-semibold text-[var(--color-text)] truncate max-w-[10rem]">@c.RequesterName</p>
+                                                <span class="inline-block text-[10px] font-bold uppercase tracking-wider @(isChef ? "text-amber-600 dark:text-amber-400" : "text-[var(--color-text-muted)]")">
+                                                    @c.RequesterRole
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </td>
+
+                                    <td class="py-3.5 px-4">
+                                        <span class="inline-block px-2.5 py-1 rounded-lg bg-[var(--color-surface-subtle)] border border-[var(--color-border-light)] text-[11px] font-medium text-[var(--color-text)]">
+                                            @SupportCategories.Label(c.Category)
+                                        </span>
+                                    </td>
+
+                                    <td class="py-3.5 px-4">
+                                        <div class="flex flex-col items-start gap-1">
+                                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold border @SupportCaseStatus.Badge(c.Status)">
+                                                @SupportCaseStatus.Label(c.Status)
+                                            </span>
+                                            @if (needsReply)
+                                            {
+                                                <span class="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                                                    <span class="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse"></span>
+                                                    Needs reply
+                                                </span>
+                                            }
+                                        </div>
+                                    </td>
+
+                                    <td class="py-3.5 px-4 text-[var(--color-text-muted)] whitespace-nowrap">
+                                        @c.LastActivityAt.ToString("dd MMM, HH:mm", inv)
+                                    </td>
+
+                                    <td class="py-3.5 px-4 text-end">
+                                        <a href="/Admin/Support/Details/@c.Id"
+                                           class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--color-surface-subtle)] group-hover:bg-[var(--color-primary)] text-[var(--color-text)] group-hover:text-white border border-[var(--color-border)] group-hover:border-transparent text-xs font-bold transition-colors">
+                                            <span>Review</span>
+                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-right"></use></svg>
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
             </div>
         }
     </div>
