@@ -370,6 +370,11 @@ public partial class AiAssistantService(
 
             foreach (var part in partsEl.EnumerateArray())
             {
+                if (part.TryGetProperty("thought", out var isThought) && isThought.ValueKind == JsonValueKind.True)
+                {
+                    continue;
+                }
+
                 if (part.TryGetProperty("functionCall", out var fnCall))
                 {
                     string fnName = fnCall.GetProperty("name").GetString() ?? string.Empty;
@@ -663,7 +668,7 @@ public partial class AiAssistantService(
                     .Average() ?? 0.0
             })
             .OrderByDescending(d => d.Rating)
-            .ThenBy(d => d.Price)
+            .ThenByDescending(d => d.Price)
             .Take(take * 2)
             .ToListAsync(cancellationToken);
 
