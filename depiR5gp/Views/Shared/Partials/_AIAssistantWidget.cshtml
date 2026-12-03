@@ -7,7 +7,18 @@
         conversationId: null,
         messages: [],
         featuredDishes: [],
+        availableModels: [
+            { id: '', label: 'Auto' },
+            { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
+            { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
+            { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' }
+        ],
+        selectedModel: localStorage.getItem('homechef_ai_model') || '',
         errorMsg: '',
+        setModel(val) {
+            this.selectedModel = val || '';
+            localStorage.setItem('homechef_ai_model', this.selectedModel);
+        },
         async openWidget() {
             this.isOpen = !this.isOpen;
             if (this.isOpen && !this.loaded) {
@@ -19,6 +30,9 @@
                         this.conversationId = data.conversationId ?? null;
                         this.messages = (data.messages || []).slice(-6);
                         this.featuredDishes = (data.featuredDishes || []).slice(0, 2);
+                        if (Array.isArray(data.availableModels) && data.availableModels.length > 0) {
+                            this.availableModels = data.availableModels;
+                        }
                     }
                 } catch (e) {}
                 this.scrollBottom();
@@ -49,7 +63,8 @@
                     body: JSON.stringify({
                         prompt,
                         conversationId: this.conversationId,
-                        thinkEnabled: false
+                        thinkEnabled: false,
+                        model: this.selectedModel || null
                     })
                 });
                 const data = await res.json();
@@ -205,20 +220,37 @@
         </div>
 
         <!-- Input Bar -->
-        <form @@submit.prevent="sendPrompt()" class="p-3 border-t border-[var(--color-border)] flex items-center gap-2 bg-[var(--color-card-bg)]">
-            <input type="text"
-                   x-model="inputValue"
-                   :disabled="loading"
-                   placeholder="e.g. Something spicy under 200 EGP..."
-                   required
-                   class="flex-1 text-xs p-2.5 bg-white dark:bg-neutral-900 text-[var(--color-text)] placeholder:text-neutral-500 border border-[var(--color-border)] rounded-full focus:border-[var(--color-primary)] focus:outline-hidden font-medium" />
-            <button type="submit"
-                    :disabled="loading || !inputValue.trim()"
-                    class="w-8 h-8 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-50">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <use href="#send"></use>
-                </svg>
-            </button>
+        <form @@submit.prevent="sendPrompt()" class="p-3 border-t border-[var(--color-border)] space-y-2 bg-[var(--color-card-bg)]">
+            <div class="flex items-center justify-between gap-2 px-1">
+                <label class="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)] flex items-center gap-1">
+                    <svg class="w-3 h-3 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
+                    <span>Model</span>
+                </label>
+                <select :value="selectedModel"
+                        @@change="setModel($event.target.value)"
+                        :disabled="loading"
+                        aria-label="Select AI Model"
+                        class="text-[11px] font-semibold bg-[var(--color-surface-subtle)] text-[var(--color-text)] border border-[var(--color-border)] rounded-full px-2.5 py-0.5 focus:outline-hidden focus:border-[var(--color-primary)] cursor-pointer disabled:opacity-60">
+                    <template x-for="m in availableModels" :key="m.id">
+                        <option :value="m.id" x-text="m.label" :selected="selectedModel === m.id"></option>
+                    </template>
+                </select>
+            </div>
+            <div class="flex items-center gap-2">
+                <input type="text"
+                       x-model="inputValue"
+                       :disabled="loading"
+                       placeholder="e.g. Something spicy under 200 EGP..."
+                       required
+                       class="flex-1 text-xs p-2.5 bg-white dark:bg-neutral-900 text-[var(--color-text)] placeholder:text-neutral-500 border border-[var(--color-border)] rounded-full focus:border-[var(--color-primary)] focus:outline-hidden font-medium" />
+                <button type="submit"
+                        :disabled="loading || !inputValue.trim()"
+                        class="w-8 h-8 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-50">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <use href="#send"></use>
+                    </svg>
+                </button>
+            </div>
         </form>
     </div>
 </div>

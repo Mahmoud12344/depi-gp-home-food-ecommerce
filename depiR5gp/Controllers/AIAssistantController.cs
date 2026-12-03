@@ -29,7 +29,8 @@ public class AIAssistantController(
             conversationId = model.ConversationId,
             remainingQuota = model.RemainingQuota,
             messages = model.Messages,
-            featuredDishes = model.FeaturedDishes
+            featuredDishes = model.FeaturedDishes,
+            availableModels = model.AvailableModels
         });
     }
 

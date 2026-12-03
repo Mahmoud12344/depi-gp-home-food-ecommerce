@@ -11,6 +11,14 @@ public class AiAssistantPageVM
     public int DailyLimit { get; set; }
     public List<AiChatTurnVM> Messages { get; set; } = [];
     public List<AiRecommendedDishVM> FeaturedDishes { get; set; } = [];
+    public List<AiModelOptionVM> AvailableModels { get; set; } = [];
+}
+
+public class AiModelOptionVM
+{
+    public string Id { get; set; } = string.Empty;
+    public string Label { get; set; } = string.Empty;
+    public string Description { get; set; } = string.Empty;
 }
 
 public class AiChatTurnVM
@@ -39,6 +47,7 @@ public class AiAskRequestVM
     public string Prompt { get; set; } = string.Empty;
     public int? ConversationId { get; set; }
     public bool ThinkEnabled { get; set; } = true;
+    public string? Model { get; set; }
 }
 
 public class AiAskResponseVM
@@ -51,4 +60,5 @@ public class AiAskResponseVM
     public List<AiRecommendedDishVM> RecommendedDishes { get; set; } = [];
     public int RemainingQuota { get; set; }
     public bool UsedFallback { get; set; }
+    public string? ModelUsed { get; set; }
 }

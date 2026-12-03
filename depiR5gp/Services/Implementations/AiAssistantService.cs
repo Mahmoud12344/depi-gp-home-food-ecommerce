@@ -26,6 +26,7 @@ public partial class AiAssistantService(
     {
         var featured = await GetFeaturedDishesInternalAsync(null, user?.PrimaryArea, user?.Allergies, 4, cancellationToken);
         var dailyLimit = Math.Max(1, _options.DailyRequestLimit);
+        var availableModels = GetAvailableModelOptions();
 
         if (user is null)
         {
@@ -34,7 +35,8 @@ public partial class AiAssistantService(
                 IsAuthenticated = false,
                 DailyLimit = dailyLimit,
                 RemainingQuota = dailyLimit,
-                FeaturedDishes = featured
+                FeaturedDishes = featured,
+                AvailableModels = availableModels
             };
         }
 
@@ -75,7 +77,8 @@ public partial class AiAssistantService(
             DailyLimit = dailyLimit,
             RemainingQuota = Math.Max(0, dailyLimit - (usage?.RequestCount ?? 0)),
             Messages = messages,
-            FeaturedDishes = featured
+            FeaturedDishes = featured,
+            AvailableModels = availableModels
         };
     }
 
@@ -169,19 +172,22 @@ public partial class AiAssistantService(
         var discoveredDishes = new Dictionary<int, AiRecommendedDishVM>();
         string replyText;
         bool usedFallback = false;
+        string? modelUsed = null;
 
         if (!string.IsNullOrWhiteSpace(_options.ApiKey))
         {
             var geminiResult = await CallGeminiWithToolsAsync(
-                user, history, prompt, thinkingSteps, discoveredDishes, cancellationToken);
+                user, history, prompt, request.Model, thinkingSteps, discoveredDishes, cancellationToken);
 
             if (geminiResult.Success && !string.IsNullOrWhiteSpace(geminiResult.Text))
             {
                 replyText = geminiResult.Text;
+                modelUsed = ResolveModelLabel(geminiResult.ModelUsed);
             }
             else
             {
                 usedFallback = true;
+                modelUsed = "Local Menu Fallback";
                 (replyText, var fallbackDishes) = await BuildLocalFallbackAsync(user, prompt, thinkingSteps, cancellationToken);
                 foreach (var d in fallbackDishes) discoveredDishes[d.Id] = d;
             }
@@ -189,6 +195,7 @@ public partial class AiAssistantService(
         else
         {
             usedFallback = true;
+            modelUsed = "Local Menu Fallback";
             (replyText, var fallbackDishes) = await BuildLocalFallbackAsync(user, prompt, thinkingSteps, cancellationToken);
             foreach (var d in fallbackDishes) discoveredDishes[d.Id] = d;
         }
@@ -245,20 +252,75 @@ public partial class AiAssistantService(
             ThinkingSteps = request.ThinkEnabled ? thinkingSteps : [],
             RecommendedDishes = recommended,
             RemainingQuota = remainingQuota,
-            UsedFallback = usedFallback
+            UsedFallback = usedFallback,
+            ModelUsed = modelUsed
         };
     }
 
-    private async Task<(bool Success, string Text)> CallGeminiWithToolsAsync(
+    private List<AiModelOptionVM> GetAvailableModelOptions()
+    {
+        var list = new List<AiModelOptionVM>
+        {
+            new()
+            {
+                Id = string.Empty,
+                Label = "Auto",
+                Description = "Smart default with automatic fallback"
+            }
+        };
+
+        foreach (var m in _options.AvailableModels)
+        {
+            if (string.IsNullOrWhiteSpace(m.Id)) continue;
+            list.Add(new AiModelOptionVM
+            {
+                Id = m.Id.Trim(),
+                Label = string.IsNullOrWhiteSpace(m.Label) ? m.Id.Trim() : m.Label.Trim(),
+                Description = m.Description ?? string.Empty
+            });
+        }
+
+        return list;
+    }
+
+    private string ResolveModelLabel(string? modelId)
+    {
+        if (string.IsNullOrWhiteSpace(modelId)) return "Gemini";
+        var match = _options.AvailableModels.FirstOrDefault(m =>
+            string.Equals(m.Id, modelId, StringComparison.OrdinalIgnoreCase));
+        return !string.IsNullOrWhiteSpace(match?.Label) ? match.Label : modelId;
+    }
+
+    private async Task<(bool Success, string Text, string? ModelUsed)> CallGeminiWithToolsAsync(
         AppUser? user,
         List<AiChatTurnVM> history,
         string userPrompt,
+        string? requestedModel,
         List<string> thinkingSteps,
         Dictionary<int, AiRecommendedDishVM> discoveredDishes,
         CancellationToken cancellationToken)
     {
         var models = new List<string>();
-        if (!string.IsNullOrWhiteSpace(_options.PrimaryModel)) models.Add(_options.PrimaryModel.Trim());
+        var allowedIds = _options.AvailableModels
+            .Select(m => m.Id?.Trim())
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        if (!string.IsNullOrWhiteSpace(requestedModel))
+        {
+            var cleaned = requestedModel.Trim();
+            if (allowedIds.Contains(cleaned))
+            {
+                models.Add(cleaned);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(_options.PrimaryModel) &&
+            !models.Contains(_options.PrimaryModel.Trim(), StringComparer.OrdinalIgnoreCase))
+        {
+            models.Add(_options.PrimaryModel.Trim());
+        }
+
         if (!string.IsNullOrWhiteSpace(_options.FallbackModel) &&
             !models.Contains(_options.FallbackModel.Trim(), StringComparer.OrdinalIgnoreCase))
         {
@@ -269,13 +331,14 @@ public partial class AiAssistantService(
         {
             try
             {
-                thinkingSteps.Add("Analyzing your request and kitchen preferences…");
+                var label = ResolveModelLabel(model);
+                thinkingSteps.Add($"Analyzing your request with {label}…");
                 var text = await RunGeminiAgentLoopAsync(
                     model, user, history, userPrompt, thinkingSteps, discoveredDishes, cancellationToken);
 
                 if (!string.IsNullOrWhiteSpace(text))
                 {
-                    return (true, text);
+                    return (true, text, model);
                 }
             }
             catch (Exception ex)
@@ -284,7 +347,7 @@ public partial class AiAssistantService(
             }
         }
 
-        return (false, string.Empty);
+        return (false, string.Empty, null);
     }
 
     private async Task<string> RunGeminiAgentLoopAsync(
