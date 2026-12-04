@@ -1,168 +1,375 @@
 @model depiR5gp.Models.Chefs.ChefProfileViewModel
 @{
     ViewData["Title"] = Model.Name + " - Kitchen Profile";
+    var inv = System.Globalization.CultureInfo.InvariantCulture;
     var avatarUrl = !string.IsNullOrEmpty(Model.PhotoUrl)
         ? Model.PhotoUrl
         : "/images/defaults/chef_profile_photo_default.jpg";
+    var coverUrl = !string.IsNullOrEmpty(Model.CoverBannerUrl)
+        ? Model.CoverBannerUrl
+        : "/images/dishes/baladi-duck-molokhia.jpg";
 }
 
 <div class="w-full pb-24">
-    <!-- Top Banner -->
-    <div class="relative w-full bg-gradient-to-r from-[var(--color-primary-light)] via-[var(--color-bg)] to-[var(--color-primary-light)] dark:from-neutral-900 dark:via-neutral-800 dark:to-neutral-900 border-b border-[var(--color-border)] py-10">
-        <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-            <nav aria-label="Breadcrumb" class="flex items-center text-xs text-[var(--color-text-muted)] gap-2 mb-6">
-                <a href="/" class="hover:text-[var(--color-primary)] transition-colors flex items-center gap-1">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#home"></use></svg>
-                    <span>Home</span>
-                </a>
-                <svg class="w-3.5 h-3.5 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#chevron-right"></use></svg>
-                <a href="/Chefs" class="hover:text-[var(--color-primary)] transition-colors">Home Chefs</a>
-                <svg class="w-3.5 h-3.5 text-neutral-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#chevron-right"></use></svg>
-                <span class="text-[var(--color-text)] font-semibold">@Model.Name</span>
-            </nav>
+    <!-- 1. Full-Width Culinary Cover Banner -->
+    <div class="relative w-full h-48 sm:h-56 md:h-64 overflow-hidden bg-[#2A1A12]">
+        <img src="@coverUrl"
+             alt="@Model.Name Cover Feast"
+             class="w-full h-full object-cover object-center scale-[1.02] brightness-[0.82]" />
+        <div class="absolute inset-0 bg-gradient-to-t from-[#1E120C]/80 via-[#1E120C]/25 to-[#1E120C]/35"></div>
 
-            <div class="flex flex-col sm:flex-row items-center gap-6 text-center sm:text-start">
-                <img src="@avatarUrl"
-                     alt="@Model.Name Profile Photo"
-                     class="w-28 h-28 sm:w-32 sm:h-32 rounded-full object-cover border-4 border-[var(--color-card-bg)] shadow-lg shrink-0" />
-                <div class="space-y-2">
-                    <div class="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
-                        <span class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full @(Model.IsAcceptingOrders ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950/80 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700" : "bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border border-amber-300 dark:border-amber-700")">
-                            <span class="w-1.5 h-1.5 rounded-full @(Model.IsAcceptingOrders ? "bg-emerald-500 animate-pulse" : "bg-amber-500")"></span>
-                            <span>@(Model.IsAcceptingOrders ? "Accepting Orders" : "Currently Unavailable")</span>
-                        </span>
-                        <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)]">
-                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#check-circle-2"></use></svg>
-                            <span>Verified Kitchen</span>
-                        </span>
-                        <span class="inline-flex items-center gap-1 text-[10px] font-bold px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/80 text-amber-900 dark:text-amber-100 border border-amber-200 dark:border-amber-700">
-                            <svg class="w-3 h-3 text-amber-500 fill-amber-500" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                            <span>@Model.AverageRating.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) (@Model.ReviewCount @(Model.ReviewCount == 1 ? "review" : "reviews"))</span>
-                        </span>
+        <!-- Subtle Breadcrumb Overlay aligned to wide navbar container -->
+        <div class="absolute top-4 inset-x-0 z-10">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+                <nav aria-label="Breadcrumb"
+                     class="inline-flex items-center text-xs text-white/90 gap-2 px-3.5 py-1.5 rounded-full bg-black/30 backdrop-blur-md border border-white/15">
+                    <a href="/" class="hover:text-white transition-colors flex items-center gap-1">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#home"></use></svg>
+                        <span>Home</span>
+                    </a>
+                    <svg class="w-3.5 h-3.5 text-white/60 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#chevron-right"></use></svg>
+                    <a href="/Chefs" class="hover:text-white transition-colors">Home Chefs</a>
+                    <svg class="w-3.5 h-3.5 text-white/60 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#chevron-right"></use></svg>
+                    <span class="text-white font-semibold truncate max-w-[180px] sm:max-w-xs">@Model.Name</span>
+                </nav>
+            </div>
+        </div>
+    </div>
+
+    <!-- 2. Profile Identity Bar (Spans same wide container as navbar) -->
+    <div class="w-full bg-[var(--color-card-bg)] border-b border-[var(--color-border)] shadow-[var(--sofra-card-shadow)]">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6 pt-0">
+            <div class="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+                <!-- Left: Overlapped Avatar + Badges + Serif Title + Location -->
+                <div class="flex flex-col sm:flex-row items-start sm:items-end gap-5">
+                    <!-- Overlapped Circular Avatar -->
+                    <div class="-mt-14 sm:-mt-16 relative z-10 shrink-0">
+                        <img src="@avatarUrl"
+                             alt="@Model.Name Profile Photo"
+                             class="w-28 h-28 sm:w-32 sm:h-32 rounded-full object-cover ring-4 ring-[var(--color-card-bg)] shadow-xl bg-[var(--color-card-bg)]" />
                     </div>
-                    <h1 class="text-2xl sm:text-3xl font-bold text-[var(--color-text)]">@Model.Name</h1>
-                    <p class="text-xs sm:text-sm text-[var(--color-text-muted)] flex items-center justify-center sm:justify-start gap-1.5">
-                        <svg class="w-4 h-4 text-[var(--color-primary)] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#map-pin"></use></svg>
-                        <span>@(Model.Address ?? "Pickup location not specified.")</span>
-                    </p>
+
+                    <div class="pt-1 sm:pt-3 space-y-2 min-w-0">
+                        <!-- Status & Trust Badges -->
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full @(Model.IsAcceptingOrders ? "bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-200 dark:border-emerald-800" : "bg-amber-50 text-amber-900 border border-amber-200 dark:bg-amber-950/70 dark:text-amber-200 dark:border-amber-800")">
+                                <span class="w-2 h-2 rounded-full @(Model.IsAcceptingOrders ? "bg-emerald-500 animate-pulse" : "bg-amber-500")"></span>
+                                <span>@(Model.IsAcceptingOrders ? "Accepting Orders" : "Currently Unavailable")</span>
+                            </span>
+
+                            <span class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)] border border-[var(--color-primary)]/20">
+                                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#check-circle-2"></use></svg>
+                                <span>Verified Kitchen</span>
+                            </span>
+
+                            @if (Model.ReviewCount > 0)
+                            {
+                                <span class="inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/70 text-amber-900 dark:text-amber-100 border border-amber-200 dark:border-amber-700 sofra-tabular">
+                                    <svg class="w-3.5 h-3.5 text-amber-500 fill-amber-500 shrink-0" viewBox="0 0 24 24"><use href="#star"></use></svg>
+                                    <span>@Model.AverageRating.ToString("0.0", inv) (@Model.ReviewCount @(Model.ReviewCount == 1 ? "review" : "reviews"))</span>
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="inline-flex items-center gap-1.5 text-[11px] font-bold px-3 py-1 rounded-full bg-[#FDF3DF] dark:bg-amber-950/60 text-[#8A5A1E] dark:text-amber-200 border border-[#F0DCBA] dark:border-amber-800/70">
+                                    <svg class="w-3.5 h-3.5 text-amber-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
+                                    <span>New Kitchen</span>
+                                </span>
+                            }
+                        </div>
+
+                        <!-- Chef / Kitchen Name in Editorial Serif -->
+                        <h1 class="sofra-serif text-2xl sm:text-3xl md:text-[34px] font-bold text-[var(--color-heading)] leading-tight">
+                            @Model.Name
+                        </h1>
+
+                        <!-- Location Line -->
+                        <p class="text-xs sm:text-sm text-[var(--color-text-muted)] flex items-center gap-1.5">
+                            <svg class="w-4 h-4 text-[var(--color-primary)] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#map-pin"></use></svg>
+                            <span>@(string.IsNullOrWhiteSpace(Model.Address) ? (Model.Area ?? "Direct kitchen pickup location shared upon confirmation") : Model.Address)</span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Right: Primary CTA + Chat Outline + Favorite Heart -->
+                <div class="flex flex-wrap items-center gap-2.5 lg:pb-1 shrink-0" x-data="{ favorited: false }">
+                    <a href="/Dishes?chefId=@Model.Id"
+                       class="inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs sm:text-[13px] font-bold tracking-wide transition-all">
+                        <span>Browse Kitchen Dishes</span>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-right"></use></svg>
+                    </a>
+
+                    <form method="post" action="/Chat/Start" class="inline">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="chefId" value="@Model.Id" />
+                        <button type="submit"
+                                class="sofra-btn-outline px-5 py-2.5 text-xs sm:text-[13px] cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#message-circle"></use></svg>
+                            <span>Chat with Chef</span>
+                        </button>
+                    </form>
+
+                    <button type="button"
+                            data-favorite-chef-id="@Model.Id"
+                            data-favorite-active="false"
+                            @@click.stop="window.toggleChefFavorite($el)"
+                            title="Save chef to favorites"
+                            aria-label="Save chef to favorites"
+                            class="w-10 h-10 rounded-full border border-[var(--color-border-input)] bg-[var(--color-card-bg)] hover:border-rose-400 text-[var(--color-text-muted)] hover:text-rose-500 flex items-center justify-center transition-all cursor-pointer shadow-2xs">
+                        <svg class="w-4 h-4" :class="favorited ? 'fill-rose-500 text-rose-500' : 'stroke-current'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#heart"></use></svg>
+                    </button>
                 </div>
             </div>
         </div>
     </div>
 
-    <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
+    <!-- 3. Main Content Area (Wide 12-Column Asymmetrical Grid) -->
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
         @if (!Model.IsAcceptingOrders)
         {
-            <div class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs sm:text-sm text-amber-900 dark:text-amber-200 font-medium text-center">
-                This chef is currently unavailable for new orders. Please check back later.
+            <div class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs sm:text-sm text-amber-900 dark:text-amber-200 font-medium flex items-center justify-center gap-2 text-center">
+                <svg class="w-4 h-4 text-amber-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#info"></use></svg>
+                <span>This chef is currently unavailable for new orders. You can still message them to inquire about pre-orders.</span>
             </div>
         }
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <!-- About / Bio -->
-            <div class="md:col-span-2 bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-8 shadow-xs space-y-4">
-                <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--color-primary)]">About This Kitchen</h2>
-                <p class="text-sm text-[var(--color-text)] leading-relaxed">
-                    @(string.IsNullOrWhiteSpace(Model.Bio) ? "Authentic homemade meals prepared fresh to order with quality ingredients." : Model.Bio)
-                </p>
-                <div class="pt-4 border-t border-[var(--color-border-light)] flex flex-wrap items-center gap-3" x-data="{ favorited: false }">
-                    <a href="/Dishes?chefId=@Model.Id"
-                       class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold uppercase tracking-wider transition-colors shadow-xs">
-                        <span>Browse Kitchen Dishes</span>
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-right"></use></svg>
-                    </a>
-                    <button type="button"
-                            data-favorite-chef-id="@Model.Id"
-                            data-favorite-active="false"
-                            @@click.stop="window.toggleChefFavorite($el)"
-                            class="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-[var(--color-border)] hover:border-rose-400 text-[var(--color-text)] hover:text-rose-500 text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer">
-                        <svg class="w-4 h-4" :class="favorited ? 'fill-rose-500 text-rose-500' : 'stroke-current'" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#heart"></use></svg>
-                        <span x-text="favorited ? 'Favorited' : 'Save Chef'">Save Chef</span>
-                    </button>
-                    <form method="post" action="/Chat/Start" class="inline">
-                        @Html.AntiForgeryToken()
-                        <input type="hidden" name="chefId" value="@Model.Id" />
-                        <button type="submit"
-                                class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border-2 border-[var(--color-primary)] text-[var(--color-primary)] hover:bg-[var(--color-primary)] hover:text-white text-xs font-bold uppercase tracking-wider transition-colors cursor-pointer">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#message-circle"></use></svg>
-                            <span>Chat with Chef</span>
-                        </button>
-                    </form>
-                    <a href="/Chefs"
-                       class="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[var(--color-border)] hover:border-[var(--color-primary)] text-[var(--color-text)] text-xs font-bold uppercase tracking-wider transition-colors">
-                        <span>All Home Chefs</span>
-                    </a>
-                </div>
-            </div>
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <!-- LEFT COLUMN (8 of 12): About, Signature Dishes, Customer Feedback -->
+            <div class="lg:col-span-8 space-y-6">
 
-            <!-- Working Hours -->
-            <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 shadow-xs space-y-4">
-                <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--color-primary)] flex items-center gap-1.5">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
-                    <span>Working Hours</span>
-                </h2>
-                @if (Model.WorkingHours != null && Model.WorkingHours.Any())
-                {
-                    <ul class="space-y-2 text-xs text-[var(--color-text)]">
-                        @foreach (var hours in Model.WorkingHours)
-                        {
-                            <li class="p-2.5 rounded-xl bg-[var(--color-surface-subtle)] border border-[var(--color-border-light)] font-medium">
-                                @hours
-                            </li>
-                        }
-                    </ul>
-                }
-                else
-                {
-                    <p class="text-xs text-[var(--color-text-muted)]">Working hours not specified yet.</p>
-                }
-            </div>
-        </div>
+                <!-- About This Kitchen + Specialty Tags -->
+                <section class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-8 space-y-4">
+                    <span class="sofra-eyebrow block">About This Kitchen</span>
+                    <p class="text-sm sm:text-[15px] text-[var(--color-text)] leading-relaxed">
+                        @(string.IsNullOrWhiteSpace(Model.Bio)
+                            ? "Authentic homemade meals prepared fresh to order with quality ingredients and family-treasured recipes."
+                            : Model.Bio)
+                    </p>
 
-        <!-- Customer Reviews Section -->
-        <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-8 shadow-xs space-y-5">
-            <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-light)] pb-4">
-                <div>
-                    <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--color-primary)]">Customer Feedback</h2>
-                    <p class="text-lg font-bold text-[var(--color-text)] mt-0.5">Verified Kitchen Reviews (@Model.ReviewCount)</p>
-                </div>
-                @if (Model.ReviewCount > 0)
-                {
-                    <div class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-xs font-bold text-amber-900 dark:text-amber-100">
-                        <svg class="w-4 h-4 text-amber-500 fill-amber-500" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                        <span>@Model.AverageRating.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) / 5.0</span>
-                    </div>
-                }
-            </div>
-
-            @if (Model.Reviews != null && Model.Reviews.Any())
-            {
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    @foreach (var r in Model.Reviews)
+                    @if (Model.SpecialtyTags.Any())
                     {
-                        <div class="p-4 rounded-2xl bg-[var(--color-surface-subtle)] border border-[var(--color-border-light)] space-y-2.5">
-                            <div class="flex items-center justify-between gap-2">
-                                <span class="text-xs font-bold text-[var(--color-text)]">@r.CustomerName</span>
-                                <span class="text-[11px] text-[var(--color-text-muted)]">@r.CreatedAt.ToString("MMM d, yyyy", System.Globalization.CultureInfo.InvariantCulture)</span>
-                            </div>
-                            <div class="flex items-center gap-0.5 text-amber-500">
-                                @for (int s = 1; s <= 5; s++)
-                                {
-                                    <svg class="w-3.5 h-3.5 @(s <= r.Rating ? "fill-amber-500 text-amber-500" : "text-neutral-300 dark:text-neutral-700")" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                                }
-                            </div>
-                            @if (!string.IsNullOrWhiteSpace(r.Comment))
+                        <div class="flex flex-wrap items-center gap-2 pt-2">
+                            @foreach (var tag in Model.SpecialtyTags)
                             {
-                                <p class="text-xs text-[var(--color-text)] leading-relaxed">@r.Comment</p>
+                                <span class="inline-flex items-center px-3.5 py-1.5 rounded-full text-xs font-semibold bg-[var(--color-surface-subtle)] text-[var(--color-heading)] border border-[var(--color-border-light)]">
+                                    @tag
+                                </span>
                             }
                         </div>
                     }
+                </section>
+
+                <!-- Chef's Signature Dishes Preview -->
+                <section class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-8 space-y-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <div class="space-y-1.5">
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-widest bg-[var(--color-primary)] text-white">
+                                Signature Menu
+                            </span>
+                            <h2 class="sofra-serif text-xl sm:text-2xl font-bold text-[var(--color-heading)]">
+                                Chef's Signature Dishes
+                            </h2>
+                        </div>
+
+                        @if (Model.TotalDishCount > 0)
+                        {
+                            <a href="/Dishes?chefId=@Model.Id"
+                               class="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[var(--color-primary)] hover:underline">
+                                <span>View All (@Model.TotalDishCount)</span>
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-right"></use></svg>
+                            </a>
+                        }
+                    </div>
+
+                    @if (Model.SignatureDishes.Any())
+                    {
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                            @foreach (var dish in Model.SignatureDishes)
+                            {
+                                <a asp-controller="Dishes" asp-action="Details" asp-route-id="@dish.Id"
+                                   class="group block rounded-2xl bg-[var(--color-surface-subtle)]/70 border border-[var(--color-border-light)] hover:border-[var(--color-primary)]/40 overflow-hidden transition-all duration-200 hover:-translate-y-1 hover:shadow-md">
+                                    <div class="relative aspect-[4/3] w-full overflow-hidden bg-[var(--color-surface-subtle)]">
+                                        <img src="@dish.ImageUrl"
+                                             alt="@dish.Name"
+                                             loading="lazy"
+                                             class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                                        @if (!dish.IsAvailable)
+                                        {
+                                            <span class="absolute top-2.5 end-2.5 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase bg-black/65 text-white backdrop-blur-xs">
+                                                Sold Out
+                                            </span>
+                                        }
+                                    </div>
+                                    <div class="p-3.5 space-y-1">
+                                        <h3 class="text-sm font-bold text-[var(--color-heading)] group-hover:text-[var(--color-primary)] transition-colors line-clamp-1">
+                                            @dish.Name
+                                        </h3>
+                                        <div class="flex items-center justify-between gap-2">
+                                            <span class="text-xs font-bold text-[var(--color-primary)] sofra-tabular">
+                                                @dish.Price.ToString("N0", inv) EGP
+                                            </span>
+                                            @if (!string.IsNullOrWhiteSpace(dish.CategoryName))
+                                            {
+                                                <span class="text-[11px] text-[var(--color-text-muted)] truncate">@dish.CategoryName</span>
+                                            }
+                                        </div>
+                                    </div>
+                                </a>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="rounded-2xl bg-[var(--color-surface-subtle)] border border-[var(--color-border-light)] p-6 text-center space-y-2">
+                            <p class="text-sm font-semibold text-[var(--color-heading)]">Menu dishes are being prepared</p>
+                            <p class="text-xs text-[var(--color-text-muted)]">Message this chef directly to ask about today's homemade specials.</p>
+                        </div>
+                    }
+                </section>
+
+                <!-- Customer Feedback Section -->
+                <section class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-8 space-y-5">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border-light)] pb-4">
+                        <div>
+                            <span class="sofra-eyebrow block">Customer Feedback</span>
+                            <h2 class="sofra-serif text-xl sm:text-2xl font-bold text-[var(--color-heading)] mt-1">
+                                Verified Kitchen Reviews
+                                @if (Model.ReviewCount > 0)
+                                {
+                                    <span class="text-base font-sans font-semibold text-[var(--color-text-muted)] ms-1 sofra-tabular">(@Model.ReviewCount)</span>
+                                }
+                            </h2>
+                        </div>
+
+                        @if (Model.ReviewCount > 0)
+                        {
+                            <div class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-xs font-bold text-amber-900 dark:text-amber-100 sofra-tabular">
+                                <svg class="w-4 h-4 text-amber-500 fill-amber-500" viewBox="0 0 24 24"><use href="#star"></use></svg>
+                                <span>@Model.AverageRating.ToString("0.0", inv) / 5.0</span>
+                            </div>
+                        }
+                    </div>
+
+                    @if (Model.Reviews != null && Model.Reviews.Any())
+                    {
+                        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            @foreach (var r in Model.Reviews)
+                            {
+                                <div class="p-4 rounded-2xl bg-[var(--color-surface-subtle)] border border-[var(--color-border-light)] space-y-2.5">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-xs font-bold text-[var(--color-heading)]">@r.CustomerName</span>
+                                        <span class="text-[11px] text-[var(--color-text-muted)]">@r.CreatedAt.ToString("MMM d, yyyy", inv)</span>
+                                    </div>
+                                    <div class="flex items-center gap-0.5 text-amber-500">
+                                        @for (int s = 1; s <= 5; s++)
+                                        {
+                                            <svg class="w-3.5 h-3.5 @(s <= r.Rating ? "fill-amber-500 text-amber-500" : "text-neutral-300 dark:text-neutral-700")" viewBox="0 0 24 24"><use href="#star"></use></svg>
+                                        }
+                                    </div>
+                                    @if (!string.IsNullOrWhiteSpace(r.Comment))
+                                    {
+                                        <p class="text-xs sm:text-[13px] text-[var(--color-text)] leading-relaxed">@r.Comment</p>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                    else
+                    {
+                        <!-- Warm Centered Empty State -->
+                        <div class="py-8 px-4 flex flex-col items-center justify-center text-center space-y-3">
+                            <div class="w-12 h-12 rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center">
+                                <svg class="w-5 h-5 fill-amber-500/80 text-amber-500" viewBox="0 0 24 24"><use href="#star"></use></svg>
+                            </div>
+                            <div class="space-y-1">
+                                <p class="text-base font-bold text-[var(--color-heading)]">No reviews yet — be the first!</p>
+                                <p class="text-xs sm:text-sm text-[var(--color-text-muted)]">Order a dish to share your experience.</p>
+                            </div>
+                        </div>
+                    }
+                </section>
+            </div>
+
+            <!-- RIGHT COLUMN (4 of 12): Sticky Kitchen Details Sidebar -->
+            <aside class="lg:col-span-4 lg:sticky lg:top-24 space-y-5">
+                <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-7 space-y-5">
+                    <div class="flex items-center justify-between gap-2 pb-3 border-b border-[var(--color-border-light)]">
+                        <span class="sofra-eyebrow">Kitchen Details</span>
+                        <span class="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#shield-check"></use></svg>
+                            <span>Vetted Home Kitchen</span>
+                        </span>
+                    </div>
+
+                    <div class="space-y-4">
+                        <!-- Address -->
+                        <div class="flex items-start gap-3.5">
+                            <div class="w-9 h-9 rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center shrink-0 mt-0.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#map-pin"></use></svg>
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Address</p>
+                                <p class="text-sm font-semibold text-[var(--color-heading)] mt-0.5 leading-snug">
+                                    @(string.IsNullOrWhiteSpace(Model.Address) ? "Confirmed upon order acceptance" : Model.Address)
+                                </p>
+                            </div>
+                        </div>
+
+                        <!-- Pickup Area & Fulfillment -->
+                        <div class="flex items-start gap-3.5">
+                            <div class="w-9 h-9 rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center shrink-0 mt-0.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#shopping-bag"></use></svg>
+                            </div>
+                            <div class="min-w-0">
+                                <p class="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Pickup &amp; Area</p>
+                                <p class="text-sm font-semibold text-[var(--color-heading)] mt-0.5 leading-snug">
+                                    @(string.IsNullOrWhiteSpace(Model.Area) ? "Direct Kitchen Counter Pickup" : $"{Model.Area} · Direct Kitchen Pickup")
+                                </p>
+                                <p class="text-xs text-[var(--color-text-muted)] mt-0.5">Freshly cooked to order · Zero delivery markups</p>
+                            </div>
+                        </div>
+
+                        <!-- Working Hours / Friendly Pre-Order Status -->
+                        <div class="flex items-start gap-3.5">
+                            <div class="w-9 h-9 rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center shrink-0 mt-0.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <p class="text-[11px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
+                                    @(Model.WorkingHours != null && Model.WorkingHours.Any() ? "Kitchen Hours" : "Status")
+                                </p>
+                                @if (Model.WorkingHours != null && Model.WorkingHours.Any())
+                                {
+                                    <ul class="mt-2 space-y-1.5 text-xs text-[var(--color-text)]">
+                                        @foreach (var hours in Model.WorkingHours)
+                                        {
+                                            <li class="px-3 py-1.5 rounded-xl bg-[var(--color-surface-subtle)] border border-[var(--color-border-light)] font-medium sofra-tabular">
+                                                @hours
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                                else
+                                {
+                                    <p class="text-sm font-semibold text-[var(--color-heading)] mt-0.5 leading-snug">
+                                        Flexible / By Pre-Order
+                                    </p>
+                                    <p class="text-xs text-[var(--color-text-muted)] mt-0.5">
+                                        Message chef to confirm timing
+                                    </p>
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-[var(--color-border-light)]">
+                        <a href="/Chefs"
+                           class="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full border border-[var(--color-border-input)] hover:border-[var(--color-primary)] text-xs font-bold uppercase tracking-wider text-[var(--color-heading)] hover:text-[var(--color-primary)] transition-colors">
+                            <span>Explore All Home Chefs</span>
+                        </a>
+                    </div>
                 </div>
-            }
-            else
-            {
-                <p class="text-xs text-[var(--color-text-muted)] py-2">No customer reviews yet for this kitchen.</p>
-            }
+            </aside>
         </div>
     </div>
 </div>
