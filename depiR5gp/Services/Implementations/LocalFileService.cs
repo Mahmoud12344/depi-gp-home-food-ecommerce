@@ -1,8 +1,10 @@
+using depiR5gp.Options;
 using depiR5gp.Services.Interfaces;
+using Microsoft.Extensions.Options;
 
 namespace depiR5gp.Services.Implementations;
 
-public class LocalFileService(IWebHostEnvironment env) : IFileService
+public class LocalFileService(IWebHostEnvironment env, IOptions<StorageOptions> storageOptions) : IFileService
 {
     private const string UploadsRoot = "uploads";
     private const long MaxUploadSizeBytes = 5 * 1024 * 1024; // 5 MB
@@ -11,6 +13,12 @@ public class LocalFileService(IWebHostEnvironment env) : IFileService
     {
         ".jpg", ".jpeg", ".png", ".webp", ".pdf"
     };
+
+    private string ResolveUploadsBasePath() =>
+        Path.GetFullPath(storageOptions.Value.ResolveUploadsPath(env));
+
+    private static string WithTrailingSeparator(string path) =>
+        path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
 
     public async Task<string> SaveAsync(IFormFile file, string folder, string? fileLabel = null)
     {
@@ -31,9 +39,11 @@ public class LocalFileService(IWebHostEnvironment env) : IFileService
         }
 
         string safeFolder = folder.Trim().Trim('/', '\\');
-        string physicalFolder = Path.GetFullPath(Path.Combine(env.WebRootPath, UploadsRoot, safeFolder));
-        string uploadsBasePath = Path.GetFullPath(Path.Combine(env.WebRootPath, UploadsRoot));
-        if (!physicalFolder.StartsWith(uploadsBasePath, StringComparison.Ordinal))
+        string uploadsBasePath = ResolveUploadsBasePath();
+        string uploadsBaseWithSep = WithTrailingSeparator(uploadsBasePath);
+        string physicalFolder = Path.GetFullPath(Path.Combine(uploadsBasePath, safeFolder));
+        if (!string.Equals(physicalFolder, uploadsBasePath, StringComparison.Ordinal)
+            && !physicalFolder.StartsWith(uploadsBaseWithSep, StringComparison.Ordinal))
         {
             throw new InvalidOperationException("Invalid upload folder.");
         }
@@ -55,12 +65,17 @@ public class LocalFileService(IWebHostEnvironment env) : IFileService
         if (string.IsNullOrWhiteSpace(fileUrl))
             return Task.CompletedTask;
 
-        string relativePath = fileUrl.TrimStart('/').Replace('/', Path.DirectorySeparatorChar);
-        string fullPath = Path.GetFullPath(Path.Combine(env.WebRootPath, relativePath));
-        string uploadsRootPath = Path.GetFullPath(Path.Combine(env.WebRootPath, UploadsRoot)) + Path.DirectorySeparatorChar;
+        string trimmed = fileUrl.Trim().TrimStart('/');
+        if (!trimmed.StartsWith(UploadsRoot + "/", StringComparison.OrdinalIgnoreCase))
+            return Task.CompletedTask;
 
-        // Safety: only delete files inside wwwroot/uploads/ (never delete app static icons/assets)
-        if (fullPath.StartsWith(uploadsRootPath, StringComparison.Ordinal) && File.Exists(fullPath))
+        string subPath = trimmed[(UploadsRoot.Length + 1)..].Replace('/', Path.DirectorySeparatorChar);
+        string uploadsBasePath = ResolveUploadsBasePath();
+        string uploadsBaseWithSep = WithTrailingSeparator(uploadsBasePath);
+        string fullPath = Path.GetFullPath(Path.Combine(uploadsBasePath, subPath));
+
+        // Safety: only delete files inside the resolved uploads root (never delete app static icons/assets)
+        if (fullPath.StartsWith(uploadsBaseWithSep, StringComparison.Ordinal) && File.Exists(fullPath))
         {
             File.Delete(fullPath);
         }

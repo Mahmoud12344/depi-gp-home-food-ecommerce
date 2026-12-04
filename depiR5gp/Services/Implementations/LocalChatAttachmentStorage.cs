@@ -1,4 +1,5 @@
-﻿using depiR5gp.Services.Interfaces;
+using depiR5gp.Options;
+using depiR5gp.Services.Interfaces;
 
 namespace depiR5gp.Services.Implementations;
 
@@ -10,10 +11,7 @@ public class LocalChatAttachmentStorage : IChatAttachmentStorage
 
     public LocalChatAttachmentStorage(IConfiguration configuration, IWebHostEnvironment env)
     {
-        string? configured = configuration["Chat:StoragePath"];
-        _root = Path.GetFullPath(string.IsNullOrWhiteSpace(configured)
-            ? Path.Combine(env.ContentRootPath, "App_Data", "chat-uploads")
-            : configured);
+        _root = StorageOptions.ResolveChatStoragePath(configuration, env);
         Directory.CreateDirectory(_root);
     }
 

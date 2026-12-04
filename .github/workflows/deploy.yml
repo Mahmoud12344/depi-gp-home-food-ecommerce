@@ -9,6 +9,8 @@ env:
   AZURE_WEBAPP_NAME: 'SufraDayma'
   DOTNET_VERSION: '10.0.x'
   NODE_VERSION: '22.x'
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: '1'
 
 jobs:
   build-and-deploy:

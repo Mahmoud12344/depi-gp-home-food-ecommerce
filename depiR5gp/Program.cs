@@ -3,6 +3,7 @@ using depiR5gp.Data;
 using depiR5gp.Data.Seeding;
 using depiR5gp.Models.Users;
 using depiR5gp.Options;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using depiR5gp.Services;
@@ -12,6 +13,7 @@ using depiR5gp.Services.Interfaces;
 using depiR5gp.Hubs;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -109,7 +111,8 @@ if (!string.IsNullOrEmpty(dbServer))
 }
 
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseSqlServer(connectionBuilder.ConnectionString));
+    options.UseSqlServer(connectionBuilder.ConnectionString, sql =>
+        sql.EnableRetryOnFailure(maxRetryCount: 5, maxRetryDelay: TimeSpan.FromSeconds(10), errorNumbersToAdd: null)));
 
 builder.Services.AddIdentity<AppUser, IdentityRole<int>>(options =>
 {
@@ -146,20 +149,25 @@ builder.Services.AddScoped<depiR5gp.Repositories.Interfaces.IReviewRepository, d
 builder.Services.AddScoped<depiR5gp.Repositories.Interfaces.IConversationRepository, depiR5gp.Repositories.Implementations.ConversationRepository>();
 builder.Services.AddScoped<depiR5gp.Repositories.Interfaces.IMessageRepository, depiR5gp.Repositories.Implementations.MessageRepository>();
 builder.Services.AddScoped<depiR5gp.Repositories.Interfaces.ISupportRepository, depiR5gp.Repositories.Implementations.SupportRepository>();
-//file services
+// Persistent file storage & ASP.NET Core Data Protection keys (persists across deploys on Azure Linux /home/data)
+builder.Services.Configure<StorageOptions>(builder.Configuration.GetSection(StorageOptions.SectionName));
+var storageOptions = builder.Configuration.GetSection(StorageOptions.SectionName).Get<StorageOptions>() ?? new StorageOptions();
+var dpKeysPath = storageOptions.ResolveDataProtectionKeysPath(builder.Environment);
+Directory.CreateDirectory(dpKeysPath);
+builder.Services.AddDataProtection()
+    .SetApplicationName("SofraDayma")
+    .PersistKeysToFileSystem(new DirectoryInfo(dpKeysPath));
+
 builder.Services.AddScoped<IFileService, LocalFileService>();
 builder.Services.AddControllersWithViews();
 //chef Services
 builder.Services.AddScoped<depiR5gp.Services.Interfaces.IChefService, depiR5gp.Services.Implementations.ChefService>();
 builder.Services.AddScoped<IDishService, DishService>();
 
-// Database Seeding: Core seeders run in every environment (clean deployable baseline);
-// Demo seeders only run when Seeding:EnableDemoData=true AND the environment is Development.
+// Database Seeding: Core seeders run whenever Seeding:Enabled=true;
+// Demo seeders run when Seeding:EnableDemoData=true (default true in appsettings.Development.json, false in appsettings.json,
+// and opt-in on Azure via App Setting Seeding__EnableDemoData=true).
 builder.Services.AddSeeders(builder.Configuration);
-if (!builder.Environment.IsDevelopment())
-{
-    builder.Services.PostConfigure<depiR5gp.Data.Seeding.SeedingOptions>(o => o.EnableDemoData = false);
-}
 
 //Admin Service
 builder.Services.AddScoped<IAdminService, AdminService>();
@@ -293,7 +301,30 @@ if (!app.Environment.IsDevelopment())
 
 app.UseForwardedHeaders();
 app.UseHttpsRedirection();
+
+var resolvedUploadsPath = storageOptions.ResolveUploadsPath(app.Environment);
+Directory.CreateDirectory(resolvedUploadsPath);
+var resolvedChatPath = StorageOptions.ResolveChatStoragePath(app.Configuration, app.Environment);
+var defaultWwwrootUploads = Path.GetFullPath(Path.Combine(
+    app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot"),
+    "uploads"));
+
+app.Logger.LogInformation(
+    "Storage paths configured — Uploads: {UploadsPath}; ChatAttachments: {ChatPath}; DataProtectionKeys: {DpKeysPath}",
+    resolvedUploadsPath,
+    resolvedChatPath,
+    dpKeysPath);
+
 app.UseStaticFiles();
+if (!string.Equals(resolvedUploadsPath, defaultWwwrootUploads, StringComparison.OrdinalIgnoreCase))
+{
+    app.UseStaticFiles(new StaticFileOptions
+    {
+        FileProvider = new PhysicalFileProvider(resolvedUploadsPath),
+        RequestPath = "/uploads"
+    });
+}
+
 app.UseRouting();
 app.UseAuthentication();
 app.UseRateLimiter();
