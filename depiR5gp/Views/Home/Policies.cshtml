@@ -114,16 +114,16 @@
                         <ul class="space-y-2 text-sm text-[var(--color-text-muted)] list-disc pl-5">
                             <li><strong class="text-[var(--color-text)]">Single-Kitchen Cart:</strong> Each order is prepared by one home kitchen at a time so meals stay fresh and pickup timing is accurate.</li>
                             <li><strong class="text-[var(--color-text)]">Pickup Only:</strong> SofraDayma operates as a direct neighborhood pickup marketplace in <strong>EGP</strong> with zero delivery markups.</li>
-                            <li><strong class="text-[var(--color-text)]">ASAP vs. Scheduled Slots:</strong> ASAP orders are available only while the kitchen is currently open. Scheduled orders must fall within the chef's published weekly working hours (Cairo time).</li>
+                            <li><strong class="text-[var(--color-text)]">ASAP vs. 14-Day Scheduled Pre-Orders:</strong> ASAP orders are available while a kitchen is currently open. When a kitchen is outside working hours, you can still add dishes to your cart and schedule a pickup window during any upcoming working hours up to <strong>14 days in advance</strong> (Cairo time, including overnight shifts). Scheduled orders remain unavailable only if a chef explicitly pauses their kitchen.</li>
                         </ul>
                     </article>
 
                     <article id="cust-payments" class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
                         <h2 class="text-lg font-bold text-[var(--color-text)] mb-3">2. Payments &amp; Order Confirmation</h2>
                         <ul class="space-y-2 text-sm text-[var(--color-text-muted)] list-disc pl-5">
-                            <li><strong class="text-[var(--color-text)]">Cash on Pickup:</strong> Sent directly to the kitchen for chef acceptance upon checkout.</li>
-                            <li><strong class="text-[var(--color-text)]">Card via Stripe Checkout:</strong> Your order is held briefly until Stripe confirms payment, after which the chef is notified to review and accept your order.</li>
-                            <li><strong class="text-[var(--color-text)]">Chef Acceptance Required:</strong> Every order enters <em>Pending</em> until the chef explicitly accepts it; if a chef cannot fulfill it, they may reject it before preparation begins.</li>
+                            <li><strong class="text-[var(--color-text)]">Cash on Pickup:</strong> Enters <em>Pending</em> immediately and is paid directly at the kitchen counter upon pickup.</li>
+                            <li><strong class="text-[var(--color-text)]">Card Payment Hold (Manual Capture via Stripe):</strong> Your card is <strong>authorized and held</strong> (<em>Authorized</em>) rather than charged immediately at checkout. Funds are captured (<em>Paid</em>) only after the chef explicitly accepts your order within Stripe's <strong>7-day authorization window</strong>.</li>
+                            <li><strong class="text-[var(--color-text)]">Chef Acceptance &amp; Hold Expiration:</strong> Every order remains <em>Pending</em> until accepted. If a chef rejects an order—or does not accept before the 7-day Stripe hold window lapses—the order closes (<em>Rejected</em> / <em>Expired</em>) and the authorization hold is released automatically.</li>
                         </ul>
                     </article>
 
@@ -140,7 +140,9 @@
                             </div>
                         </div>
                         <ul class="space-y-2 text-sm text-[var(--color-text-muted)] list-disc pl-5">
-                            <li><strong class="text-[var(--color-text)]">Card Refunds (Admin Reviewed):</strong> When you cancel a paid Card order—or if the chef or platform rejects it—a refund request is automatically queued for Admin review (target window: <strong>@Model.RefundWindowHours hours</strong>) and returned to your original payment method via Stripe upon approval.</li>
+                            <li><strong class="text-[var(--color-text)]">Instant Hold Release (Pending Card Orders):</strong> If you cancel—or the chef rejects or the 7-day hold expires—while your Card payment is held (<em>Authorized</em>), the Stripe authorization is canceled immediately with zero fees and no charge to your card (<em>Released</em>).</li>
+                            <li><strong class="text-[var(--color-text)]">Automatic Card Refund (Accepted Before Cooking):</strong> If an already captured Card order (<em>Accepted</em>) is cancelled or rejected before preparation starts, SofraDayma immediately issues a <strong>100% automatic Stripe refund</strong> back to your original card (<em>Refunded</em>).</li>
+                            <li><strong class="text-[var(--color-text)]">Admin Fallback Review:</strong> Requests enter the Admin queue (`/Admin/Refunds`, target window: <strong>@Model.RefundWindowHours hours</strong>) only as an automatic fallback if Stripe encounters a transient error or for post-preparation support disputes.</li>
                             <li><strong class="text-[var(--color-text)]">Cash Orders:</strong> Cancelled or rejected Cash orders are voided immediately with no charge.</li>
                         </ul>
                     </article>
@@ -148,9 +150,9 @@
                     <article id="cust-loyalty" class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
                         <h2 class="text-lg font-bold text-[var(--color-text)] mb-3">4. Loyalty Points Policy</h2>
                         <ul class="space-y-2 text-sm text-[var(--color-text-muted)] list-disc pl-5">
-                            <li><strong class="text-[var(--color-text)]">Earning Points:</strong> Earn <strong>1 point per @Model.EgpPerPointEarned EGP</strong> spent on the net paid total—awarded on Stripe payment confirmation for Card orders, or upon pickup completion for Cash orders.</li>
+                            <li><strong class="text-[var(--color-text)]">Earning Points:</strong> Earn <strong>1 point per @Model.EgpPerPointEarned EGP</strong> spent on the net paid total—awarded once Card payment is <strong>captured on chef acceptance</strong>, or upon pickup completion for Cash orders.</li>
                             <li><strong class="text-[var(--color-text)]">Redeeming Points:</strong> Each point is worth <strong>@Model.EgpValuePerPoint.ToString("0.00") EGP</strong> at checkout, covering up to <strong>@Model.PointsCapPercent%</strong> of your order total.</li>
-                            <li><strong class="text-[var(--color-text)]">Refund Adjustments:</strong> If a Card order is refunded, any points earned from that order are revoked and any points you redeemed on it are returned to your balance.</li>
+                            <li><strong class="text-[var(--color-text)]">Cancellation &amp; Refund Adjustments:</strong> Redeemed points are returned to your balance whenever a held, captured, expired, or Cash order is cancelled or refunded before completion; on refunded Card orders, any earned points are also revoked.</li>
                         </ul>
                     </article>
 
@@ -221,16 +223,17 @@
                     <article id="chef-hours" class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
                         <h2 class="text-lg font-bold text-[var(--color-text)] mb-3">2. Working Hours &amp; Availability Control</h2>
                         <ul class="space-y-2 text-sm text-[var(--color-text-muted)] list-disc pl-5">
-                            <li><strong class="text-[var(--color-text)]">Weekly Schedule:</strong> You manage your own 7-day opening/closing hours in Cairo time from your Kitchen Profile.</li>
-                            <li><strong class="text-[var(--color-text)]">Manual Override:</strong> You can pause or resume new incoming orders anytime from the Chef Dashboard without changing your weekly schedule.</li>
+                            <li><strong class="text-[var(--color-text)]">Weekly Schedule &amp; Pre-Orders:</strong> You manage your 7-day opening/closing hours (including overnight shifts) in Cairo time from your Kitchen Profile. Outside active hours, customers can still place scheduled pre-orders up to <strong>14 days ahead</strong> within your published working windows.</li>
+                            <li><strong class="text-[var(--color-text)]">Manual Pause Override:</strong> Toggling your kitchen offline/paused blocks both ASAP and new scheduled pre-orders until you resume, while existing active orders remain unaffected.</li>
                         </ul>
                     </article>
 
                     <article id="chef-orders" class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
                         <h2 class="text-lg font-bold text-[var(--color-text)] mb-3">3. Required Chef Order Approvals &amp; Fulfillment</h2>
                         <ul class="space-y-2 text-sm text-[var(--color-text-muted)] list-disc pl-5">
-                            <li><strong class="text-[var(--color-text)]">Accept or Reject Incoming Orders:</strong> Every new <em>Pending</em> order requires your explicit approval to move to <em>Accepted</em>, or rejection if you cannot fulfill it (only allowed in <em>Pending</em> or <em>Accepted</em>).</li>
-                            <li><strong class="text-[var(--color-text)]">Kitchen Progression:</strong> Advance accepted orders through <strong>Preparing → Ready</strong> so customers know when to arrive for pickup.</li>
+                            <li><strong class="text-[var(--color-text)]">Accept &amp; Capture (7-Day Hold Window):</strong> Every new <em>Pending</em> Card order arrives with funds authorized and held. Clicking <strong>Accept</strong> within <strong>7 days</strong> of placement captures the payment in Stripe and confirms the order; if unaccepted past 7 days, Stripe expires the hold automatically.</li>
+                            <li><strong class="text-[var(--color-text)]">Reject Before Cooking:</strong> You may decline unstarted orders (<em>Pending</em> or <em>Accepted</em>). Rejecting immediately releases the customer's held Card authorization or issues a full automatic Stripe refund—no manual Admin action needed.</li>
+                            <li><strong class="text-[var(--color-text)]">Kitchen Progression:</strong> Advance accepted orders through <strong>Preparing → Ready</strong> so customers know when to arrive for their ASAP or scheduled pickup window.</li>
                             <li><strong class="text-[var(--color-text)]">6-Hour Force Complete:</strong> If a customer does not confirm pickup on a <em>Ready</em> order after <strong>6 hours</strong>, you can mark it <em>Completed</em> directly from your Live Orders queue.</li>
                         </ul>
                     </article>
@@ -256,7 +259,7 @@
                     <article id="chef-suspension" class="rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-6">
                         <h2 class="text-lg font-bold text-[var(--color-text)] mb-3">6. Account Suspension &amp; Active-Order Protection</h2>
                         <ul class="space-y-2 text-sm text-[var(--color-text-muted)] list-disc pl-5">
-                            <li><strong class="text-[var(--color-text)]">Immediate Cleanup:</strong> If a kitchen is suspended by Admin, new orders are blocked immediately and any unstarted (<em>Pending</em> / <em>Accepted</em>) orders are auto-rejected (with Card refunds queued).</li>
+                            <li><strong class="text-[var(--color-text)]">Immediate Cleanup:</strong> If a kitchen is suspended by Admin, new orders are blocked immediately and any unstarted (<em>Pending</em> / <em>Accepted</em>) orders are auto-rejected with Card refund requests queued.</li>
                             <li><strong class="text-[var(--color-text)]">In-Flight Order Grace (SuspensionPending):</strong> If meals are already <em>Preparing</em> or <em>Ready</em>, kitchen dashboard access remains open solely to finish those active orders before the full lock completes.</li>
                         </ul>
                     </article>
@@ -289,8 +292,8 @@
                         <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">Customer Trust</span>
                     </div>
                     <ul class="space-y-2.5 text-sm text-[var(--color-text-muted)] list-disc pl-5">
-                        <li><strong class="text-[var(--color-text)]">Card Refund Queue Approval:</strong> Admin reviews all refund requests triggered by customer cancellations or chef/system rejections (target window: <strong>@Model.RefundWindowHours hours</strong>).</li>
-                        <li><strong class="text-[var(--color-text)]">Automated Ledger Integrity:</strong> Approving a Stripe refund automatically reverses unearned loyalty points and restores any redeemed points to the customer's account.</li>
+                        <li><strong class="text-[var(--color-text)]">Automated Release/Refund &amp; Fallback Queue:</strong> Unstarted cancellations and chef rejections automatically release held authorizations (<em>AutoReleased</em>) or issue instant Stripe refunds (<em>AutoApproved</em>) with audit records logged in `/Admin/Refunds`. Admin manual review (target window: <strong>@Model.RefundWindowHours hours</strong>) handles transient Stripe fallback cases and post-preparation disputes.</li>
+                        <li><strong class="text-[var(--color-text)]">Automated Ledger Integrity:</strong> Hold releases, expirations, and Stripe refunds automatically revoke unearned loyalty points (when applicable) and return redeemed points to the customer's balance.</li>
                         <li><strong class="text-[var(--color-text)]">Review Moderation:</strong> Admin moderates verified buyer reviews to prevent abuse, impersonation, or off-topic content while preserving authentic kitchen ratings.</li>
                         <li><strong class="text-[var(--color-text)]">Customer Account Moderation:</strong> Admin may suspend accounts for repeated fraudulent cancellations or policy violations.</li>
                     </ul>

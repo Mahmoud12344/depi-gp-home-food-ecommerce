@@ -35,7 +35,13 @@ public class PlatformSettingsSeeder : ISeeder
                 new Faq
                 {
                     Question = "[Ordering & Pickup] How does domestic kitchen counter pickup work?",
-                    Answer = "Customers place an order online and receive the neighborhood pickup zone. Upon confirmation, the chef shares the exact pickup address and target pickup window for hot handover.",
+                    Answer = "Customers place an order online and pick up directly at the kitchen's neighborhood pickup counter in EGP with zero delivery fees. Once accepted, your order moves through Preparing and Ready with live notifications.",
+                    UpdatedAt = now
+                },
+                new Faq
+                {
+                    Question = "[Pre-Orders & Payment Holds] Can I order when a chef is outside working hours, and when is my card charged?",
+                    Answer = "Yes! Even when a kitchen is closed for immediate ASAP pickup, you can add dishes to your cart and schedule a pickup window during the chef's upcoming working hours up to 14 days ahead (unless the chef manually paused orders). For Card orders, Stripe authorizes and holds funds without charging until the chef accepts your order within Stripe's 7-day hold window.",
                     UpdatedAt = now
                 },
                 new Faq
@@ -46,8 +52,8 @@ public class PlatformSettingsSeeder : ISeeder
                 },
                 new Faq
                 {
-                    Question = "[Payments & Refunds] Can I cancel an order and get a 100% refund?",
-                    Answer = "Yes. Orders cancelled while still in Pending status (before kitchen preparation starts) receive a 100% full refund with zero cancellation fees.",
+                    Question = "[Payments & Refunds] Can I cancel an order or get a refund if the chef declines?",
+                    Answer = "Yes. Orders in Pending or Accepted status (before preparation starts) can be cancelled for free, and chefs may also decline before cooking. If your Card payment is still held, the authorization is released automatically with zero charge; if already captured after acceptance, a 100% automatic Stripe refund is issued immediately.",
                     UpdatedAt = now
                 });
             await context.DbContext.SaveChangesAsync(context.CancellationToken);
