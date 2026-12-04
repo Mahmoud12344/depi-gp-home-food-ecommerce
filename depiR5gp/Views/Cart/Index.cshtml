@@ -37,6 +37,19 @@
                     </form>
                 </div>
 
+                @if (Model.IsPreOrderOnly)
+                {
+                    <div class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-3">
+                        <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
+                        <div>
+                            <p class="font-bold">Scheduled Pre-Order Mode — @(Model.KitchenName ?? "This kitchen") is currently outside working hours</p>
+                            <p class="mt-0.5 opacity-90">
+                                You can still place your order now and pick any upcoming working-hours slot (up to 14 days ahead) at Checkout@(string.IsNullOrWhiteSpace(Model.NextOpenSlotLabel) ? "." : $". Next opening: {Model.NextOpenSlotLabel}.") Card payments are authorized &amp; held safely until the chef accepts.
+                            </p>
+                        </div>
+                    </div>
+                }
+
                 <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl overflow-hidden shadow-xs">
                     <div class="hidden sm:grid grid-cols-12 gap-4 p-5 text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
                         <div class="col-span-6">Product</div><div class="col-span-3 text-center">Quantity</div><div class="col-span-3 text-end">Total</div>

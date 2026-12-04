@@ -63,6 +63,15 @@ public class StripePaymentService : IStripePaymentService
             CustomerEmail = string.IsNullOrWhiteSpace(customerEmail) ? null : customerEmail.Trim(),
             ClientReferenceId = order.Id.ToString(),
             ExpiresAt = DateTime.UtcNow.AddMinutes(30),
+            PaymentIntentData = new SessionPaymentIntentDataOptions
+            {
+                CaptureMethod = "manual",
+                Metadata = new Dictionary<string, string>
+                {
+                    ["order_id"] = order.Id.ToString(),
+                    ["order_reference"] = order.Reference
+                }
+            },
             Metadata = new Dictionary<string, string>
             {
                 ["order_id"] = order.Id.ToString(),
@@ -97,9 +106,19 @@ public class StripePaymentService : IStripePaymentService
         int expectedOrderId,
         CancellationToken cancellationToken = default)
     {
+        var (isAuthorizedOrPaid, isCaptured, paymentIntentId, verifiedSessionId) =
+            await VerifyCheckoutSessionStatusAsync(sessionId, expectedOrderId, cancellationToken);
+        return (isAuthorizedOrPaid && isCaptured, paymentIntentId, verifiedSessionId);
+    }
+
+    public async Task<(bool IsAuthorizedOrPaid, bool IsCaptured, string? PaymentIntentId, string? SessionId)> VerifyCheckoutSessionStatusAsync(
+        string sessionId,
+        int expectedOrderId,
+        CancellationToken cancellationToken = default)
+    {
         if (string.IsNullOrWhiteSpace(sessionId))
         {
-            return (false, null, null);
+            return (false, false, null, null);
         }
 
         try
@@ -119,15 +138,131 @@ public class StripePaymentService : IStripePaymentService
 
             if (sessionOrderId != expectedOrderId)
             {
-                return (false, null, null);
+                return (false, false, null, null);
             }
 
-            bool isPaid = string.Equals(session.PaymentStatus, "paid", StringComparison.OrdinalIgnoreCase);
-            return (isPaid, session.PaymentIntentId, session.Id);
+            if (!string.IsNullOrWhiteSpace(session.PaymentIntentId))
+            {
+                var piService = new PaymentIntentService(_stripeClient);
+                var paymentIntent = await piService.GetAsync(session.PaymentIntentId, cancellationToken: cancellationToken);
+
+                if (string.Equals(paymentIntent.Status, "requires_capture", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (true, false, paymentIntent.Id, session.Id);
+                }
+
+                if (string.Equals(paymentIntent.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+                {
+                    return (true, true, paymentIntent.Id, session.Id);
+                }
+            }
+
+            if (string.Equals(session.PaymentStatus, "paid", StringComparison.OrdinalIgnoreCase))
+            {
+                return (true, true, session.PaymentIntentId, session.Id);
+            }
+
+            return (false, false, null, null);
         }
         catch (StripeException)
         {
-            return (false, null, null);
+            return (false, false, null, null);
+        }
+    }
+
+    private async Task<(bool Success, string? PaymentIntentId, string? ErrorMessage)> ResolvePaymentIntentIdAsync(
+        string stripePaymentReference,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(stripePaymentReference))
+        {
+            return (false, null, "Missing Stripe payment reference on order.");
+        }
+
+        string paymentIntentId = stripePaymentReference.Trim();
+        if (paymentIntentId.StartsWith("cs_", StringComparison.OrdinalIgnoreCase))
+        {
+            var sessionService = new SessionService(_stripeClient);
+            var session = await sessionService.GetAsync(paymentIntentId, cancellationToken: cancellationToken);
+            if (string.IsNullOrWhiteSpace(session.PaymentIntentId))
+            {
+                return (false, null, $"Checkout session {paymentIntentId} has no PaymentIntentId.");
+            }
+            paymentIntentId = session.PaymentIntentId;
+        }
+
+        return (true, paymentIntentId, null);
+    }
+
+    public async Task<(bool Success, string? PaymentIntentId, string? ErrorMessage)> CapturePaymentIntentAsync(
+        string stripePaymentReference,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var resolved = await ResolvePaymentIntentIdAsync(stripePaymentReference, cancellationToken);
+            if (!resolved.Success || string.IsNullOrWhiteSpace(resolved.PaymentIntentId))
+            {
+                return (false, null, resolved.ErrorMessage);
+            }
+
+            var piService = new PaymentIntentService(_stripeClient);
+            var pi = await piService.GetAsync(resolved.PaymentIntentId, cancellationToken: cancellationToken);
+
+            if (string.Equals(pi.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+            {
+                return (true, pi.Id, null);
+            }
+
+            if (!string.Equals(pi.Status, "requires_capture", StringComparison.OrdinalIgnoreCase))
+            {
+                return (false, pi.Id, $"Held authorization is no longer capturable (status: {pi.Status}).");
+            }
+
+            var captured = await piService.CaptureAsync(pi.Id, cancellationToken: cancellationToken);
+            return (true, captured.Id, null);
+        }
+        catch (StripeException ex)
+        {
+            return (false, null, ex.StripeError?.Message ?? ex.Message);
+        }
+    }
+
+    public async Task<(bool Success, string? PaymentIntentId, string? ErrorMessage)> CancelPaymentIntentAsync(
+        string stripePaymentReference,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var resolved = await ResolvePaymentIntentIdAsync(stripePaymentReference, cancellationToken);
+            if (!resolved.Success || string.IsNullOrWhiteSpace(resolved.PaymentIntentId))
+            {
+                return (false, null, resolved.ErrorMessage);
+            }
+
+            var piService = new PaymentIntentService(_stripeClient);
+            var pi = await piService.GetAsync(resolved.PaymentIntentId, cancellationToken: cancellationToken);
+
+            if (string.Equals(pi.Status, "canceled", StringComparison.OrdinalIgnoreCase))
+            {
+                return (true, pi.Id, null);
+            }
+
+            if (string.Equals(pi.Status, "succeeded", StringComparison.OrdinalIgnoreCase))
+            {
+                return (false, pi.Id, "Payment has already been captured and must be refunded.");
+            }
+
+            var canceled = await piService.CancelAsync(pi.Id, new PaymentIntentCancelOptions
+            {
+                CancellationReason = "requested_by_customer"
+            }, cancellationToken: cancellationToken);
+
+            return (true, canceled.Id, null);
+        }
+        catch (StripeException ex)
+        {
+            return (false, null, ex.StripeError?.Message ?? ex.Message);
         }
     }
 
@@ -136,30 +271,19 @@ public class StripePaymentService : IStripePaymentService
         decimal amount,
         CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(stripePaymentReference))
-        {
-            return (false, null, "Missing Stripe payment reference on order.");
-        }
-
         try
         {
-            string paymentIntentId = stripePaymentReference.Trim();
-            if (paymentIntentId.StartsWith("cs_", StringComparison.OrdinalIgnoreCase))
+            var resolved = await ResolvePaymentIntentIdAsync(stripePaymentReference, cancellationToken);
+            if (!resolved.Success || string.IsNullOrWhiteSpace(resolved.PaymentIntentId))
             {
-                var sessionService = new SessionService(_stripeClient);
-                var session = await sessionService.GetAsync(paymentIntentId, cancellationToken: cancellationToken);
-                if (string.IsNullOrWhiteSpace(session.PaymentIntentId))
-                {
-                    return (false, null, $"Checkout session {paymentIntentId} has no PaymentIntentId.");
-                }
-                paymentIntentId = session.PaymentIntentId;
+                return (false, null, resolved.ErrorMessage);
             }
 
             long amountInPiasters = (long)Math.Round(amount * 100m, MidpointRounding.AwayFromZero);
             var refundService = new RefundService(_stripeClient);
             var refund = await refundService.CreateAsync(new RefundCreateOptions
             {
-                PaymentIntent = paymentIntentId,
+                PaymentIntent = resolved.PaymentIntentId,
                 Amount = amountInPiasters > 0 ? amountInPiasters : null
             }, cancellationToken: cancellationToken);
 

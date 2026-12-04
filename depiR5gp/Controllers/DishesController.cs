@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using depiR5gp.Data;
+using depiR5gp.Models.Chefs;
 using depiR5gp.Models.Menu;
 using depiR5gp.Models.ReviewsLoyalty;
 using depiR5gp.Models.Users;
@@ -27,6 +28,8 @@ public class DishesController(ApplicationDbContext context, UserManager<AppUser>
             .Include(d => d.Cuisine)
             .Include(d => d.ChefProfile)
                 .ThenInclude(c => c.User)
+            .Include(d => d.ChefProfile)
+                .ThenInclude(c => c.WorkingHours)
             .SingleOrDefaultAsync(d => d.Id == id
                                     && !d.IsArchived
                                     && d.ChefProfile.Status == "Approved"
@@ -107,10 +110,19 @@ public class DishesController(ApplicationDbContext context, UserManager<AppUser>
         AppUser? user = await userManager.GetUserAsync(User);
         bool isFavorite = user is not null && await context.Favorites.AnyAsync(favorite => favorite.UserId == user.Id && favorite.DishId == id);
 
+        bool isKitchenOpenNow = ChefAvailabilityHelper.IsOpenForAsap(dish.ChefProfile);
+        bool canPreOrder = !isKitchenOpenNow && ChefAvailabilityHelper.CanSchedulePreOrder(dish.ChefProfile);
+        bool canOrder = dish.IsAvailable && ChefAvailabilityHelper.CanAcceptAnyOrder(dish.ChefProfile);
+        string? nextSlotLabel = canPreOrder ? ChefAvailabilityHelper.GetNextAvailableSlotLabel(dish.ChefProfile) : null;
+
         return View(new DishDetailsVM
         {
             Dish = dish,
             IsFavorite = isFavorite,
+            IsKitchenOpenNow = isKitchenOpenNow,
+            CanPreOrder = canPreOrder,
+            CanOrder = canOrder,
+            NextAvailableSlotLabel = nextSlotLabel,
             GalleryImages = galleryImages,
             Reviews = reviews,
             AverageRating = averageRating,
@@ -137,7 +149,11 @@ public class DishesController(ApplicationDbContext context, UserManager<AppUser>
                 name = dish.Name,
                 price = dish.Price,
                 image = dish.ImageUrl,
-                isAvailable = dish.IsAvailable && dish.ChefProfile.IsAcceptingOrders,
+                isAvailable = dish.IsAvailable
+                    && dish.ChefProfile.ManualAvailabilityOverride != false
+                    && (dish.ChefProfile.ManualAvailabilityOverride == true
+                        || dish.ChefProfile.IsAcceptingOrders
+                        || dish.ChefProfile.WorkingHours.Any()),
                 isFavorite = favoriteDishIds.Contains(dish.Id)
             })
             .ToListAsync();

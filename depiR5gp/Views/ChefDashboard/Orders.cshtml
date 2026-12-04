@@ -237,6 +237,20 @@
                                     <div class="text-[11px] text-[var(--color-text-muted)] mt-0.5">
                                         @order.CreatedAt.ToString("MMM dd, HH:mm", inv) UTC
                                     </div>
+                                    <div class="mt-1.5">
+                                        @if (string.IsNullOrWhiteSpace(order.PickupSlot))
+                                        {
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100/80 text-emerald-900 dark:bg-emerald-950/60 dark:text-emerald-200 text-[10px] font-bold">
+                                                ASAP Pickup
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100/80 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 text-[10px] font-bold">
+                                                Scheduled: @order.PickupSlot
+                                            </span>
+                                        }
+                                    </div>
                                 </th>
 
                                 <td class="px-4 py-4 align-top whitespace-nowrap">
@@ -304,6 +318,27 @@
                                 <td class="px-4 py-4 align-top whitespace-nowrap">
                                     <div class="font-bold text-sm text-[var(--color-primary)]">@order.Total.ToString("N2", inv) EGP</div>
                                     <div class="text-[11px] text-[var(--color-text-muted)] mt-0.5">@order.PaymentMethod</div>
+                                    @if (string.Equals(order.PaymentMethod, "Card", StringComparison.OrdinalIgnoreCase))
+                                    {
+                                        @if (string.Equals(order.PaymentStatus, "Authorized", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <div class="mt-1 inline-flex items-center px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-950/70 dark:text-amber-200 text-[10px] font-bold">
+                                                Payment Held
+                                            </div>
+                                            @if (order.HoldExpiresAtUtc.HasValue)
+                                            {
+                                                <div class="text-[10px] text-amber-700 dark:text-amber-300 mt-0.5">
+                                                    Accept by @order.HoldExpiresAtUtc.Value.ToString("MMM dd", inv)
+                                                </div>
+                                            }
+                                        }
+                                        else if (string.Equals(order.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase))
+                                        {
+                                            <div class="mt-1 inline-flex items-center px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-900 dark:bg-emerald-950/70 dark:text-emerald-200 text-[10px] font-bold">
+                                                Paid (Captured)
+                                            </div>
+                                        }
+                                    }
                                 </td>
 
                                 <td class="px-4 py-4 align-top whitespace-nowrap">
@@ -322,7 +357,7 @@
                                                 <input type="hidden" name="nextStatus" value="Accepted" />
                                                 <button type="submit"
                                                         class="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold uppercase px-3.5 py-2 rounded-full transition-all shadow-xs cursor-pointer">
-                                                    Accept
+                                                    @(string.Equals(order.PaymentStatus, "Authorized", StringComparison.OrdinalIgnoreCase) ? "Accept & Capture" : "Accept")
                                                 </button>
                                             </form>
                                             <button type="button"

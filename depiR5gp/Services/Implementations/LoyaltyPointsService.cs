@@ -150,4 +150,31 @@ public class LoyaltyPointsService(ApplicationDbContext context) : ILoyaltyPoints
             await context.SaveChangesAsync(cancellationToken);
         }
     }
+
+    public async Task RestoreRedeemedPointsAsync(int orderId, CancellationToken cancellationToken = default)
+    {
+        var order = await context.Orders
+            .Include(o => o.User)
+            .FirstOrDefaultAsync(o => o.Id == orderId, cancellationToken);
+        if (order?.User is null) return;
+
+        var orderLedger = await context.PointsLedgers
+            .Where(p => p.OrderId == orderId)
+            .ToListAsync(cancellationToken);
+
+        int redeemedPoints = orderLedger.Where(p => p.Type == "Redeemed").Sum(p => Math.Abs(p.Points));
+        if (redeemedPoints > 0 && !orderLedger.Any(p => p.Type == "RefundReturned"))
+        {
+            order.User.PointsBalance += redeemedPoints;
+            context.PointsLedgers.Add(new PointsLedger
+            {
+                UserId = order.UserId,
+                OrderId = order.Id,
+                Points = redeemedPoints,
+                Type = "RefundReturned",
+                CreatedAt = DateTime.UtcNow
+            });
+            await context.SaveChangesAsync(cancellationToken);
+        }
+    }
 }

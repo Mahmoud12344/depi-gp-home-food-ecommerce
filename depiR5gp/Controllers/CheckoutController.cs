@@ -88,7 +88,10 @@ public class CheckoutController(
         bool asapOpen = ChefAvailabilityHelper.IsOpenForAsap(chef);
         var validSlots = BuildPickupSlotOptions(chef);
 
-        if (chef.Status != "Approved" || chef.User.Status != UserStatus.Active || validSlots.Count == 0)
+        if (chef.Status != "Approved"
+            || chef.User.Status != UserStatus.Active
+            || chef.ManualAvailabilityOverride == false
+            || validSlots.Count == 0)
         {
             ModelState.AddModelError(string.Empty, "This kitchen is currently unavailable for new orders.");
         }
@@ -197,7 +200,7 @@ public class CheckoutController(
         if (isCard)
         {
             order.AppendStatusEvent("PendingPayment", user.Id, "Card checkout started");
-            order.AppendPaymentEvent("Pending", user.Id, "Awaiting Stripe Checkout payment");
+            order.AppendPaymentEvent("Pending", user.Id, "Awaiting Stripe Checkout card authorization hold");
         }
         else
         {
@@ -219,16 +222,17 @@ public class CheckoutController(
 
         if (!isCard)
         {
+            string pickupSummary = string.IsNullOrWhiteSpace(order.PickupSlot) ? "ASAP" : order.PickupSlot;
             await notificationService.NotifyAsync(
                 cart.ChefProfile.UserId,
                 "Order",
-                $"New order #{order.Reference} ({order.Total:0.00} EGP) received from {order.CustomerName ?? "a customer"}.",
+                $"New order #{order.Reference} ({pickupSummary} · {order.Total:0.00} EGP cash) received from {order.CustomerName ?? "a customer"}.",
                 "/ChefDashboard/Orders");
 
             await notificationService.NotifyAsync(
                 user.Id,
                 "Order",
-                $"Order #{order.Reference} ({order.Total:0.00} EGP) placed! Cash due at pickup.",
+                $"Order #{order.Reference} ({order.Total:0.00} EGP) placed! Cash due at pickup ({pickupSummary}).",
                 $"/Orders/Track/{order.Id}");
         }
 
@@ -311,6 +315,8 @@ public class CheckoutController(
 
         decimal subtotal = items.Sum(i => i.LineTotal);
         var (maxPts, maxDiscount) = loyaltyPointsService.CalculateRedemption(subtotal, user.PointsBalance, settings);
+        var slotOptions = BuildPickupSlotOptions(cart.ChefProfile);
+        bool isOpenNow = ChefAvailabilityHelper.IsOpenForAsap(cart.ChefProfile);
 
         return new CheckoutPageVM
         {
@@ -318,58 +324,28 @@ public class CheckoutController(
             ChefProfileId = cart.ChefProfileId,
             KitchenName = cart.ChefProfile.KitchenName,
             KitchenAddress = cart.ChefProfile.Address ?? PickupAreas.NameOf(cart.ChefProfile.Area),
+            IsKitchenOpenNow = isOpenNow,
             CustomerName = $"{user.FirstName} {user.LastName}".Trim(),
             CustomerPhone = user.PhoneNumber ?? string.Empty,
             CustomerEmail = user.Email ?? string.Empty,
+            PickupSlot = slotOptions.FirstOrDefault()?.Value ?? "ASAP",
             Subtotal = subtotal,
             AvailablePointsBalance = user.PointsBalance,
             MaxRedeemablePoints = maxPts,
             MaxPointsDiscountEgp = maxDiscount,
             PointsCapPercent = settings.PointsCapPercent,
             Items = items,
-            PickupSlotOptions = BuildPickupSlotOptions(cart.ChefProfile)
+            PickupSlotOptions = slotOptions
         };
     }
 
-    private static List<PickupSlotOptionVM> BuildPickupSlotOptions(ChefProfile chef)
-    {
-        var options = new List<PickupSlotOptionVM>();
-        if (ChefAvailabilityHelper.IsOpenForAsap(chef))
-        {
-            options.Add(new() { Value = "ASAP", Label = "ASAP (Freshly prepared, ~45 mins)" });
-        }
-
-        var workingHours = chef.WorkingHours;
-        if (workingHours.Count == 0)
-        {
-            return options;
-        }
-
-        var now = ChefAvailabilityHelper.GetCairoNow();
-        var hoursByDay = workingHours.ToDictionary(w => w.DayOfWeek);
-
-        for (int dayOffset = 0; dayOffset < 7; dayOffset++)
-        {
-            var date = now.Date.AddDays(dayOffset);
-            byte dow = (byte)date.DayOfWeek;
-            if (!hoursByDay.TryGetValue(dow, out var schedule)) continue;
-
-            var slotStart = date.Add(schedule.OpenTime.ToTimeSpan());
-            var closeAt = date.Add(schedule.CloseTime.ToTimeSpan());
-
-            while (slotStart.AddMinutes(30) <= closeAt)
+    private static List<PickupSlotOptionVM> BuildPickupSlotOptions(ChefProfile chef) =>
+        ChefAvailabilityHelper.BuildScheduledSlots(chef)
+            .Select(s => new PickupSlotOptionVM
             {
-                if (slotStart > now.AddMinutes(45))
-                {
-                    var slotEnd = slotStart.AddMinutes(30);
-                    string val = $"{slotStart:yyyy-MM-dd HH:mm} - {slotEnd:HH:mm}";
-                    string label = $"{date.ToString("ddd, MMM d", CultureInfo.InvariantCulture)} · {slotStart.ToString("h:mm tt", CultureInfo.InvariantCulture)} – {slotEnd.ToString("h:mm tt", CultureInfo.InvariantCulture)}";
-                    options.Add(new PickupSlotOptionVM { Value = val, Label = label });
-                }
-                slotStart = slotStart.AddMinutes(30);
-            }
-        }
-
-        return options;
-    }
+                Value = s.Value,
+                Label = s.Label,
+                DayGroup = s.DayGroup
+            })
+            .ToList();
 }

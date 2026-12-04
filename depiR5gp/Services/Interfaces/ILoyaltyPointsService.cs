@@ -10,4 +10,5 @@ public interface ILoyaltyPointsService
     Task RecordRedemptionAsync(Order order, AppUser user, int pointsToRedeem, CancellationToken cancellationToken = default);
     Task AwardOrderEarnedPointsAsync(int orderId, CancellationToken cancellationToken = default);
     Task HandleApprovedCardRefundAsync(int orderId, CancellationToken cancellationToken = default);
+    Task RestoreRedeemedPointsAsync(int orderId, CancellationToken cancellationToken = default);
 }

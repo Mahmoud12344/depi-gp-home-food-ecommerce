@@ -34,13 +34,19 @@
 
             <div class="space-y-1">
                 <span class="text-xs font-bold uppercase tracking-widest text-emerald-700 dark:text-emerald-400">
-                    @(order.Status == "PendingPayment" ? "Awaiting Stripe Confirmation" : "Order Dispatched to Kitchen")
+                    @(order.Status == "PendingPayment"
+                        ? "Awaiting Stripe Authorization"
+                        : string.Equals(order.PaymentStatus, "Authorized", StringComparison.OrdinalIgnoreCase)
+                            ? "Payment Held · Awaiting Kitchen Approval"
+                            : "Order Dispatched to Kitchen")
                 </span>
                 <h1 class="text-2xl sm:text-3xl font-bold uppercase tracking-tight text-[var(--color-text)]">@order.Reference</h1>
                 <p class="text-xs sm:text-sm text-[var(--color-text-muted)] pt-1">
                     @(order.Status == "PendingPayment"
-                        ? "We are confirming your Stripe card payment. Refresh your order tracker in a moment."
-                        : "Thank you! The home chef has been alerted and will accept your order shortly.")
+                        ? "We are confirming your Stripe card authorization. Refresh your order tracker in a moment."
+                        : string.Equals(order.PaymentStatus, "Authorized", StringComparison.OrdinalIgnoreCase)
+                            ? $"Your card is authorized & held securely ({order.Total:N2} EGP) — you will only be charged once {Model.KitchenName} accepts your order. If declined, the hold is automatically released."
+                            : "Thank you! The home chef has been alerted and will accept your order shortly.")
                 </p>
             </div>
 
