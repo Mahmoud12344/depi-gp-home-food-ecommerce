@@ -206,7 +206,7 @@ public class CustomerController(
     }
 
     [HttpGet]
-    public async Task<IActionResult> MyOrders()
+    public async Task<IActionResult> MyOrders(string? status = null)
     {
         var user = await GetCurrentUserAsync();
         if (user is null)
@@ -214,7 +214,7 @@ public class CustomerController(
             return Challenge();
         }
 
-        var orders = await context.Orders
+        var allOrders = await context.Orders
             .AsNoTracking()
             .Where(order => order.UserId == user.Id)
             .OrderByDescending(order => order.CreatedAt)
@@ -239,25 +239,37 @@ public class CustomerController(
             })
             .ToListAsync();
 
-        //var dishFavorites = await context.Favorites
-        //    .AsNoTracking()
-        //    .Where(favorite => favorite.UserId == user.Id && favorite.DishId != null)
-        //    .OrderBy(favorite => favorite.Dish == null ? string.Empty : favorite.Dish.Name)
-        //    .Select(favorite => new CustomerDishFavoriteVM
-        //    {
-        //        DishId = favorite.DishId!.Value,
-        //        Name = favorite.Dish!.Name,
-        //        Description = favorite.Dish.Description,
-        //        Price = favorite.Dish.Price,
-        //        ImageUrl = favorite.Dish.ImageUrl,
-        //        KitchenName = favorite.Dish.ChefProfile == null ? "Chef unavailable" : favorite.Dish.ChefProfile.KitchenName
-        //    })
-        //    .ToListAsync();
+        static string NormalizeStatusBucket(string? s) =>
+            string.Equals(s, "PendingPayment", StringComparison.OrdinalIgnoreCase)
+                ? "Pending"
+                : (s ?? string.Empty);
+
+        var statusCounts = allOrders
+            .GroupBy(o => NormalizeStatusBucket(o.Status), StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.OrdinalIgnoreCase);
+
+        string selectedStatus = status?.Trim() switch
+        {
+            var s when string.Equals(s, "Pending", StringComparison.OrdinalIgnoreCase) => "Pending",
+            var s when string.Equals(s, "Preparing", StringComparison.OrdinalIgnoreCase) => "Preparing",
+            var s when string.Equals(s, "Ready", StringComparison.OrdinalIgnoreCase) => "Ready",
+            var s when string.Equals(s, "Completed", StringComparison.OrdinalIgnoreCase) => "Completed",
+            var s when string.Equals(s, "Cancelled", StringComparison.OrdinalIgnoreCase) => "Cancelled",
+            var s when string.Equals(s, "Rejected", StringComparison.OrdinalIgnoreCase) => "Rejected",
+            _ => "all"
+        };
+
+        var filteredOrders = selectedStatus == "all"
+            ? allOrders
+            : allOrders.Where(o => string.Equals(NormalizeStatusBucket(o.Status), selectedStatus, StringComparison.OrdinalIgnoreCase)).ToList();
 
         return View(new CustomerOrdersVM
         {
             Profile = BuildViewModel(user),
-            Orders = orders
+            Orders = filteredOrders,
+            SelectedStatus = selectedStatus,
+            AllCount = allOrders.Count,
+            StatusCounts = statusCounts
         });
     }
 

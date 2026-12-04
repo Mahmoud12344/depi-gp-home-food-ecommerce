@@ -1,0 +1,482 @@
+/* ==========================================================================
+   SofraDayma — Customer Account Portal Shell & Editorial Form Styles
+   ========================================================================== */
+
+.customer-shell {
+    --cp-bg-main: #FAF3EC;
+    --cp-bg-sidebar: #FFFDFB;
+    --cp-bg-card: #FFFFFF;
+    --cp-bg-active: #F3EAE2;
+    --cp-bg-active-pill: #7C4026;
+    --cp-bg-active-pill-hover: #6A351E;
+    --cp-nav-hover: #F5ECE4;
+    --cp-unread-badge: #DC4C3E;
+    --cp-bg-input: #FFFFFF;
+    --cp-bg-input-readonly: #F8F4EE;
+    --cp-border: #E8DFD4;
+    --cp-border-card: #EFE4DA;
+    --cp-border-input: #D9CFC4;
+    --cp-text-primary: #361E12;
+    --cp-text-body: #231B16;
+    --cp-text-nav: #4A3327;
+    --cp-text-secondary: #6E6259;
+    --cp-text-muted: #7C6E65;
+    --cp-accent: #B84A24;
+    --cp-accent-hover: #9A3B1B;
+    --cp-promo-bg: #FAF1E8;
+    --cp-loyalty-bg: #FFF5E6;
+    --cp-loyalty-border: #F5D8A3;
+    --cp-loyalty-title: #92400E;
+    --cp-loyalty-track: #EEDCC8;
+    --cp-loyalty-fill: #D97706;
+    --cp-danger: #C2410C;
+    --cp-badge-bg: #EDE2D8;
+    --cp-badge-text: #6E5546;
+    --font-cp-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-cp-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    background: var(--cp-bg-main);
+    color: var(--cp-text-body);
+    font-family: var(--font-cp-sans);
+    -webkit-font-smoothing: antialiased;
+}
+
+html.dark .customer-shell,
+[data-theme="dark"] .customer-shell {
+    --cp-bg-main: #161210;
+    --cp-bg-sidebar: #1F1916;
+    --cp-bg-card: #211B18;
+    --cp-bg-active: #2C2420;
+    --cp-bg-active-pill: #B84A24;
+    --cp-bg-active-pill-hover: #C95830;
+    --cp-nav-hover: #2B231E;
+    --cp-unread-badge: #EF4444;
+    --cp-bg-input: #1B1613;
+    --cp-bg-input-readonly: #241D19;
+    --cp-border: #332A24;
+    --cp-border-card: #332A24;
+    --cp-border-input: #42362F;
+    --cp-text-primary: #F5EFEA;
+    --cp-text-body: #EDE5DE;
+    --cp-text-nav: #DDD2C9;
+    --cp-text-secondary: #B9ACA2;
+    --cp-text-muted: #94867C;
+    --cp-accent: #D45D34;
+    --cp-accent-hover: #E06E46;
+    --cp-promo-bg: #28201B;
+    --cp-loyalty-bg: rgba(217, 119, 6, 0.14);
+    --cp-loyalty-border: rgba(245, 216, 163, 0.28);
+    --cp-loyalty-title: #FCD34D;
+    --cp-loyalty-track: rgba(238, 220, 200, 0.18);
+    --cp-loyalty-fill: #F59E0B;
+    --cp-danger: #FB923C;
+    --cp-badge-bg: #332A24;
+    --cp-badge-text: #D6C4B6;
+}
+
+.customer-shell *:not(.cp-serif),
+.customer-shell ::placeholder {
+    font-family: var(--font-cp-sans);
+}
+
+.cp-serif {
+    font-family: var(--font-cp-serif) !important;
+}
+
+.cp-tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+/* Mobile Header Strip */
+.customer-mobile-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.75rem 1rem;
+    background: var(--cp-bg-sidebar);
+    border-bottom: 1px solid var(--cp-border-card);
+}
+
+/* Mobile Slide-Over Sidebar Drawer */
+.customer-sidebar {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-start: 0;
+    z-index: 50;
+    width: 280px;
+    background: var(--cp-bg-sidebar);
+    border-inline-end: 1px solid var(--cp-border-card);
+    overflow-y: auto;
+    transition: transform 0.2s ease-out;
+}
+
+.customer-sidebar-closed {
+    transform: translateX(-100%);
+}
+
+[dir="rtl"] .customer-sidebar-closed {
+    transform: translateX(100%);
+}
+
+.customer-sidebar-open {
+    transform: translateX(0);
+}
+
+.customer-sidebar-inner {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+}
+
+/* Main Content Area */
+.customer-main {
+    flex: 1 1 0%;
+    min-width: 0;
+    padding: 20px 16px 48px;
+}
+
+.customer-container {
+    max-width: 1060px;
+    margin-inline: auto;
+    width: 100%;
+}
+
+.customer-avatar-sm {
+    width: 40px;
+    height: 40px;
+    border-radius: 9999px;
+    object-fit: cover;
+    border: 1.5px solid var(--cp-border);
+    flex-shrink: 0;
+}
+
+@media (min-width: 1024px) {
+    .customer-shell {
+        flex-direction: row;
+        align-items: flex-start;
+        min-height: calc(100vh - 5rem);
+        padding: 24px 28px 32px;
+        gap: 24px;
+    }
+
+    .customer-mobile-bar {
+        display: none;
+    }
+
+    .customer-sidebar {
+        position: sticky;
+        top: calc(5rem + 24px);
+        z-index: 10;
+        width: 268px;
+        flex-shrink: 0;
+        background: var(--cp-bg-sidebar);
+        border: 1px solid var(--cp-border-card);
+        border-radius: 24px;
+        box-shadow: 0 6px 24px rgba(74, 40, 20, 0.06);
+        overflow: hidden;
+        transform: none !important;
+    }
+
+    html.dark .customer-sidebar,
+    [data-theme="dark"] .customer-sidebar {
+        box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+    }
+
+    .customer-sidebar-inner {
+        position: static;
+        min-height: auto;
+        max-height: calc(100vh - 5rem - 56px);
+        overflow-y: auto;
+        scrollbar-width: thin;
+        scrollbar-color: var(--cp-border-input) transparent;
+    }
+
+    .customer-main {
+        padding: 0 0 16px 0;
+    }
+}
+
+/* Sidebar Floating Pill Navigation Links */
+.cp-nav-group-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--cp-text-muted);
+    padding: 4px 14px 2px;
+}
+
+.cp-nav-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 16px;
+    border-radius: 9999px;
+    font-size: 13.5px;
+    font-weight: 500;
+    color: var(--cp-text-nav);
+    transition: background-color 150ms ease, color 150ms ease, box-shadow 150ms ease;
+    text-decoration: none;
+}
+
+.cp-nav-item:hover {
+    background-color: var(--cp-nav-hover);
+    color: var(--cp-text-primary);
+}
+
+.cp-nav-item.is-active {
+    background: linear-gradient(135deg, #86462A 0%, #6F371F 100%);
+    color: #FFFFFF;
+    font-weight: 600;
+    box-shadow: 0 6px 16px rgba(124, 64, 38, 0.28);
+}
+
+html.dark .cp-nav-item.is-active,
+[data-theme="dark"] .cp-nav-item.is-active {
+    background: linear-gradient(135deg, #C7552C 0%, #A9411D 100%);
+    box-shadow: 0 6px 16px rgba(184, 74, 36, 0.3);
+}
+
+.cp-nav-icon {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    opacity: 0.85;
+}
+
+.cp-nav-item.is-active .cp-nav-icon {
+    color: #FFFFFF !important;
+    opacity: 1;
+}
+
+.cp-nav-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 7px;
+    border-radius: 9999px;
+    background-color: var(--cp-badge-bg);
+    color: var(--cp-badge-text);
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+.cp-nav-item.is-active .cp-nav-badge {
+    background-color: rgba(255, 255, 255, 0.22);
+    color: #FFFFFF;
+}
+
+.cp-nav-badge-alert {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 9999px;
+    background-color: var(--cp-unread-badge);
+    color: #FFFFFF;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Bottom Discovery / Loyalty Promo Card inside Floating Sidebar */
+.cp-sidebar-promo {
+    background-color: var(--cp-promo-bg);
+    border: 1px solid var(--cp-border-card);
+    border-radius: 18px;
+    padding: 14px;
+}
+
+.cp-sidebar-promo-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: 100%;
+    padding: 9px 14px;
+    border-radius: 9999px;
+    background-color: var(--cp-bg-active-pill);
+    color: #FFFFFF;
+    font-size: 12.5px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background-color 150ms ease;
+}
+
+.cp-sidebar-promo-btn:hover {
+    background-color: var(--cp-bg-active-pill-hover);
+}
+
+.cp-loyalty-bar {
+    width: 100%;
+    height: 6px;
+    border-radius: 9999px;
+    background-color: var(--cp-loyalty-track);
+    overflow: hidden;
+    margin-top: 8px;
+}
+
+.cp-loyalty-fill {
+    height: 100%;
+    border-radius: 9999px;
+    background-color: var(--cp-loyalty-fill);
+    transition: width 300ms ease;
+}
+
+/* Editorial Form Inputs & Select Controls */
+.cp-field-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--cp-text-primary);
+    margin-bottom: 6px;
+}
+
+.cp-input-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+}
+
+.cp-input-icon {
+    position: absolute;
+    inset-inline-start: 14px;
+    width: 16px;
+    height: 16px;
+    color: var(--cp-text-muted);
+    pointer-events: none;
+    flex-shrink: 0;
+}
+
+.cp-input,
+.cp-select {
+    width: 100%;
+    height: 44px;
+    padding-inline-start: 2.6rem !important;
+    padding-inline-end: 0.875rem !important;
+    border-radius: 10px !important;
+    border: 1px solid var(--cp-border-input) !important;
+    background-color: var(--cp-bg-input) !important;
+    color: var(--cp-text-body) !important;
+    font-size: 14px !important;
+    line-height: 1.4 !important;
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+.cp-select {
+    padding-inline-end: 2.25rem !important;
+    appearance: none;
+    cursor: pointer;
+}
+
+.cp-input:focus,
+.cp-select:focus {
+    outline: none !important;
+    border-color: var(--cp-accent) !important;
+    box-shadow: 0 0 0 1px var(--cp-accent) !important;
+}
+
+.cp-input[readonly],
+.cp-input:disabled,
+.cp-select:disabled {
+    background-color: var(--cp-bg-input-readonly) !important;
+    color: var(--cp-text-secondary) !important;
+    cursor: default;
+}
+
+/* Interactive Tag Chips Containers */
+.cp-chip-box {
+    min-height: 76px;
+    padding: 12px;
+    border-radius: 12px;
+    border: 1px solid var(--cp-border-input);
+    background-color: var(--cp-bg-input);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 8px;
+    transition: border-color 150ms ease, background-color 150ms ease;
+}
+
+.cp-chip-box.is-readonly {
+    background-color: var(--cp-bg-input-readonly);
+}
+
+.cp-chip-pref {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 9999px;
+    background-color: #ECFDF5;
+    border: 1px solid #A7F3D0;
+    color: #065F46;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+html.dark .cp-chip-pref,
+[data-theme="dark"] .cp-chip-pref {
+    background-color: rgba(16, 185, 129, 0.16);
+    border-color: rgba(16, 185, 129, 0.32);
+    color: #6EE7B7;
+}
+
+.cp-chip-allergy {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 9999px;
+    background-color: #FEF2F2;
+    border: 1px solid #FECACA;
+    color: #991B1B;
+    font-size: 12.5px;
+    font-weight: 600;
+}
+
+html.dark .cp-chip-allergy,
+[data-theme="dark"] .cp-chip-allergy {
+    background-color: rgba(239, 68, 68, 0.16);
+    border-color: rgba(239, 68, 68, 0.34);
+    color: #FCA5A5;
+}
+
+.cp-chip-add {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 5px 12px;
+    border-radius: 9999px;
+    border: 1px dashed var(--cp-border-input);
+    background-color: transparent;
+    color: var(--cp-accent);
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease;
+}
+
+.cp-chip-add:hover {
+    background-color: var(--cp-bg-active);
+    border-color: var(--cp-accent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .customer-shell *,
+    .customer-sidebar {
+        transition-duration: 0.01ms !important;
+    }
+}

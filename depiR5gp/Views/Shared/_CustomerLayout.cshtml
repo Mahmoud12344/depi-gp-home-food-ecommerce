@@ -1,0 +1,303 @@
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using depiR5gp.Data
+@using depiR5gp.Models.Users
+@inject UserManager<AppUser> UserManager
+@inject ApplicationDbContext Db
+@{
+    Layout = "~/Views/Shared/_Layout.cshtml";
+
+    var activeTab = (ViewData["ActiveCustomerTab"] as string ?? "profile").ToLowerInvariant();
+    var currentUser = await UserManager.GetUserAsync(User);
+
+    var fullName = currentUser is not null
+        ? $"{currentUser.FirstName} {currentUser.LastName}".Trim()
+        : (User.Identity?.Name ?? "My Account");
+    if (string.IsNullOrWhiteSpace(fullName))
+    {
+        fullName = currentUser?.Email ?? "My Account";
+    }
+
+    var memberSubtext = !string.IsNullOrWhiteSpace(currentUser?.PrimaryArea)
+        ? currentUser.PrimaryArea
+        : (currentUser?.Email ?? string.Empty);
+
+    var avatarPath = string.IsNullOrWhiteSpace(currentUser?.ProfileImagePath)
+        ? "/icons/chibi-chef.png"
+        : currentUser.ProfileImagePath;
+
+    int pointsBalance = currentUser?.PointsBalance ?? 0;
+    decimal pointsDiscount = Math.Round(pointsBalance / 5m, 2);
+
+    string tierName;
+    int nextTierPoints;
+    if (pointsBalance >= 1500)
+    {
+        tierName = "VIP Chef's Table";
+        nextTierPoints = Math.Max(pointsBalance, 1500);
+    }
+    else if (pointsBalance >= 750)
+    {
+        tierName = "Connoisseur Tier";
+        nextTierPoints = 1500;
+    }
+    else if (pointsBalance >= 250)
+    {
+        tierName = "Foodie Tier";
+        nextTierPoints = 750;
+    }
+    else
+    {
+        tierName = "Starter Tier";
+        nextTierPoints = 250;
+    }
+
+    int progressPercent = pointsBalance >= 1500
+        ? 100
+        : Math.Clamp(pointsBalance * 100 / nextTierPoints, 0, 100);
+
+    int activeOrdersCount = 0;
+    int pendingReviewsCount = 0;
+    int favoritesCount = 0;
+    int unreadNotificationsCount = 0;
+
+    if (currentUser is not null)
+    {
+        activeOrdersCount = await Db.Orders.AsNoTracking()
+            .CountAsync(o => o.UserId == currentUser.Id && (o.Status == "Pending" || o.Status == "Preparing" || o.Status == "Ready"));
+        pendingReviewsCount = await Db.Orders.AsNoTracking()
+            .CountAsync(o => o.UserId == currentUser.Id && o.Status == "Completed" && o.Review == null);
+        favoritesCount = await Db.Favorites.AsNoTracking()
+            .CountAsync(f => f.UserId == currentUser.Id);
+        unreadNotificationsCount = await Db.Notifications.AsNoTracking()
+            .CountAsync(n => n.UserId == currentUser.Id && !n.IsRead);
+    }
+
+    string NavClass(string tab) => activeTab == tab ? "cp-nav-item is-active" : "cp-nav-item";
+}
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="~/css/customer-portal.css" asp-append-version="true" />
+
+<div x-data="{ mobileSidebarOpen: false }" class="customer-shell">
+    <!-- Mobile Top Bar -->
+    <div class="customer-mobile-bar">
+        <div class="flex items-center gap-3 min-w-0">
+            <button type="button"
+                    @@click="mobileSidebarOpen = true"
+                    aria-label="Open account navigation"
+                    class="p-2 rounded-lg border border-[var(--cp-border-input)] bg-[var(--cp-bg-card)] text-[var(--cp-text-primary)] cursor-pointer shrink-0">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#menu"></use></svg>
+            </button>
+            <div class="min-w-0">
+                <p class="text-[14px] font-semibold text-[var(--cp-text-primary)] truncate">@fullName</p>
+                @if (!string.IsNullOrWhiteSpace(memberSubtext))
+                {
+                    <p class="text-[12px] text-[var(--cp-text-muted)] truncate">@memberSubtext</p>
+                }
+            </div>
+        </div>
+
+        <a href="/Customer/Points"
+           class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--cp-loyalty-bg)] border border-[var(--cp-loyalty-border)] text-[12px] font-bold text-[var(--cp-loyalty-title)] cp-tabular shrink-0">
+            <span>@pointsBalance pts</span>
+        </a>
+    </div>
+
+    <!-- Mobile Backdrop -->
+    <div x-cloak
+         x-show="mobileSidebarOpen"
+         x-transition.opacity
+         @@click="mobileSidebarOpen = false"
+         class="fixed inset-0 z-40 bg-black/45 lg:hidden"></div>
+
+    <!-- Floating Rounded Left Sidebar Card -->
+    <aside :class="mobileSidebarOpen ? 'customer-sidebar-open' : 'customer-sidebar-closed'"
+           aria-label="Customer account sidebar"
+           class="customer-sidebar">
+        <div class="customer-sidebar-inner p-4 flex flex-col gap-3">
+
+            <!-- Compact User Profile Header -->
+            <div class="px-2 pt-1 pb-3 border-b border-[var(--cp-border)] flex items-center justify-between gap-2.5">
+                <a href="/Customer/Profile" class="flex items-center gap-3 min-w-0 group">
+                    <img src="@avatarPath" alt="@fullName" class="customer-avatar-sm" />
+                    <div class="min-w-0">
+                        <p class="text-[14px] font-semibold text-[var(--cp-text-primary)] group-hover:text-[var(--cp-accent)] transition-colors truncate leading-snug">@fullName</p>
+                        @if (!string.IsNullOrWhiteSpace(memberSubtext))
+                        {
+                            <p class="text-[12px] text-[var(--cp-text-muted)] truncate mt-0.5">@memberSubtext</p>
+                        }
+                    </div>
+                </a>
+                <button type="button"
+                        @@click="mobileSidebarOpen = false"
+                        aria-label="Close account navigation"
+                        class="lg:hidden p-1.5 rounded-lg text-[var(--cp-text-muted)] hover:text-[var(--cp-text-primary)] cursor-pointer shrink-0">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#x"></use></svg>
+                </button>
+            </div>
+
+            <!-- Primary Pill Navigation -->
+            <nav aria-label="Customer account navigation" class="flex flex-col gap-1">
+                <a href="/Customer/Profile"
+                   @@click="mobileSidebarOpen = false"
+                   aria-current="@(activeTab == "profile" ? "page" : null)"
+                   class="@NavClass("profile")">
+                    <span class="flex items-center gap-3 min-w-0">
+                        <svg class="cp-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#user"></use></svg>
+                        <span class="truncate">Profile &amp; Addresses</span>
+                    </span>
+                </a>
+
+                <a href="/Customer/MyOrders"
+                   @@click="mobileSidebarOpen = false"
+                   aria-current="@(activeTab == "orders" ? "page" : null)"
+                   class="@NavClass("orders")">
+                    <span class="flex items-center gap-3 min-w-0">
+                        <svg class="cp-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#receipt"></use></svg>
+                        <span class="truncate">My Orders</span>
+                    </span>
+                    @if (activeOrdersCount > 0)
+                    {
+                        <span class="cp-nav-badge">@activeOrdersCount</span>
+                    }
+                </a>
+
+                <a href="/Customer/Favorites"
+                   @@click="mobileSidebarOpen = false"
+                   aria-current="@(activeTab == "favorites" ? "page" : null)"
+                   class="@NavClass("favorites")">
+                    <span class="flex items-center gap-3 min-w-0">
+                        <svg class="cp-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#heart"></use></svg>
+                        <span class="truncate">My Favorites</span>
+                    </span>
+                    @if (favoritesCount > 0)
+                    {
+                        <span class="cp-nav-badge">@favoritesCount</span>
+                    }
+                </a>
+
+                <a href="/Notifications"
+                   @@click="mobileSidebarOpen = false"
+                   aria-current="@(activeTab == "notifications" ? "page" : null)"
+                   class="@NavClass("notifications")">
+                    <span class="flex items-center gap-3 min-w-0">
+                        <svg class="cp-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#bell"></use></svg>
+                        <span class="truncate">Notifications</span>
+                    </span>
+                    @if (unreadNotificationsCount > 0)
+                    {
+                        <span class="cp-nav-badge-alert">@unreadNotificationsCount</span>
+                    }
+                </a>
+
+                <a href="/Customer/Reviews"
+                   @@click="mobileSidebarOpen = false"
+                   aria-current="@(activeTab == "reviews" ? "page" : null)"
+                   class="@NavClass("reviews")">
+                    <span class="flex items-center gap-3 min-w-0">
+                        <svg class="cp-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#star"></use></svg>
+                        <span class="truncate">My Reviews</span>
+                    </span>
+                    @if (pendingReviewsCount > 0)
+                    {
+                        <span class="cp-nav-badge">@pendingReviewsCount</span>
+                    }
+                </a>
+
+                <a href="/Customer/Points"
+                   @@click="mobileSidebarOpen = false"
+                   aria-current="@(activeTab == "points" ? "page" : null)"
+                   class="@NavClass("points")">
+                    <span class="flex items-center gap-3 min-w-0">
+                        <svg class="cp-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#wallet"></use></svg>
+                        <span class="truncate">Loyalty Ledger</span>
+                    </span>
+                </a>
+
+                <div class="my-1.5 border-t border-[var(--cp-border)]"></div>
+                <div class="cp-nav-group-label">Communication</div>
+
+                <a href="/Chat"
+                   @@click="mobileSidebarOpen = false"
+                   aria-current="@(activeTab == "chat" ? "page" : null)"
+                   class="@NavClass("chat")">
+                    <span class="flex items-center gap-3 min-w-0">
+                        <svg class="cp-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#message-circle"></use></svg>
+                        <span class="truncate">Messages</span>
+                    </span>
+                </a>
+
+                <a href="/AIAssistant"
+                   @@click="mobileSidebarOpen = false"
+                   aria-current="@(activeTab == "ai" ? "page" : null)"
+                   class="@NavClass("ai")">
+                    <span class="flex items-center gap-3 min-w-0">
+                        <svg class="cp-nav-icon text-amber-600 opacity-100" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
+                        <span class="truncate">AI Concierge</span>
+                    </span>
+                </a>
+
+                <a href="/Support"
+                   @@click="mobileSidebarOpen = false"
+                   aria-current="@(activeTab == "support" ? "page" : null)"
+                   class="@NavClass("support")">
+                    <span class="flex items-center gap-3 min-w-0">
+                        <svg class="cp-nav-icon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#help-circle"></use></svg>
+                        <span class="truncate">Support</span>
+                    </span>
+                </a>
+            </nav>
+
+            <!-- Compact Bottom Loyalty / Discover Card -->
+            <div class="cp-sidebar-promo mt-2">
+                <div class="flex items-center justify-between gap-2 text-[11.5px] font-semibold text-[var(--cp-loyalty-title)]">
+                    <span class="truncate">@tierName</span>
+                    <span class="cp-tabular font-bold text-[var(--cp-text-primary)]">@pointsBalance pts</span>
+                </div>
+                <p class="text-[11.5px] text-[var(--cp-text-secondary)] cp-tabular mt-0.5">
+                    = @pointsDiscount.ToString("0.##") EGP discount available
+                </p>
+
+                <div class="cp-loyalty-bar" role="progressbar" aria-valuenow="@progressPercent" aria-valuemin="0" aria-valuemax="100" aria-label="Loyalty tier progress">
+                    <div class="cp-loyalty-fill" style="width: @(progressPercent)%;"></div>
+                </div>
+
+                <div class="flex items-center justify-between text-[11px] text-[var(--cp-text-muted)] cp-tabular mt-1.5 mb-3">
+                    <span>Tier progress</span>
+                    <span>@pointsBalance / @nextTierPoints pts</span>
+                </div>
+
+                <a href="/Customer/Points" class="cp-sidebar-promo-btn">
+                    <span>View Rewards</span>
+                    <span aria-hidden="true">&rarr;</span>
+                </a>
+            </div>
+
+            <!-- Bottom Pinned Sign Out -->
+            <div class="pt-1">
+                <form asp-controller="Account" asp-action="Logout" method="post">
+                    @Html.AntiForgeryToken()
+                    <button type="submit"
+                            class="w-full flex items-center justify-center gap-2 px-4 py-2 rounded-full text-[13px] font-semibold text-[var(--cp-danger)] hover:bg-[#FEE2E2]/50 dark:hover:bg-rose-950/35 transition-colors cursor-pointer">
+                        <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#log-out"></use></svg>
+                        <span>Sign Out</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+    </aside>
+
+    <!-- Main Content Workspace -->
+    <div class="customer-main">
+        <div class="customer-container">
+            @RenderBody()
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    @await RenderSectionAsync("Scripts", required: false)
+}
