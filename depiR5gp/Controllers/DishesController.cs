@@ -99,11 +99,6 @@ public class DishesController(ApplicationDbContext context, UserManager<AppUser>
             }
         }
 
-        if (!string.IsNullOrWhiteSpace(dish.ChefProfile?.PhotoUrl) && !galleryImages.Contains(dish.ChefProfile.PhotoUrl))
-        {
-            galleryImages.Add(dish.ChefProfile.PhotoUrl);
-        }
-
         if (galleryImages.Count == 0)
         {
             galleryImages.Add("/icons/chibi-chef.png");
