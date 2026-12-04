@@ -46,9 +46,14 @@ public class ChefRepository(ApplicationDbContext context) : GenericRepository<Ch
     public async Task<ChefProfile?> GetByIdWithDetailsAsync(int id)
     {
         return await _context.ChefProfiles
+            .AsSplitQuery()
             .Include(c => c.User)
             .Include(c => c.Documents)
             .Include(c => c.WorkingHours)
+            .Include(c => c.Dishes)
+                .ThenInclude(d => d.Category)
+            .Include(c => c.Dishes)
+                .ThenInclude(d => d.Cuisine)
             .Include(c => c.Reviews)
                 .ThenInclude(r => r.User)
             .FirstOrDefaultAsync(c => c.Id == id);

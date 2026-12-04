@@ -1,0 +1,500 @@
+/* ==========================================================================
+   SofraDayma — Unified Customer Editorial Theme
+   Harmonizes all customer-facing pages with the Customer Profile & AI Concierge
+   design language: Playfair Display + Plus Jakarta Sans, warm linen & espresso
+   surfaces, terracotta gradients, soft floating shadows, and subtle warm glows.
+   Scoped strictly to body.sofra-customer-theme so Admin & Chef portals stay intact.
+   ========================================================================== */
+
+body.sofra-customer-theme {
+    /* Palette — Light Mode (matches customer-portal.css & ai-assistant.css) */
+    --color-bg: #FAF3EC;
+    --color-card-bg: #FFFFFF;
+    --color-surface: #FFFFFF;
+    --color-surface-subtle: #F5F1EB;
+
+    --color-text: #231B16;
+    --color-heading: #361E12;
+    --color-text-muted: #6E6259;
+    --color-border: #E8DFD4;
+    --color-border-light: #EFE4DA;
+    --color-border-input: #D9CFC4;
+
+    --color-primary: #B84A24;
+    --color-primary-hover: #9A3B1B;
+    --color-primary-light: #F6EBE4;
+    --color-primary-rgb: 184, 74, 36;
+
+    /* Signature Editorial Effects, Shadows & Warm Glows */
+    --sofra-cta-gradient: linear-gradient(135deg, #86462A 0%, #6F371F 100%);
+    --sofra-cta-gradient-hover: linear-gradient(135deg, #9A5030 0%, #7E3F24 100%);
+    --sofra-cta-glow: 0 6px 16px rgba(124, 64, 38, 0.26);
+    --sofra-cta-glow-hover: 0 10px 24px rgba(184, 74, 36, 0.34);
+
+    --sofra-card-shadow: 0 6px 24px rgba(74, 40, 20, 0.06);
+    --sofra-card-shadow-hover: 0 14px 32px rgba(74, 40, 20, 0.11), 0 0 0 1px rgba(184, 74, 36, 0.18);
+    --sofra-focus-ring: 0 0 0 3px rgba(184, 74, 36, 0.16);
+    --sofra-header-bg: rgba(255, 252, 248, 0.88);
+    --sofra-header-shadow: 0 4px 20px rgba(74, 40, 20, 0.05);
+    --sofra-banner-bg: linear-gradient(180deg, #FBF6F0 0%, #F4EAE0 100%);
+    --sofra-ambient-glow: radial-gradient(680px circle at 88% 0%, rgba(184, 74, 36, 0.08), transparent 65%);
+
+    --shadow-soft: var(--sofra-card-shadow);
+    --shadow-hover: var(--sofra-card-shadow-hover);
+
+    /* Typography */
+    --font-sans: 'Plus Jakarta Sans', 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-serif: 'Playfair Display', Georgia, 'Times New Roman', serif;
+
+    font-family: var(--font-sans);
+    background-color: var(--color-bg);
+    color: var(--color-text);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+/* Palette — Dark Mode (Warm Deep Espresso matching customer-portal & ai-assistant) */
+html.dark body.sofra-customer-theme,
+[data-theme="dark"] body.sofra-customer-theme {
+    --color-bg: #161210;
+    --color-card-bg: #211B18;
+    --color-surface: #1F1916;
+    --color-surface-subtle: #28211D;
+
+    --color-text: #EDE5DE;
+    --color-heading: #F5EFEA;
+    --color-text-muted: #B9ACA2;
+    --color-border: #332A24;
+    --color-border-light: #2D2520;
+    --color-border-input: #3F342D;
+
+    --color-primary: #D45D34;
+    --color-primary-hover: #E06E46;
+    --color-primary-light: rgba(212, 93, 52, 0.18);
+    --color-primary-rgb: 212, 93, 52;
+
+    --sofra-cta-gradient: linear-gradient(135deg, #C7552C 0%, #A9411D 100%);
+    --sofra-cta-gradient-hover: linear-gradient(135deg, #DA6337 0%, #BE4C24 100%);
+    --sofra-cta-glow: 0 6px 18px rgba(212, 93, 52, 0.30);
+    --sofra-cta-glow-hover: 0 10px 26px rgba(212, 93, 52, 0.42);
+
+    --sofra-card-shadow: 0 8px 28px rgba(0, 0, 0, 0.36);
+    --sofra-card-shadow-hover: 0 16px 38px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(212, 93, 52, 0.28);
+    --sofra-focus-ring: 0 0 0 3px rgba(212, 93, 52, 0.22);
+    --sofra-header-bg: rgba(28, 23, 20, 0.88);
+    --sofra-header-shadow: 0 4px 24px rgba(0, 0, 0, 0.35);
+    --sofra-banner-bg: linear-gradient(180deg, #1E1815 0%, #171210 100%);
+    --sofra-ambient-glow: radial-gradient(680px circle at 88% 0%, rgba(212, 93, 52, 0.10), transparent 65%);
+}
+
+/* Arabic / RTL Typography Fallback */
+[dir="rtl"] body.sofra-customer-theme,
+[lang="ar"] body.sofra-customer-theme {
+    --font-sans: 'Tajawal', 'Plus Jakarta Sans', system-ui, sans-serif;
+    --font-serif: 'Tajawal', 'Playfair Display', Georgia, serif;
+}
+
+/* ==========================================================================
+   Typography — Editorial Playfair Display Headings + Plus Jakarta Sans UI
+   ========================================================================== */
+body.sofra-customer-theme .sofra-serif,
+body.sofra-customer-theme main h1,
+body.sofra-customer-theme main section > div h2,
+body.sofra-customer-theme main .sofra-section-title {
+    font-family: var(--font-serif);
+    color: var(--color-heading);
+    letter-spacing: -0.015em;
+    text-transform: none;
+}
+
+/* Keep chatbot / live chat internal markdown headings clean sans-serif */
+body.sofra-customer-theme .ai-concierge-page h1,
+body.sofra-customer-theme .ai-concierge-page h2,
+body.sofra-customer-theme .ai-concierge-page h3,
+body.sofra-customer-theme .hc-chat-shell h1,
+body.sofra-customer-theme .hc-chat-shell h2 {
+    font-family: var(--font-sans);
+}
+
+/* Editorial Eyebrow Labels */
+body.sofra-customer-theme .sofra-eyebrow {
+    font-family: var(--font-sans);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--color-primary);
+}
+
+/* Tabular Numbers for Prices, Ratings & Counters */
+body.sofra-customer-theme .sofra-tabular {
+    font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Sticky Translucent Warm Header & Editorial Footer
+   ========================================================================== */
+body.sofra-customer-theme > header {
+    background-color: var(--sofra-header-bg) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--color-border);
+    box-shadow: var(--sofra-header-shadow);
+}
+
+body.sofra-customer-theme > header nav a {
+    font-family: var(--font-sans);
+    letter-spacing: 0.08em;
+}
+
+body.sofra-customer-theme > header button.rounded-full,
+body.sofra-customer-theme > header a.rounded-full {
+    background-color: var(--color-card-bg);
+    transition: border-color 180ms ease, color 180ms ease, box-shadow 180ms ease, transform 180ms ease;
+}
+
+body.sofra-customer-theme > header button.rounded-full:hover,
+body.sofra-customer-theme > header a.rounded-full:hover {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.12);
+}
+
+body.sofra-customer-theme > footer {
+    background-color: var(--color-surface);
+    border-top: 1px solid var(--color-border);
+    box-shadow: 0 -4px 24px rgba(74, 40, 20, 0.03);
+}
+
+html.dark body.sofra-customer-theme > footer,
+[data-theme="dark"] body.sofra-customer-theme > footer {
+    box-shadow: 0 -4px 28px rgba(0, 0, 0, 0.25);
+}
+
+/* ==========================================================================
+   Editorial Page Breadcrumb Banners (Dishes, Chefs, Cart, Checkout, Support...)
+   ========================================================================== */
+body.sofra-customer-theme main > div > div.border-b.bg-\[var\(--color-surface-subtle\)\],
+body.sofra-customer-theme .sofra-page-banner {
+    background: var(--sofra-ambient-glow), var(--sofra-banner-bg) !important;
+    border-bottom-color: var(--color-border) !important;
+}
+
+/* Serene, Minimal Cover Banner (Chef Profile & Editorial Tops) */
+body.sofra-customer-theme .sofra-cover-banner {
+    background:
+        radial-gradient(560px circle at 18% 25%, rgba(184, 74, 36, 0.09), transparent 65%),
+        radial-gradient(640px circle at 84% 75%, rgba(217, 155, 102, 0.14), transparent 65%),
+        linear-gradient(135deg, #FBF5EE 0%, #F3E6D8 55%, #ECDBCA 100%);
+    border-bottom: 1px solid var(--color-border-light);
+}
+
+html.dark body.sofra-customer-theme .sofra-cover-banner,
+[data-theme="dark"] body.sofra-customer-theme .sofra-cover-banner {
+    background:
+        radial-gradient(560px circle at 18% 25%, rgba(212, 93, 52, 0.13), transparent 65%),
+        radial-gradient(640px circle at 84% 75%, rgba(168, 92, 54, 0.10), transparent 65%),
+        linear-gradient(135deg, #241C18 0%, #1D1714 55%, #171210 100%);
+    border-bottom: 1px solid var(--color-border);
+}
+
+/* ==========================================================================
+   Floating Warm Cards & Hover Terracotta Glow
+   ========================================================================== */
+body.sofra-customer-theme main .rounded-2xl.bg-\[var\(--color-card-bg\)\],
+body.sofra-customer-theme main .rounded-3xl.bg-\[var\(--color-card-bg\)\],
+body.sofra-customer-theme .sofra-card {
+    background-color: var(--color-card-bg);
+    border-color: var(--color-border);
+    box-shadow: var(--sofra-card-shadow);
+    transition: transform 200ms cubic-bezier(0.2, 0, 0, 1),
+                box-shadow 200ms cubic-bezier(0.2, 0, 0, 1),
+                border-color 200ms ease,
+                background-color 200ms ease;
+}
+
+/* Interactive Cards: gentle elevation + subtle warm terracotta glow on hover */
+body.sofra-customer-theme main a.rounded-2xl.bg-\[var\(--color-card-bg\)\]:hover,
+body.sofra-customer-theme main a.rounded-3xl.bg-\[var\(--color-card-bg\)\]:hover,
+body.sofra-customer-theme main .group.rounded-2xl.bg-\[var\(--color-card-bg\)\]:hover,
+body.sofra-customer-theme main .group.rounded-3xl.bg-\[var\(--color-card-bg\)\]:hover,
+body.sofra-customer-theme .sofra-card-interactive:hover {
+    border-color: rgba(var(--color-primary-rgb), 0.35);
+    box-shadow: var(--sofra-card-shadow-hover);
+    transform: translateY(-2px);
+}
+
+/* ==========================================================================
+   Signature Terracotta Gradient Buttons & Warm Glow Shadow
+   ========================================================================== */
+body.sofra-customer-theme main a.bg-\[var\(--color-primary\)\],
+body.sofra-customer-theme main button.bg-\[var\(--color-primary\)\],
+body.sofra-customer-theme .sofra-btn-primary,
+body.sofra-customer-theme .chef-menu-btn {
+    background-image: var(--sofra-cta-gradient);
+    background-color: var(--color-primary);
+    color: #FFFFFF !important;
+    border-color: transparent;
+    box-shadow: var(--sofra-cta-glow);
+    transition: transform 160ms ease, box-shadow 180ms ease, filter 160ms ease, background-image 180ms ease;
+}
+
+body.sofra-customer-theme main a.bg-\[var\(--color-primary\)\]:hover:not(:disabled),
+body.sofra-customer-theme main button.bg-\[var\(--color-primary\)\]:hover:not(:disabled),
+body.sofra-customer-theme .sofra-btn-primary:hover:not(:disabled),
+body.sofra-customer-theme .chef-menu-btn:hover:not(:disabled) {
+    background-image: var(--sofra-cta-gradient-hover);
+    box-shadow: var(--sofra-cta-glow-hover);
+    transform: translateY(-1px);
+    filter: brightness(1.03);
+}
+
+body.sofra-customer-theme main a.bg-\[var\(--color-primary\)\]:active:not(:disabled),
+body.sofra-customer-theme main button.bg-\[var\(--color-primary\)\]:active:not(:disabled),
+body.sofra-customer-theme .sofra-btn-primary:active:not(:disabled) {
+    transform: translateY(0);
+}
+
+/* Subtle Glow on AI Concierge CTA & Send buttons */
+body.sofra-customer-theme .ai-cta-btn,
+body.sofra-customer-theme .ai-send-btn:not(:disabled) {
+    background-image: var(--sofra-cta-gradient);
+    box-shadow: var(--sofra-cta-glow);
+}
+
+body.sofra-customer-theme .ai-cta-btn:hover:not(:disabled),
+body.sofra-customer-theme .ai-send-btn:hover:not(:disabled) {
+    background-image: var(--sofra-cta-gradient-hover);
+    box-shadow: var(--sofra-cta-glow-hover);
+}
+
+/* Secondary Outline Pill Buttons */
+body.sofra-customer-theme .sofra-btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0.55rem 1.25rem;
+    border-radius: 9999px;
+    border: 1px solid var(--color-border-input);
+    background-color: var(--color-card-bg);
+    color: var(--color-primary);
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    box-shadow: 0 2px 10px rgba(74, 40, 20, 0.04);
+    transition: border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+body.sofra-customer-theme .sofra-btn-outline:hover {
+    border-color: var(--color-primary);
+    background-color: var(--color-primary-light);
+    box-shadow: 0 4px 14px rgba(var(--color-primary-rgb), 0.14);
+    transform: translateY(-1px);
+}
+
+/* ==========================================================================
+   Unified Editorial Inputs, Selects & Textareas (matches .cp-input)
+   ========================================================================== */
+body.sofra-customer-theme main input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not(.ai-composer-textarea):not(.border-0),
+body.sofra-customer-theme main select:not(.border-0),
+body.sofra-customer-theme main textarea:not(.ai-composer-textarea):not(.border-0) {
+    border-color: var(--color-border-input);
+    background-color: var(--color-card-bg);
+    color: var(--color-text);
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+}
+
+body.sofra-customer-theme main input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="range"]):not(.ai-composer-textarea):not(.border-0):focus,
+body.sofra-customer-theme main select:not(.border-0):focus,
+body.sofra-customer-theme main textarea:not(.ai-composer-textarea):not(.border-0):focus {
+    outline: none;
+    border-color: var(--color-primary) !important;
+    box-shadow: var(--sofra-focus-ring) !important;
+}
+
+/* Keep neutral-gray dark inputs warm espresso inside customer theme */
+html.dark body.sofra-customer-theme main select.dark\:bg-neutral-900,
+html.dark body.sofra-customer-theme main input.dark\:bg-neutral-900,
+html.dark body.sofra-customer-theme main .dark\:bg-neutral-800,
+[data-theme="dark"] body.sofra-customer-theme main select.dark\:bg-neutral-900,
+[data-theme="dark"] body.sofra-customer-theme main input.dark\:bg-neutral-900,
+[data-theme="dark"] body.sofra-customer-theme main .dark\:bg-neutral-800 {
+    background-color: var(--color-surface-subtle) !important;
+}
+
+/* ==========================================================================
+   Chef Directory Cards, 3D Carousel, Hover Reveal & Dish Gallery Components
+   ========================================================================== */
+body.sofra-customer-theme .chef-list-item {
+    background-color: var(--color-card-bg);
+    border-color: var(--color-border);
+    border-radius: 20px;
+    box-shadow: var(--sofra-card-shadow);
+    transition: transform 200ms cubic-bezier(0.2, 0, 0, 1),
+                box-shadow 200ms cubic-bezier(0.2, 0, 0, 1),
+                border-color 200ms ease;
+}
+
+body.sofra-customer-theme .chef-list-item:hover {
+    border-color: rgba(var(--color-primary-rgb), 0.36);
+    box-shadow: var(--sofra-card-shadow-hover);
+    transform: translateY(-2px);
+}
+
+body.sofra-customer-theme .chef-list-title {
+    font-family: var(--font-serif);
+    color: var(--color-heading);
+    letter-spacing: -0.015em;
+}
+
+body.sofra-customer-theme .chef-list-btn-primary {
+    background-image: var(--sofra-cta-gradient);
+    background-color: var(--color-primary);
+    color: #FFFFFF;
+    box-shadow: var(--sofra-cta-glow);
+    transition: transform 160ms ease, box-shadow 180ms ease, filter 160ms ease;
+}
+
+body.sofra-customer-theme .chef-list-btn-primary:hover {
+    background-image: var(--sofra-cta-gradient-hover);
+    box-shadow: var(--sofra-cta-glow-hover);
+    transform: translateY(-1px);
+}
+
+body.sofra-customer-theme .chef-list-btn-chat {
+    border-color: var(--color-border-input);
+    background-color: var(--color-surface-subtle);
+    color: var(--color-heading);
+}
+
+body.sofra-customer-theme .chef-list-btn-chat:hover {
+    border-color: var(--color-primary);
+    background-color: var(--color-primary-light);
+    color: var(--color-primary);
+    box-shadow: 0 4px 14px rgba(var(--color-primary-rgb), 0.14);
+}
+
+body.sofra-customer-theme .cf-carousel-card,
+body.sofra-customer-theme .dish-gallery-frame-690 {
+    border-color: var(--color-border);
+    box-shadow: var(--sofra-card-shadow);
+}
+
+body.sofra-customer-theme .hover-reveal-card:hover {
+    box-shadow: var(--sofra-card-shadow-hover);
+}
+
+/* Customer Portal Sub-pages (MyOrders, Favorites, Points, Reviews) Harmony */
+body.sofra-customer-theme .customer-shell h1,
+body.sofra-customer-theme .customer-shell h2.cp-serif,
+body.sofra-customer-theme .admin-main h1,
+body.sofra-customer-theme .chef-main h1 {
+    font-family: var(--font-serif);
+    color: var(--color-heading);
+    letter-spacing: -0.015em;
+}
+
+/* ==========================================================================
+   Unified Admin & Chef Portal Sidebars, Active Pills, Cards & Tables
+   (Mirrors Customer Profile Sidebar & Editorial Card Language)
+   ========================================================================== */
+body.sofra-customer-theme .admin-sidebar,
+body.sofra-customer-theme .chef-sidebar {
+    background-color: var(--color-surface);
+    border-inline-end: 1px solid var(--color-border);
+    box-shadow: 4px 0 24px rgba(74, 40, 20, 0.04);
+}
+
+html.dark body.sofra-customer-theme .admin-sidebar,
+html.dark body.sofra-customer-theme .chef-sidebar,
+[data-theme="dark"] body.sofra-customer-theme .admin-sidebar,
+[data-theme="dark"] body.sofra-customer-theme .chef-sidebar {
+    box-shadow: 4px 0 28px rgba(0, 0, 0, 0.35);
+}
+
+/* Signature Terracotta Gradient Active Nav Pill (matches .cp-nav-item.is-active) */
+body.sofra-customer-theme .sofra-nav-active {
+    background-image: var(--sofra-cta-gradient) !important;
+    background-color: var(--color-primary) !important;
+    color: #FFFFFF !important;
+    font-weight: 600 !important;
+    border-radius: 12px;
+    box-shadow: var(--sofra-cta-glow);
+}
+
+body.sofra-customer-theme .sofra-nav-active svg {
+    color: #FFFFFF !important;
+    opacity: 1 !important;
+}
+
+body.sofra-customer-theme .sofra-nav-active span.rounded-full {
+    background-color: rgba(255, 255, 255, 0.22) !important;
+    border-color: rgba(255, 255, 255, 0.32) !important;
+    color: #FFFFFF !important;
+}
+
+/* Portal Cards, KPI Boxes & Data Tables */
+body.sofra-customer-theme .admin-main .rounded-xl.bg-\[var\(--color-card-bg\)\],
+body.sofra-customer-theme .chef-main .rounded-xl.bg-\[var\(--color-card-bg\)\],
+body.sofra-customer-theme .chef-card-fx {
+    background-color: var(--color-card-bg);
+    border-color: var(--color-border);
+    box-shadow: var(--sofra-card-shadow);
+    transition: transform 200ms cubic-bezier(0.2, 0, 0, 1),
+                box-shadow 200ms cubic-bezier(0.2, 0, 0, 1),
+                border-color 200ms ease;
+}
+
+body.sofra-customer-theme .chef-card-fx:hover {
+    border-color: rgba(var(--color-primary-rgb), 0.36);
+    box-shadow: var(--sofra-card-shadow-hover);
+    transform: translateY(-2px);
+}
+
+body.sofra-customer-theme .admin-main table,
+body.sofra-customer-theme .chef-main table {
+    font-variant-numeric: tabular-nums;
+}
+
+body.sofra-customer-theme .admin-main tbody tr:hover,
+body.sofra-customer-theme .chef-main tbody tr:hover {
+    background-color: var(--color-surface-subtle);
+}
+
+body.sofra-customer-theme .admin-icon-btn:hover,
+body.sofra-customer-theme .chef-icon-btn:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.14);
+}
+
+/* ==========================================================================
+   Modals, Dropdowns, Toasts & Scrollbar Harmony
+   ========================================================================== */
+body.sofra-customer-theme ::-webkit-scrollbar-track {
+    background: var(--color-bg);
+}
+
+body.sofra-customer-theme ::-webkit-scrollbar-thumb {
+    background: var(--color-border-input);
+    border-radius: 9999px;
+}
+
+body.sofra-customer-theme ::-webkit-scrollbar-thumb:hover {
+    background: var(--color-text-muted);
+}
+
+/* Remove harsh brightness dim on buttons in customer theme in favor of warm glow */
+body.sofra-customer-theme button:not(:disabled):hover,
+body.sofra-customer-theme [role="button"]:not([aria-disabled="true"]):hover {
+    filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body.sofra-customer-theme *,
+    body.sofra-customer-theme *::before,
+    body.sofra-customer-theme *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+    }
+}
