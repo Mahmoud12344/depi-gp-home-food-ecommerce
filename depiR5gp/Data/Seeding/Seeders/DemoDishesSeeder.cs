@@ -133,14 +133,56 @@ public sealed class DemoDishesSeeder : ISeeder
         new("Cheese & Za'atar Manakish Trio",
             "Three freshly baked flatbreads topped with akkawi cheese, wild thyme za'atar, and spicy muhammara.",
             130m, null, "/images/dishes/zaatar-cheese-manakish.jpg", true,
-            "chef.hassan", "Hassan's Charcoal & Oven", "Artisan Bakery", "Mediterranean")
+            "chef.hassan", "Hassan's Charcoal & Oven", "Artisan Bakery", "Mediterranean"),
+
+        // Additional showcase dishes
+        new("Spicy Penne Arrabbiata",
+            "Penne pasta tossed in a bold tomato, garlic, chili, and basil sauce.",
+            175m, null, "/images/dishes/spicy-penne-arrabbiata.jpg", true,
+            "chef.mona", "Mona's Green Table", "Main Courses", "Italian"),
+        new("Classic Italian Tiramisu",
+            "Layers of espresso-soaked ladyfingers, mascarpone cream, and cocoa.",
+            145m, null, "/images/dishes/classic-italian-tiramisu.jpg", true,
+            "chef.layla", "Layla's Artisanal Patisserie", "Desserts", "Italian"),
+        new("Teriyaki Chicken Rice Bowl",
+            "Glazed teriyaki chicken served over steamed rice with crisp seasonal vegetables.",
+            220m, null, "/images/dishes/teriyaki-chicken-rice-bowl.jpg", true,
+            "chef.mona", "Mona's Green Table", "Main Courses", "Japanese"),
+        new("Tokyo-Style Ramen Bowl",
+            "Comforting ramen noodles in a savory broth with egg, greens, and aromatic toppings.",
+            195m, null, "/images/dishes/tokyo-style-ramen-bowl.jpg", true,
+            "chef.tarek", "Tarek's Alexandria Seafood", "Main Courses", "Japanese"),
+        new("Chef's Sushi Selection",
+            "A balanced selection of fresh nigiri, maki, and colorful sushi rolls.",
+            310m, 340m, "/images/dishes/chef-sushi-selection.jpg", true,
+            "chef.tarek", "Tarek's Alexandria Seafood", "Seafood", "Japanese"),
+        new("Thai Green Curry",
+            "Fragrant green curry with coconut milk, herbs, vegetables, and tender protein.",
+            205m, null, "/images/dishes/thai-green-curry.jpg", true,
+            "chef.amina.heritage", "Amina's Heritage Kitchen", "Main Courses", "Thai"),
+        new("Handmade Dumpling Trio",
+            "Three styles of handmade dumplings with dipping sauce and fresh herbs.",
+            165m, null, "/images/dishes/handmade-dumpling-trio.jpg", true,
+            "chef.layla", "Layla's Artisanal Patisserie", "Main Courses", "Asian"),
+        new("Classic Beef Burger",
+            "Juicy grilled beef burger with lettuce, tomato, cheese, and house sauce.",
+            225m, null, "/images/dishes/classic-beef-burger.jpg", true,
+            "chef.hassan", "Hassan's Charcoal & Oven", "Main Courses", "American"),
+        new("Crispy Chicken Burger",
+            "Crispy chicken fillet burger with lettuce, pickles, and creamy sauce.",
+            195m, null, "/images/dishes/crispy-chicken-burger.jpg", true,
+            "chef.hassan", "Hassan's Charcoal & Oven", "Main Courses", "American"),
+        new("Seasoned French Fries",
+            "Golden fries seasoned with a savory house spice blend.",
+            75m, null, "/images/dishes/seasoned-french-fries.jpg", true,
+            "chef.amina.heritage", "Amina's Heritage Kitchen", "Sides", "International")
     ];
 
     public async Task SeedAsync(SeedContext context)
     {
         var curatedNames = Dishes.Select(d => d.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        // Remove or archive any old/test dishes outside the 25 curated dishes
+        // Remove or archive any old/test dishes outside the curated showcase list.
         var legacyDishes = await context.DbContext.Dishes
             .Where(d => !curatedNames.Contains(d.Name))
             .ToListAsync(context.CancellationToken);
@@ -187,7 +229,7 @@ public sealed class DemoDishesSeeder : ISeeder
             }
 
             await context.DbContext.SaveChangesAsync(context.CancellationToken);
-            context.Logger.LogInformation("Cleaned up {Count} non-curated dishes so only the 25 showcase dishes are active.", legacyDishes.Count);
+            context.Logger.LogInformation("Cleaned up {Count} non-curated dishes so only the {ShowcaseDishCount} showcase dishes are active.", legacyDishes.Count, Dishes.Length);
         }
 
         foreach (DishSeed seed in Dishes)
