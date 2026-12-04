@@ -26,7 +26,20 @@ public class CartController(ApplicationDbContext context, UserManager<AppUser> u
         }
 
         List<CartItem> items = await GetOwnedItemsAsync(user?.Id, user is null ? guestToken : null);
-        return View(new CartPageVM { Items = items.Select(ToViewModel).ToList() });
+        var chef = items.FirstOrDefault()?.Dish.ChefProfile;
+        bool isOpenNow = chef is null || Models.Chefs.ChefAvailabilityHelper.IsOpenForAsap(chef);
+        bool canSchedule = chef is not null && Models.Chefs.ChefAvailabilityHelper.CanSchedulePreOrder(chef);
+
+        return View(new CartPageVM
+        {
+            Items = items.Select(ToViewModel).ToList(),
+            IsKitchenOpenNow = isOpenNow,
+            IsPreOrderOnly = chef is not null && !isOpenNow && canSchedule,
+            NextOpenSlotLabel = chef is not null && !isOpenNow
+                ? Models.Chefs.ChefAvailabilityHelper.GetNextAvailableSlotLabel(chef)
+                : null,
+            KitchenName = chef?.KitchenName
+        });
     }
 
     [HttpGet]
@@ -62,13 +75,11 @@ public class CartController(ApplicationDbContext context, UserManager<AppUser> u
             .SingleOrDefaultAsync(d => d.Id == model.DishId);
 
         bool canAcceptOrders = dish is not null
-            && (Models.Chefs.ChefAvailabilityHelper.IsOpenForAsap(dish.ChefProfile)
-                || dish.ChefProfile.WorkingHours.Any());
+            && Models.Chefs.ChefAvailabilityHelper.CanAcceptAnyOrder(dish.ChefProfile);
 
         if (dish is null
             || dish.IsArchived
             || !dish.IsAvailable
-            || dish.ChefProfile.Status != "Approved"
             || !canAcceptOrders
             || dish.ChefProfile.User.Status != UserStatus.Active)
         {
@@ -224,6 +235,9 @@ public class CartController(ApplicationDbContext context, UserManager<AppUser> u
             .Include(x => x.Dish)
                 .ThenInclude(d => d.ChefProfile)
                     .ThenInclude(c => c.User)
+            .Include(x => x.Dish)
+                .ThenInclude(d => d.ChefProfile)
+                    .ThenInclude(c => c.WorkingHours)
             .Include(x => x.Options)
                 .ThenInclude(o => o.DishOption)
             .Include(x => x.Cart);
@@ -236,6 +250,9 @@ public class CartController(ApplicationDbContext context, UserManager<AppUser> u
             .Include(x => x.Dish)
                 .ThenInclude(d => d.ChefProfile)
                     .ThenInclude(c => c.User)
+            .Include(x => x.Dish)
+                .ThenInclude(d => d.ChefProfile)
+                    .ThenInclude(c => c.WorkingHours)
             .Include(x => x.Options)
                 .ThenInclude(o => o.DishOption);
         query = userId.HasValue ? query.Where(x => x.Cart.UserId == userId.Value && x.Cart.GuestToken == null) : query.Where(x => x.Cart.UserId == null && x.Cart.GuestToken == token);
@@ -267,9 +284,8 @@ public class CartController(ApplicationDbContext context, UserManager<AppUser> u
             .ToList(),
         IsAvailable = x.Dish.IsAvailable
             && !x.Dish.IsArchived
-            && x.Dish.ChefProfile.Status == "Approved"
-            && x.Dish.ChefProfile.IsAcceptingOrders
             && x.Dish.ChefProfile.User.Status == UserStatus.Active
+            && Models.Chefs.ChefAvailabilityHelper.CanAcceptAnyOrder(x.Dish.ChefProfile)
     };
     private static string? NormalizeNote(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
     private static string BuildPresetKey(IEnumerable<int> ids, string? portion) => $"options:{string.Join(',', ids.OrderBy(x => x))}|portion:{portion?.Trim().ToLowerInvariant() ?? string.Empty}";

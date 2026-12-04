@@ -25,17 +25,22 @@ Use these accounts to test administrative features, review moderation dashboards
 
 ## 👨‍🍳 Chef Accounts & Kitchen Profiles
 
-These accounts represent home chefs with domestic kitchen profiles, various statuses (Active, Suspended, Deactivated), and kitchen specialties.
+These accounts represent home chefs with domestic kitchen profiles, various statuses (Active, Suspended, Deleted, Pending Application), and kitchen specialties.
 
 | Chef Name | Email | Status | Kitchen Name | Cuisine / Bio | Location | Moderation Audit Note |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Hassan Mostafa** | `chef.hassan@seed.homechef.test` | `Active` | Hassan's Traditional Grill | Authentic Egyptian grilled meats, kofta, and homestyle tajines. | Dokki, Giza | — |
-| **Layla Mahmoud** | `chef.layla@seed.homechef.test` | `Active` | Layla's Artisanal Patisserie | Freshly baked French-Egyptian pastries, kunafa rolls, and cakes. | Heliopolis, Cairo | — |
-| **Tarek Salem** | `chef.tarek@seed.homechef.test` | `Active` | Tarek's Alexandria Seafood | Fresh Mediterranean fish, sayadeya rice, and spiced seafood platters. | Maadi, Cairo | — |
-| **Mona Ezzat** | `chef.mona@seed.homechef.test` | `Active` | Mona's Vegan Healthy Kitchen | Nutritious plant-based Middle Eastern bowls and vegan koshari. | Maadi, Cairo | — |
+| **Amina Mansour** | `chef.amina.heritage@seed.homechef.test` | `Active` | Amina's Heritage Kitchen | Third-generation Egyptian home cook specializing in slow-simmered clay tagines, baladi poultry, and traditional family feasts made with farm-fresh ghee. | Maadi, Cairo | — |
+| **Tarek Salem** | `chef.tarek@seed.homechef.test` | `Active` | Tarek's Alexandria Seafood | Coastal Egyptian seafood prepared daily using fresh morning catches, fragrant cumin marinades, and bubbling clay casseroles. | Dokki, Giza | — |
+| **Layla Mahmoud** | `chef.layla@seed.homechef.test` | `Active` | Layla's Artisanal Patisserie | Pastry chef blending classic Egyptian oriental sweets with French artisan baking techniques — baked fresh in small batches every morning. | Zamalek, Cairo | — |
+| **Mona Ezzat** | `chef.mona@seed.homechef.test` | `Active` | Mona's Green Table | Certified nutrition enthusiast crafting wholesome Mediterranean, plant-based, and high-protein homemade meals with zero refined sugars. | New Cairo (5th Settlement) | — |
+| **Hassan Mostafa** | `chef.hassan@seed.homechef.test` | `Active` | Hassan's Charcoal & Oven | Specializing in homemade Levantine-Egyptian grills, wood-oven pies, and hearty family platters seasoned with hand-ground spice blends. | Heliopolis, Cairo | — |
 | **Karim Farouk** | `chef.karim@seed.homechef.test` | `Suspended` | Karim's Slow-Cooked Smoked Meats | Smoked brisket, ribs, and homemade BBQ sides. | Abbasia, Cairo | *Multiple hygiene reports flagged for verification during routine platform audit.* |
 | **Nour El-Din** | `chef.nour@seed.homechef.test` | `Suspended` | Nour's Oriental Delights | Traditional Egyptian desserts and sweets. | Downtown, Cairo | *High rate of unfulfilled orders without prior notice to customers.* |
 | **Samir Adel** | `chef.samir@seed.homechef.test` | `Deleted` | Samir's Gourmet Burgers | Hand-crafted beef burgers and loaded waffle fries. | Sphinx St, Giza | *Permanent account deactivation requested by chef owner.* |
+| **Amina El-Gohary** | `chef.amina@seed.homechef.test` | `Active (Pending Application)` | Amina's Heritage Kitchen | Traditional duck molokhia, stuffed pigeon, and authentic rural Egyptian casseroles. | Degla, Maadi, Cairo | *Pending Admin approval for kitchen onboarding.* |
+| **Hany Roshdy** | `chef.hany@seed.homechef.test` | `Active (Pending Application)` | Hany's Gourmet Grills | Charcoal-grilled kebabs, tarb, and slow-braised oxtail tagines. | Heliopolis, Cairo | *Pending Admin approval for kitchen onboarding.* |
+| **Nabil Fawzy** | `chef.nabil@seed.homechef.test` | `Active (Pending Application)` | Om Nabil Casseroles | Clay-oven okra with lamb, moussaka, and classic homemade béchamel pasta. | Nasr City, Cairo | *Pending Admin approval (no culinary license document attached).* |
+| **Salma Hegazy** | `chef.salma@seed.homechef.test` | `Active (Pending Application)` | Salma's Upper Egyptian Table | Authentic Saidi keshk, fayesh, and slow-cooked earthen pot specialties. | Dokki, Giza | *Pending Admin approval for kitchen onboarding.* |
 
 ---
 

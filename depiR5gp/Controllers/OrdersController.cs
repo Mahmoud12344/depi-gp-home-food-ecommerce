@@ -77,21 +77,36 @@ public class OrdersController(
             return;
         }
 
-        var (isPaid, paymentIntentId, verifiedSessionId) =
-            await stripePaymentService.VerifyCheckoutSessionPaidAsync(candidateSessionId, order.Id);
+        var (isAuthorizedOrPaid, isCaptured, paymentIntentId, verifiedSessionId) =
+            await stripePaymentService.VerifyCheckoutSessionStatusAsync(candidateSessionId, order.Id);
 
-        if (!isPaid || string.IsNullOrWhiteSpace(verifiedSessionId))
+        if (!isAuthorizedOrPaid || string.IsNullOrWhiteSpace(verifiedSessionId))
         {
             return;
         }
 
-        order.AppendPaymentEvent("Paid", userId, $"Stripe session {verifiedSessionId}");
-        order.AppendStatusEvent("Pending", userId, "Card payment confirmed via Stripe Checkout");
-
-        if (order.Payment is not null)
+        string stripeRef = paymentIntentId ?? verifiedSessionId;
+        if (isCaptured)
         {
-            order.Payment.Status = "Paid";
-            order.Payment.StripeReference = paymentIntentId ?? verifiedSessionId;
+            order.AppendPaymentEvent("Paid", userId, $"Stripe session {verifiedSessionId}");
+            order.AppendStatusEvent("Pending", userId, "Card payment confirmed via Stripe Checkout");
+
+            if (order.Payment is not null)
+            {
+                order.Payment.Status = "Paid";
+                order.Payment.StripeReference = stripeRef;
+            }
+        }
+        else
+        {
+            order.AppendPaymentEvent("Authorized", userId, $"Card hold authorized (Stripe session {verifiedSessionId})");
+            order.AppendStatusEvent("Pending", userId, "Order placed with held card payment — awaiting chef acceptance");
+
+            if (order.Payment is not null)
+            {
+                order.Payment.Status = "Authorized";
+                order.Payment.StripeReference = stripeRef;
+            }
         }
 
         var carts = await context.Carts
@@ -106,20 +121,34 @@ public class OrdersController(
         }
 
         await context.SaveChangesAsync();
-        await loyaltyPointsService.AwardOrderEarnedPointsAsync(order.Id);
 
+        if (isCaptured)
+        {
+            await loyaltyPointsService.AwardOrderEarnedPointsAsync(order.Id);
+        }
+
+        string pickupSummary = string.IsNullOrWhiteSpace(order.PickupSlot) ? "ASAP" : order.PickupSlot;
         if (order.ChefProfile is not null)
         {
+            string chefMsg = isCaptured
+                ? $"New paid order #{order.Reference} ({pickupSummary} · {order.Total:0.00} EGP) received!"
+                : $"New order #{order.Reference} ({pickupSummary} · {order.Total:0.00} EGP held) awaits your acceptance.";
+
             await notificationService.NotifyAsync(
                 order.ChefProfile.UserId,
                 "Order",
-                $"New paid order #{order.Reference} ({order.Total:0.00} EGP) received!",
+                chefMsg,
                 "/ChefDashboard/Orders");
         }
+
+        string customerMsg = isCaptured
+            ? $"Payment confirmed for order #{order.Reference} ({order.Total:0.00} EGP)!"
+            : $"Order #{order.Reference} placed ({pickupSummary})! {order.Total:0.00} EGP is held on your card until {order.ChefProfile?.KitchenName ?? "the kitchen"} accepts.";
+
         await notificationService.NotifyAsync(
             order.UserId,
             "Order",
-            $"Payment confirmed for order #{order.Reference} ({order.Total:0.00} EGP)!",
+            customerMsg,
             $"/Orders/Track/{order.Id}");
     }
 
@@ -162,22 +191,102 @@ public class OrdersController(
         order.CancellationReason = trimmedReason;
         order.AppendStatusEvent("Cancelled", user.Id, trimmedReason);
 
+        bool refundQueuedForAdmin = false;
+        bool autoReleasedOrRefunded = false;
+
         if (string.Equals(order.PaymentMethod, "Card", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(order.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase))
+            && string.Equals(order.PaymentStatus, "Authorized", StringComparison.OrdinalIgnoreCase))
         {
-            if (!order.RefundRequests.Any(r => r.Status == "Requested" || r.Status == "Approved"))
+            var (released, releasedPiId, releaseError) =
+                await stripePaymentService.CancelPaymentIntentAsync(order.Payment?.StripeReference ?? string.Empty);
+
+            if (released)
             {
+                autoReleasedOrRefunded = true;
+                order.AppendPaymentEvent("Released", user.Id, $"Held card authorization released ({releasedPiId})");
+                if (order.Payment is not null)
+                {
+                    order.Payment.Status = "Released";
+                }
                 context.RefundRequests.Add(new Models.Refunds.RefundRequest
                 {
                     OrderId = order.Id,
                     UserId = user.Id,
                     Reason = trimmedReason,
-                    Status = "Requested",
+                    Status = "Approved",
+                    Decision = "AutoReleased",
                     Amount = order.Total,
-                    RequestedAt = DateTime.UtcNow
+                    RequestedAt = DateTime.UtcNow,
+                    DecidedAt = DateTime.UtcNow,
+                    StripeRefundRef = releasedPiId,
+                    ResultLog = $"Stripe hold released automatically ({releasedPiId})"
                 });
             }
-            order.AppendPaymentEvent("RefundQueued", user.Id, "Automatic refund queued on customer cancellation");
+            else
+            {
+                refundQueuedForAdmin = true;
+                if (!order.RefundRequests.Any(r => r.Status == "Requested" || r.Status == "Approved"))
+                {
+                    context.RefundRequests.Add(new Models.Refunds.RefundRequest
+                    {
+                        OrderId = order.Id,
+                        UserId = user.Id,
+                        Reason = trimmedReason,
+                        Status = "Requested",
+                        Amount = order.Total,
+                        RequestedAt = DateTime.UtcNow,
+                        ResultLog = $"Auto-release fallback: {releaseError}"
+                    });
+                }
+                order.AppendPaymentEvent("RefundQueued", user.Id, $"Hold release queued for Admin ({releaseError})");
+            }
+        }
+        else if (string.Equals(order.PaymentMethod, "Card", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(order.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase))
+        {
+            var (refunded, refundId, refundError) =
+                await stripePaymentService.CreateRefundAsync(order.Payment?.StripeReference ?? string.Empty, order.Total);
+
+            if (refunded)
+            {
+                autoReleasedOrRefunded = true;
+                order.AppendPaymentEvent("Refunded", user.Id, $"Automatic Stripe refund {refundId} on customer cancellation");
+                if (order.Payment is not null)
+                {
+                    order.Payment.Status = "Refunded";
+                }
+                context.RefundRequests.Add(new Models.Refunds.RefundRequest
+                {
+                    OrderId = order.Id,
+                    UserId = user.Id,
+                    Reason = trimmedReason,
+                    Status = "Approved",
+                    Decision = "AutoApproved",
+                    Amount = order.Total,
+                    RequestedAt = DateTime.UtcNow,
+                    DecidedAt = DateTime.UtcNow,
+                    StripeRefundRef = refundId,
+                    ResultLog = $"Automatic Stripe refund succeeded ({refundId})"
+                });
+            }
+            else
+            {
+                refundQueuedForAdmin = true;
+                if (!order.RefundRequests.Any(r => r.Status == "Requested" || r.Status == "Approved"))
+                {
+                    context.RefundRequests.Add(new Models.Refunds.RefundRequest
+                    {
+                        OrderId = order.Id,
+                        UserId = user.Id,
+                        Reason = trimmedReason,
+                        Status = "Requested",
+                        Amount = order.Total,
+                        RequestedAt = DateTime.UtcNow,
+                        ResultLog = $"Auto-refund fallback: {refundError}"
+                    });
+                }
+                order.AppendPaymentEvent("RefundQueued", user.Id, $"Automatic refund queued ({refundError})");
+            }
         }
         else if (string.Equals(order.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase))
         {
@@ -190,6 +299,15 @@ public class OrdersController(
 
         await context.SaveChangesAsync();
 
+        if (string.Equals(order.PaymentStatus, "Refunded", StringComparison.OrdinalIgnoreCase))
+        {
+            await loyaltyPointsService.HandleApprovedCardRefundAsync(order.Id);
+        }
+        else if (autoReleasedOrRefunded || string.Equals(order.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase))
+        {
+            await loyaltyPointsService.RestoreRedeemedPointsAsync(order.Id);
+        }
+
         if (order.ChefProfile is not null)
         {
             await notificationService.NotifyAsync(
@@ -198,8 +316,7 @@ public class OrdersController(
                 $"Order #{order.Reference} was cancelled by the customer ({trimmedReason}).",
                 "/ChefDashboard/Orders");
         }
-        if (string.Equals(order.PaymentMethod, "Card", StringComparison.OrdinalIgnoreCase)
-            && string.Equals(order.PaymentStatus, "RefundQueued", StringComparison.OrdinalIgnoreCase))
+        if (refundQueuedForAdmin)
         {
             await notificationService.NotifyAdminsAsync(
                 "Refund",
@@ -207,7 +324,11 @@ public class OrdersController(
                 "/Admin/Refunds");
         }
 
-        TempData["SuccessMessage"] = $"Order #{order.Reference} has been cancelled.";
+        TempData["SuccessMessage"] = string.Equals(order.PaymentStatus, "Released", StringComparison.OrdinalIgnoreCase)
+            ? $"Order #{order.Reference} cancelled and your held card payment has been released."
+            : string.Equals(order.PaymentStatus, "Refunded", StringComparison.OrdinalIgnoreCase)
+                ? $"Order #{order.Reference} cancelled and a full refund has been issued to your card."
+                : $"Order #{order.Reference} has been cancelled.";
         return RedirectToAction(nameof(Track), new { id = orderId });
     }
 

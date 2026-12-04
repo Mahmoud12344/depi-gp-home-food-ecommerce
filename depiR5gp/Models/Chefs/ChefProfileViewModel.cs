@@ -17,6 +17,9 @@ public class ChefProfileViewModel
     public string? Address { get; set; }
     public List<string> WorkingHours { get; set; } = new List<string>();
     public bool IsAcceptingOrders { get; set; }
+    public bool IsOpenNow { get; set; }
+    public bool CanPreOrder { get; set; }
+    public string? NextAvailableSlotLabel { get; set; }
     public double AverageRating { get; set; }
     public int ReviewCount { get; set; }
     public List<ChefPublicReviewItemVM> Reviews { get; set; } = new();

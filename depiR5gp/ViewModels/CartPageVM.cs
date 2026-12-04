@@ -3,6 +3,10 @@ namespace depiR5gp.ViewModels;
 public sealed class CartPageVM
 {
     public List<CartPageItemVM> Items { get; set; } = [];
+    public bool IsKitchenOpenNow { get; set; } = true;
+    public bool IsPreOrderOnly { get; set; }
+    public string? NextOpenSlotLabel { get; set; }
+    public string? KitchenName { get; set; }
     public decimal Subtotal => Items.Sum(item => item.LineTotal);
     public int TotalQuantity => Items.Sum(item => item.Quantity);
 }

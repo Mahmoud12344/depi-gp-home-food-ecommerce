@@ -27,9 +27,9 @@
                      class="w-28 h-28 sm:w-32 sm:h-32 rounded-full object-cover border-4 border-[var(--color-card-bg)] shadow-lg shrink-0" />
                 <div class="space-y-2">
                     <div class="flex items-center justify-center sm:justify-start gap-2 flex-wrap">
-                        <span class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full @(Model.IsAcceptingOrders ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950/80 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700" : "bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border border-amber-300 dark:border-amber-700")">
-                            <span class="w-1.5 h-1.5 rounded-full @(Model.IsAcceptingOrders ? "bg-emerald-500 animate-pulse" : "bg-amber-500")"></span>
-                            <span>@(Model.IsAcceptingOrders ? "Accepting Orders" : "Currently Unavailable")</span>
+                        <span class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full @(Model.IsOpenNow ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950/80 dark:text-emerald-200 border border-emerald-300 dark:border-emerald-700" : Model.CanPreOrder ? "bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border border-amber-300 dark:border-amber-700" : "bg-rose-100 text-rose-900 dark:bg-rose-950/80 dark:text-rose-200 border border-rose-300 dark:border-rose-700")">
+                            <span class="w-1.5 h-1.5 rounded-full @(Model.IsOpenNow ? "bg-emerald-500 animate-pulse" : Model.CanPreOrder ? "bg-amber-500" : "bg-rose-500")"></span>
+                            <span>@(Model.IsOpenNow ? "Open Now" : Model.CanPreOrder ? "Closed Now · Pre-Orders Open" : "Currently Paused")</span>
                         </span>
                         <span class="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-widest px-3 py-1 rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)]">
                             <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#check-circle-2"></use></svg>
@@ -51,10 +51,16 @@
     </div>
 
     <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-6">
-        @if (!Model.IsAcceptingOrders)
+        @if (!Model.IsOpenNow && Model.CanPreOrder)
         {
             <div class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs sm:text-sm text-amber-900 dark:text-amber-200 font-medium text-center">
-                This chef is currently unavailable for new orders. Please check back later.
+                This kitchen is currently outside working hours, but <strong class="font-bold">scheduled pre-orders are open</strong>@(string.IsNullOrWhiteSpace(Model.NextAvailableSlotLabel) ? "" : $" (next slot: {Model.NextAvailableSlotLabel})")! Browse dishes and pick any upcoming working-hours window at checkout.
+            </div>
+        }
+        else if (!Model.IsOpenNow)
+        {
+            <div class="p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs sm:text-sm text-rose-900 dark:text-rose-200 font-medium text-center">
+                This chef has temporarily paused new orders. Please check back later.
             </div>
         }
 

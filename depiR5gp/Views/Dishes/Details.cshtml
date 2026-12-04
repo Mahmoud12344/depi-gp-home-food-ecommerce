@@ -49,7 +49,8 @@
         this.isZoomed = false;
     },
     quantity: 1,
-    dishAvailable: @Model.Dish.IsAvailable.ToString().ToLowerInvariant(),
+    dishAvailable: @Model.CanOrder.ToString().ToLowerInvariant(),
+    isPreOrderOnly: @((!Model.IsKitchenOpenNow && Model.CanPreOrder && Model.Dish.IsAvailable).ToString().ToLowerInvariant()),
     basePrice: @Model.Dish.Price.ToString("0.00", inv),
     selectedOptionIds: [],
     optionPrices: {},
@@ -279,9 +280,24 @@
                     <div class="flex items-baseline gap-3 my-4">
                         <span class="text-2xl sm:text-3xl font-bold text-[var(--color-primary)]"
                               x-text="unitPrice.toFixed(2) + ' EGP'">@Model.Dish.Price.ToString("0.00", inv) EGP</span>
-                        <span class="text-xs font-bold uppercase px-2.5 py-0.5 rounded-full @(Model.Dish.IsAvailable ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200" : "bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200")">
-                            @(Model.Dish.IsAvailable ? "Available Now" : "Sold Out / Unavailable")
-                        </span>
+                        @if (Model.Dish.IsAvailable && Model.IsKitchenOpenNow)
+                        {
+                            <span class="text-xs font-bold uppercase px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-200">
+                                Available Now
+                            </span>
+                        }
+                        else if (Model.Dish.IsAvailable && Model.CanPreOrder)
+                        {
+                            <span class="text-xs font-bold uppercase px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200">
+                                Pre-Order · Schedule for Later
+                            </span>
+                        }
+                        else
+                        {
+                            <span class="text-xs font-bold uppercase px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-200">
+                                Sold Out / Unavailable
+                            </span>
+                        }
                     </div>
 
                     <!-- Area & Prep Info -->
@@ -367,6 +383,18 @@
 
                     <!-- Quantity Stepper, Add to Cart & Favorite Buttons -->
                     <div class="space-y-3 pt-3">
+                        @if (Model.Dish.IsAvailable && !Model.IsKitchenOpenNow && Model.CanPreOrder)
+                        {
+                            <div class="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+                                <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
+                                <div>
+                                    <span class="font-bold block">Kitchen closed now — Pre-order for working hours</span>
+                                    <span class="opacity-90">
+                                        Add to cart now and choose an upcoming pickup slot at Checkout@(string.IsNullOrWhiteSpace(Model.NextAvailableSlotLabel) ? "." : $" (next slot: {Model.NextAvailableSlotLabel}).") Card payments are held securely until the chef accepts.
+                                    </span>
+                                </div>
+                            </div>
+                        }
                         <div class="flex items-center gap-3">
                             <div class="flex items-center border border-[var(--color-border)] rounded-full bg-white dark:bg-neutral-800 p-1">
                                 <button type="button" @@click="quantity = Math.max(1, quantity - 1)" class="w-8 h-8 rounded-full flex items-center justify-center font-bold hover:bg-[var(--color-surface-subtle)] transition-colors cursor-pointer text-[14px]">−</button>
@@ -378,7 +406,7 @@
                                     :disabled="!dishAvailable"
                                     class="flex-1 inline-flex items-center justify-center font-medium uppercase tracking-wider transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 select-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed rounded-full text-[13px] px-6 py-2.5 gap-2 shadow-xs bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-hover)]">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#shopping-bag"></use></svg>
-                                <span><span x-text="dishAvailable ? 'Add to Cart' : 'Unavailable'">Add to Cart</span> · <span x-text="totalPrice.toFixed(2) + ' EGP'">@Model.Dish.Price.ToString("0.00", inv) EGP</span></span>
+                                <span><span x-text="dishAvailable ? (isPreOrderOnly ? 'Pre-Order · Add to Cart' : 'Add to Cart') : 'Unavailable'">@(Model.CanOrder ? (!Model.IsKitchenOpenNow && Model.CanPreOrder ? "Pre-Order · Add to Cart" : "Add to Cart") : "Unavailable")</span> · <span x-text="totalPrice.toFixed(2) + ' EGP'">@Model.Dish.Price.ToString("0.00", inv) EGP</span></span>
                             </button>
 
                             <button type="button"

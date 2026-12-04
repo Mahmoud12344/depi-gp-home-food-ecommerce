@@ -62,7 +62,7 @@
             <!-- Header Info -->
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--color-border-light)] pb-6">
                 <div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
                         <h2 class="text-xl sm:text-2xl font-bold uppercase tracking-tight text-[var(--color-text)]">#@order.Reference</h2>
                         <span class="text-xs px-2.5 py-1 rounded-full font-bold border"
                               :class="{
@@ -70,13 +70,48 @@
                                   'bg-purple-100 text-purple-900 border-purple-300 dark:bg-purple-950 dark:text-purple-100': simulatedStatus === 'Preparing' || simulatedStatus === 'Accepted',
                                   'bg-teal-100 text-teal-900 border-teal-300 dark:bg-teal-950 dark:text-teal-100': simulatedStatus === 'Ready',
                                   'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950 dark:text-emerald-100': simulatedStatus === 'Completed',
-                                  'bg-rose-100 text-rose-900 border-rose-300 dark:bg-rose-950 dark:text-rose-100': simulatedStatus === 'Cancelled' || simulatedStatus === 'Rejected'
+                                  'bg-rose-100 text-rose-900 border-rose-300 dark:bg-rose-950 dark:text-rose-100': simulatedStatus === 'Cancelled' || simulatedStatus === 'Rejected' || simulatedStatus === 'Expired'
                               }"
                               x-text="simulatedStatus">@order.Status</span>
+
+                        @if (string.Equals(order.PaymentMethod, "Card", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (string.Equals(order.PaymentStatus, "Authorized", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <span class="text-xs px-2.5 py-1 rounded-full font-bold bg-amber-50 text-amber-900 border border-amber-300 dark:bg-amber-950/70 dark:text-amber-200 dark:border-amber-700">
+                                    Payment Held (Awaiting Chef)
+                                </span>
+                            }
+                            else if (string.Equals(order.PaymentStatus, "Paid", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <span class="text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-50 text-emerald-900 border border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-200 dark:border-emerald-700">
+                                    Paid
+                                </span>
+                            }
+                            else if (string.Equals(order.PaymentStatus, "Released", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <span class="text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-50 text-emerald-900 border border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-200 dark:border-emerald-700">
+                                    Hold Released
+                                </span>
+                            }
+                            else if (string.Equals(order.PaymentStatus, "Refunded", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <span class="text-xs px-2.5 py-1 rounded-full font-bold bg-emerald-50 text-emerald-900 border border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-200 dark:border-emerald-700">
+                                    Refunded
+                                </span>
+                            }
+                        }
+                        else if (string.Equals(order.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase) && order.PaymentStatus != "Voided")
+                        {
+                            <span class="text-xs px-2.5 py-1 rounded-full font-bold bg-[var(--color-surface-subtle)] text-[var(--color-text-muted)] border border-[var(--color-border)]">
+                                @(order.PaymentStatus == "Paid" ? "Cash Paid" : "Cash Due at Pickup")
+                            </span>
+                        }
                     </div>
                     <p class="text-xs text-[var(--color-text-muted)] mt-1">
                         <span>Kitchen:</span>
                         <span class="font-semibold text-[var(--color-primary)]">@Model.KitchenName</span> ·
+                        <span>Pickup: <strong class="text-[var(--color-text)]">@(string.IsNullOrWhiteSpace(order.PickupSlot) ? "ASAP (~45 min)" : order.PickupSlot)</strong></span> ·
                         <span>@order.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, HH:mm")</span>
                     </p>
                 </div>
@@ -146,15 +181,21 @@
                 </div>
             </div>
 
-            <!-- Cancelled / Rejected Order & Automatic Refund Status Banner -->
+            <!-- Cancelled / Rejected / Expired Order & Automatic Refund Status Banner -->
             @{
                 var latestRefund = order.RefundRequests.OrderByDescending(r => r.RequestedAt).FirstOrDefault();
             }
-            <div x-show="simulatedStatus === 'Cancelled' || simulatedStatus === 'Rejected'" x-cloak class="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl p-5 text-rose-900 dark:text-rose-200 space-y-3">
+            <div x-show="simulatedStatus === 'Cancelled' || simulatedStatus === 'Rejected' || simulatedStatus === 'Expired'" x-cloak class="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-2xl p-5 text-rose-900 dark:text-rose-200 space-y-3">
                 <div class="flex items-start gap-3">
                     <svg class="w-6 h-6 text-rose-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#x-circle"></use></svg>
                     <div>
-                        <h4 class="font-bold text-sm">This order was @(string.Equals(order.Status, "Rejected", StringComparison.OrdinalIgnoreCase) ? "rejected by the kitchen" : "cancelled")</h4>
+                        <h4 class="font-bold text-sm">
+                            This order @(string.Equals(order.Status, "Rejected", StringComparison.OrdinalIgnoreCase)
+                                ? "was rejected by the kitchen"
+                                : string.Equals(order.Status, "Expired", StringComparison.OrdinalIgnoreCase)
+                                    ? "expired before kitchen acceptance"
+                                    : "was cancelled")
+                        </h4>
                         @if (!string.IsNullOrWhiteSpace(order.CancellationReason))
                         {
                             <p class="text-xs text-rose-700 dark:text-rose-300 mt-0.5">Reason: @order.CancellationReason</p>
@@ -162,7 +203,21 @@
                     </div>
                 </div>
 
-                @if (latestRefund is not null)
+                @if (string.Equals(order.PaymentStatus, "Released", StringComparison.OrdinalIgnoreCase) || string.Equals(latestRefund?.Decision, "AutoReleased", StringComparison.OrdinalIgnoreCase))
+                {
+                    <div class="p-3.5 rounded-xl bg-white/80 dark:bg-neutral-900/70 border border-emerald-200 dark:border-emerald-800/70 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <span class="font-bold uppercase tracking-wider text-[10px] text-[var(--color-text-muted)] block">Automatic Card Hold Release</span>
+                            <span class="font-semibold text-emerald-700 dark:text-emerald-400">
+                                Held card payment automatically released (@order.Total.ToString("N2") EGP) — your card was never charged.
+                            </span>
+                        </div>
+                        <span class="px-3 py-1 rounded-full text-[11px] font-bold uppercase w-fit bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200">
+                            Hold Released
+                        </span>
+                    </div>
+                }
+                else if (latestRefund is not null)
                 {
                     <div class="p-3.5 rounded-xl bg-white/80 dark:bg-neutral-900/70 border border-rose-200 dark:border-rose-800/70 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                         <div>
@@ -174,7 +229,7 @@
                                 }
                                 else if (latestRefund.Status == "Approved")
                                 {
-                                    <span class="text-emerald-700 dark:text-emerald-400">Refund Approved &amp; Sent via Stripe (@latestRefund.Amount.ToString("N2") EGP)</span>
+                                    <span class="text-emerald-700 dark:text-emerald-400">Full refund automatically issued via Stripe (@latestRefund.Amount.ToString("N2") EGP)</span>
                                 }
                                 else
                                 {
@@ -183,7 +238,7 @@
                             </span>
                         </div>
                         <span class="px-3 py-1 rounded-full text-[11px] font-bold uppercase w-fit @(latestRefund.Status == "Approved" ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-200" : latestRefund.Status == "Rejected" ? "bg-rose-100 text-rose-900 dark:bg-rose-950 dark:text-rose-200" : "bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200")">
-                            @(latestRefund.Status == "Requested" ? "Queued" : latestRefund.Status)
+                            @(latestRefund.Status == "Requested" ? "Queued" : latestRefund.Status == "Approved" ? "Auto-Refunded" : latestRefund.Status)
                         </span>
                     </div>
                 }
@@ -193,8 +248,8 @@
                 }
             </div>
 
-            <!-- 5-Step Visual Progress Bar (Hidden when cancelled/rejected) -->
-            <div x-show="simulatedStatus !== 'Cancelled' && simulatedStatus !== 'Rejected'" class="py-4">
+            <!-- 5-Step Visual Progress Bar (Hidden when cancelled/rejected/expired) -->
+            <div x-show="simulatedStatus !== 'Cancelled' && simulatedStatus !== 'Rejected' && simulatedStatus !== 'Expired'" class="py-4">
                 <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-6">
                     Live Preparation Timeline
                 </h3>

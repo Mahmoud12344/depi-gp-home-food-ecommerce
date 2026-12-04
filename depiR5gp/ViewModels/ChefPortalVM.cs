@@ -173,8 +173,15 @@ public class ChefLiveOrderCardVM
     public string Status { get; set; } = "Pending";
     public string CustomerName { get; set; } = string.Empty;
     public string PaymentMethod { get; set; } = "Cash";
+    public string PaymentStatus { get; set; } = "Pending";
+    public string? PickupSlot { get; set; }
     public decimal Total { get; set; }
     public DateTime CreatedAt { get; set; }
+    public DateTime? HoldExpiresAtUtc =>
+        string.Equals(PaymentMethod, "Card", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(PaymentStatus, "Authorized", StringComparison.OrdinalIgnoreCase)
+            ? CreatedAt.AddDays(7)
+            : null;
     public DateTime? ReadyAtUtc { get; set; }
     public bool CanForceComplete => Status == "Ready" && ReadyAtUtc.HasValue && (DateTime.UtcNow - ReadyAtUtc.Value) >= TimeSpan.FromHours(6);
     public List<ChefLiveOrderItemVM> Items { get; set; } = [];

@@ -17,6 +17,7 @@ public sealed class PickupSlotOptionVM
 {
     public string Value { get; set; } = "ASAP";
     public string Label { get; set; } = "ASAP (Ready in ~45 mins)";
+    public string DayGroup { get; set; } = "Immediate";
 }
 
 public sealed class CheckoutPageVM
@@ -25,6 +26,7 @@ public sealed class CheckoutPageVM
     public int ChefProfileId { get; set; }
     public string KitchenName { get; set; } = string.Empty;
     public string KitchenAddress { get; set; } = string.Empty;
+    public bool IsKitchenOpenNow { get; set; } = true;
     public string CustomerName { get; set; } = string.Empty;
     public string CustomerPhone { get; set; } = string.Empty;
     public string CustomerEmail { get; set; } = string.Empty;

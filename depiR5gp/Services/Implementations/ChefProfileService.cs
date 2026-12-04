@@ -56,6 +56,10 @@ public class ChefProfileService : IChefProfileService
             })
             .ToList();
 
+        bool isOpenNow = ChefAvailabilityHelper.IsOpenForAsap(profile);
+        bool canPreOrder = !isOpenNow && ChefAvailabilityHelper.CanSchedulePreOrder(profile);
+        string? nextSlotLabel = canPreOrder ? ChefAvailabilityHelper.GetNextAvailableSlotLabel(profile) : null;
+
         return new ChefProfileViewModel
         {
             Id = profile.Id,
@@ -66,7 +70,10 @@ public class ChefProfileService : IChefProfileService
             PhotoUrl = profile.PhotoUrl,
             Address = profile.Address,
             WorkingHours = formattedHours,
-            IsAcceptingOrders = profile.IsAcceptingOrders,
+            IsAcceptingOrders = isOpenNow,
+            IsOpenNow = isOpenNow,
+            CanPreOrder = canPreOrder,
+            NextAvailableSlotLabel = nextSlotLabel,
             AverageRating = averageRating,
             ReviewCount = approvedReviews.Count,
             Reviews = approvedReviews.Select(r => new ChefPublicReviewItemVM
