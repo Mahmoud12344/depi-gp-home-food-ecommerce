@@ -1,7 +1,7 @@
 @model depiR5gp.ViewModels.CustomerProfileVM
 @{
     var activePage = ViewData["CustomerActivePage"] as string ?? "Profile";
-    var avatarPath = string.IsNullOrWhiteSpace(Model.ProfileImagePath) ? "/images/defaults/default-user-avatar.svg" : Model.ProfileImagePath;
+    var avatarPath = string.IsNullOrWhiteSpace(Model.ProfileImagePath) ? "/images/defaults/default-user-avatar.png" : Model.ProfileImagePath;
 }
 
 <div class="space-y-8">

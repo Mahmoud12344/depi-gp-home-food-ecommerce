@@ -107,7 +107,7 @@
                     var tabId = $"chef-{chef.Id}";
                     var avatarUrl = !string.IsNullOrWhiteSpace(chef.PhotoUrl)
                         ? chef.PhotoUrl
-                        : "/images/defaults/default-chef-avatar.svg";
+                        : "/images/defaults/default-chef-avatar.jpg";
 
                     <div x-show="activeChef === '@tabId'"
                          @(i > 0 ? "x-cloak" : "")

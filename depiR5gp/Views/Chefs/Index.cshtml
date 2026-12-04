@@ -75,7 +75,7 @@
                 <div onclick="window.location.href='/Chefs/Details/@c.Id'" class="chef-list-item" x-data="{ favorited: false }">
                     <!-- Chef Thumbnail -->
                     <div class="chef-list-thumb">
-                        <img src="@(!string.IsNullOrEmpty(c.PhotoUrl) ? c.PhotoUrl : "/images/defaults/default-chef-avatar.svg")"
+                        <img src="@(!string.IsNullOrEmpty(c.PhotoUrl) ? c.PhotoUrl : "/images/defaults/default-chef-avatar.jpg")"
                              alt="@c.KitchenName"
                              loading="lazy" />
 
