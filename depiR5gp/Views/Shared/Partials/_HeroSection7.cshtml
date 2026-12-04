@@ -78,14 +78,14 @@
             <!-- Search Bar pill -->
             <!-- TODO(backend): Receive GET /Dishes?search=... in DishesController.Index -->
             <form method="get" action="/Dishes" class="max-w-md mx-auto">
-                <div class="relative flex items-center bg-white dark:bg-neutral-900 rounded-full border-2 border-[var(--color-border)] p-1.5 shadow-lg focus-within:border-[var(--color-primary)] transition-all">
+                <div class="relative flex items-center bg-[var(--color-card-bg)] rounded-full border border-[var(--color-border)] p-1.5 shadow-[var(--sofra-card-shadow)] focus-within:border-[var(--color-primary)] focus-within:shadow-[var(--sofra-focus-ring)] transition-all">
                     <svg class="w-5 h-5 text-[var(--color-primary)] ms-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <use href="#search"></use>
                     </svg>
                     <input type="text"
                            name="search"
                            placeholder="Search Molokhia, Oxtail Tagine, Feteer..."
-                           class="w-full text-xs sm:text-sm px-3 py-1.5 bg-transparent text-[var(--color-text)] placeholder:text-neutral-500 dark:placeholder:text-neutral-400 focus:outline-hidden font-semibold" />
+                           class="w-full text-xs sm:text-sm px-3 py-1.5 bg-transparent border-0 text-[var(--color-text)] placeholder:text-[var(--color-text-muted)] focus:outline-hidden font-medium" />
                     <button type="submit"
                             class="bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold uppercase tracking-wider px-6 py-2.5 rounded-full transition-all cursor-pointer shadow-md shrink-0">
                         <span>Find</span>

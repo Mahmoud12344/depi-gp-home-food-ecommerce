@@ -45,14 +45,14 @@
     <!-- Portal Page Header + Search & Browse Action -->
     <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-            <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--color-text)]">
+            <h1 class="cp-serif text-3xl sm:text-[34px] font-bold tracking-tight text-[var(--cp-text-primary)] leading-tight">
                 Order History
                 @if (Model.AllCount > 0)
                 {
-                    <span class="ms-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold bg-[var(--color-primary-light)] text-[var(--color-primary)] align-middle">@Model.AllCount</span>
+                    <span class="ms-2 inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-sans font-bold bg-[var(--color-primary-light)] text-[var(--color-primary)] align-middle cp-tabular">@Model.AllCount</span>
                 }
             </h1>
-            <p class="text-xs sm:text-sm text-[var(--color-text-muted)] mt-1">Track live kitchen orders, view receipts, and rate completed meals</p>
+            <p class="text-[14px] text-[var(--cp-text-muted)] mt-1">Track live kitchen orders, view receipts, and rate completed meals</p>
         </div>
 
         <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 shrink-0">

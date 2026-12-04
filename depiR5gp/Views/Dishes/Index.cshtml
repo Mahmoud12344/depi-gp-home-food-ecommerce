@@ -55,14 +55,14 @@
                     <button type="button"
                         @@click="viewMode = 'grid'"
                             title="Grid View"
-                            :class="viewMode === 'grid' ? 'bg-white dark:bg-neutral-800 text-[var(--color-primary)] shadow-xs' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'"
+                            :class="viewMode === 'grid' ? 'bg-[var(--color-card-bg)] text-[var(--color-primary)] shadow-xs' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'"
                             class="p-1.5 rounded-full transition-colors cursor-pointer">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#layout-grid"></use></svg>
                     </button>
                     <button type="button"
                         @@click="viewMode = 'list'"
                             title="List View"
-                            :class="viewMode === 'list' ? 'bg-white dark:bg-neutral-800 text-[var(--color-primary)] shadow-xs' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'"
+                            :class="viewMode === 'list' ? 'bg-[var(--color-card-bg)] text-[var(--color-primary)] shadow-xs' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text)]'"
                             class="p-1.5 rounded-full transition-colors cursor-pointer">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#list"></use></svg>
                     </button>
@@ -101,7 +101,7 @@
                 <select id="sort-dishes"
                         name="sort"
                         onchange="this.form.submit()"
-                        class="text-xs p-2 ps-3 pe-8 bg-white dark:bg-neutral-900 text-[var(--color-text)] border border-[var(--color-border)] rounded-full focus:border-[var(--color-primary)] focus:outline-hidden cursor-pointer font-semibold shadow-2xs">
+                        class="text-xs p-2 ps-3 pe-8 bg-[var(--color-card-bg)] text-[var(--color-text)] border border-[var(--color-border)] rounded-full focus:border-[var(--color-primary)] focus:outline-hidden cursor-pointer font-semibold shadow-2xs">
                     <option value="featured" selected="@(Model.Filter.Sort == "featured")">Featured</option>
                     <option value="price_asc" selected="@(Model.Filter.Sort == "price_asc")">Price: Low to High</option>
                     <option value="price_desc" selected="@(Model.Filter.Sort == "price_desc")">Price: High to Low</option>

@@ -18,6 +18,8 @@ public class ChefProfileService : IChefProfileService
         "Saturday"
     ];
 
+    private const string DefaultCoverBanner = "/images/dishes/baladi-duck-molokhia.jpg";
+
     private readonly IUnitOfWork _unitOfWork;
 
     public ChefProfileService(IUnitOfWork unitOfWork)
@@ -60,6 +62,47 @@ public class ChefProfileService : IChefProfileService
         bool canPreOrder = !isOpenNow && ChefAvailabilityHelper.CanSchedulePreOrder(profile);
         string? nextSlotLabel = canPreOrder ? ChefAvailabilityHelper.GetNextAvailableSlotLabel(profile) : null;
 
+        var activeDishes = profile.Dishes
+            .OrderByDescending(d => d.IsAvailable)
+            .ThenByDescending(d => !string.IsNullOrWhiteSpace(d.ImageUrl))
+            .ThenBy(d => d.Id)
+            .ToList();
+
+        var signatureDishes = activeDishes
+            .Take(3)
+            .Select(d => new ChefSignatureDishVM
+            {
+                Id = d.Id,
+                Name = d.Name,
+                Price = d.Price,
+                ImageUrl = !string.IsNullOrWhiteSpace(d.ImageUrl) ? d.ImageUrl : DefaultCoverBanner,
+                CategoryName = d.Cuisine?.Name ?? d.Category?.Name,
+                IsAvailable = d.IsAvailable
+            })
+            .ToList();
+
+        var coverBannerUrl = activeDishes
+            .Select(d => d.ImageUrl)
+            .FirstOrDefault(url => !string.IsNullOrWhiteSpace(url))
+            ?? DefaultCoverBanner;
+
+        var specialtyTags = activeDishes
+            .SelectMany(d => new[] { d.Cuisine?.Name, d.Category?.Name })
+            .Where(t => !string.IsNullOrWhiteSpace(t))
+            .Select(t => t!.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(5)
+            .ToList();
+
+        if (specialtyTags.Count == 0)
+        {
+            specialtyTags = ["Homemade Recipes", "Cooked to Order", "Direct Kitchen Pickup"];
+        }
+
+        var formattedArea = !string.IsNullOrWhiteSpace(profile.Area)
+            ? PickupAreas.NameOf(profile.Area)
+            : null;
+
         return new ChefProfileViewModel
         {
             Id = profile.Id,
@@ -68,8 +111,13 @@ public class ChefProfileService : IChefProfileService
                 : $"{profile.User?.FirstName} {profile.User?.LastName}".Trim(),
             Bio = profile.Bio,
             PhotoUrl = profile.PhotoUrl,
+            CoverBannerUrl = coverBannerUrl,
             Address = profile.Address,
+            Area = formattedArea,
             WorkingHours = formattedHours,
+            SpecialtyTags = specialtyTags,
+            TotalDishCount = activeDishes.Count,
+            SignatureDishes = signatureDishes,
             IsAcceptingOrders = isOpenNow,
             IsOpenNow = isOpenNow,
             CanPreOrder = canPreOrder,

@@ -309,6 +309,86 @@ public class DemoUsersSeeder : ISeeder
             await context.DbContext.SaveChangesAsync(context.CancellationToken);
             context.Logger.LogInformation("Added/repaired {Count} chef verification document(s) using tracked seed PDFs.", docsChanged);
         }
+
+        // Seed default business working hours for any chef that does not yet have schedule records
+        var chefsWithHours = await context.DbContext.ChefProfiles
+            .Include(c => c.User)
+            .Include(c => c.WorkingHours)
+            .ToListAsync(context.CancellationToken);
+
+        int hoursSeededChefs = 0;
+        foreach (var chef in chefsWithHours)
+        {
+            if (chef.WorkingHours.Count > 0) continue;
+
+            string? emailPrefix = chef.User?.Email?.Split('@')[0];
+            var scheduleRows = BuildDefaultWorkingHoursForChef(chef.Id, emailPrefix);
+            if (scheduleRows.Count > 0)
+            {
+                await context.DbContext.ChefWorkingHours.AddRangeAsync(scheduleRows, context.CancellationToken);
+                hoursSeededChefs++;
+            }
+        }
+
+        if (hoursSeededChefs > 0)
+        {
+            await context.DbContext.SaveChangesAsync(context.CancellationToken);
+            context.Logger.LogInformation("Seeded default business working hours for {Count} chef profile(s).", hoursSeededChefs);
+        }
+    }
+
+    private static List<ChefWorkingHours> BuildDefaultWorkingHoursForChef(int chefProfileId, string? emailPrefix)
+    {
+        var rows = new List<ChefWorkingHours>(7);
+        for (byte dow = 0; dow <= 6; dow++)
+        {
+            TimeOnly? open = null;
+            TimeOnly? close = null;
+
+            switch (emailPrefix?.ToLowerInvariant())
+            {
+                case "chef.hassan":
+                    open = dow == 5 ? new TimeOnly(13, 0) : new TimeOnly(11, 0);
+                    close = dow == 5 ? new TimeOnly(23, 30) : new TimeOnly(23, 0);
+                    break;
+                case "chef.amina.heritage":
+                    open = dow == 5 ? new TimeOnly(13, 0) : new TimeOnly(10, 0);
+                    close = new TimeOnly(21, 0);
+                    break;
+                case "chef.tarek":
+                    open = dow == 5 ? new TimeOnly(13, 30) : new TimeOnly(11, 0);
+                    close = dow == 5 ? new TimeOnly(23, 0) : new TimeOnly(22, 30);
+                    break;
+                case "chef.layla":
+                    open = new TimeOnly(9, 0);
+                    close = new TimeOnly(21, 0);
+                    break;
+                case "chef.mona":
+                    if (dow != 5)
+                    {
+                        open = new TimeOnly(9, 30);
+                        close = new TimeOnly(20, 30);
+                    }
+                    break;
+                default:
+                    open = new TimeOnly(10, 0);
+                    close = new TimeOnly(22, 0);
+                    break;
+            }
+
+            if (open.HasValue && close.HasValue)
+            {
+                rows.Add(new ChefWorkingHours
+                {
+                    ChefProfileId = chefProfileId,
+                    DayOfWeek = dow,
+                    OpenTime = open.Value,
+                    CloseTime = close.Value
+                });
+            }
+        }
+
+        return rows;
     }
 
     private static int UpsertSeedDocIfMissingOrLegacy(

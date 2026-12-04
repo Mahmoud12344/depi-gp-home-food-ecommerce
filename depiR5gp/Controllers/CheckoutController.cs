@@ -300,8 +300,10 @@ public class CheckoutController(
     {
         var items = cart.Items.OrderBy(i => i.Id).Select(x => new CheckoutItemVM
         {
+            CartItemId = x.Id,
             DishId = x.DishId,
             DishName = x.Dish.Name,
+            ImageUrl = x.Dish.ImageUrl,
             Quantity = x.Quantity,
             UnitPrice = GetUnitPrice(x),
             Note = x.Note,
@@ -316,6 +318,7 @@ public class CheckoutController(
         decimal subtotal = items.Sum(i => i.LineTotal);
         var (maxPts, maxDiscount) = loyaltyPointsService.CalculateRedemption(subtotal, user.PointsBalance, settings);
         var slotOptions = BuildPickupSlotOptions(cart.ChefProfile);
+        var calendarDays = BuildPickupCalendarDays(cart.ChefProfile);
         bool isOpenNow = ChefAvailabilityHelper.IsOpenForAsap(cart.ChefProfile);
 
         return new CheckoutPageVM
@@ -328,14 +331,17 @@ public class CheckoutController(
             CustomerName = $"{user.FirstName} {user.LastName}".Trim(),
             CustomerPhone = user.PhoneNumber ?? string.Empty,
             CustomerEmail = user.Email ?? string.Empty,
+            CustomerPhotoUrl = user.ProfileImagePath,
             PickupSlot = slotOptions.FirstOrDefault()?.Value ?? "ASAP",
             Subtotal = subtotal,
             AvailablePointsBalance = user.PointsBalance,
             MaxRedeemablePoints = maxPts,
             MaxPointsDiscountEgp = maxDiscount,
+            EgpValuePerPoint = settings.EgpValuePerPoint,
             PointsCapPercent = settings.PointsCapPercent,
             Items = items,
-            PickupSlotOptions = slotOptions
+            PickupSlotOptions = slotOptions,
+            PickupCalendarDays = calendarDays
         };
     }
 
@@ -346,6 +352,27 @@ public class CheckoutController(
                 Value = s.Value,
                 Label = s.Label,
                 DayGroup = s.DayGroup
+            })
+            .ToList();
+
+    private static List<PickupDayCalendarVM> BuildPickupCalendarDays(ChefProfile chef) =>
+        ChefAvailabilityHelper.BuildPickupCalendarDays(chef)
+            .Select(d => new PickupDayCalendarVM
+            {
+                DateKey = d.DateKey,
+                WeekdayShort = d.WeekdayShort,
+                WeekdayFull = d.WeekdayFull,
+                DayNumber = d.DayNumber,
+                MonthShort = d.MonthShort,
+                RelativeLabel = d.RelativeLabel,
+                BusinessHoursLabel = d.BusinessHoursLabel,
+                IsOpenDay = d.IsOpenDay,
+                Slots = d.Slots.Select(s => new PickupSlotOptionVM
+                {
+                    Value = s.Value,
+                    Label = s.Label,
+                    DayGroup = s.DayGroup
+                }).ToList()
             })
             .ToList();
 }

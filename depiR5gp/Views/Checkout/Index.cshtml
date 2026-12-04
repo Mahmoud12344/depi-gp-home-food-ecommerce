@@ -1,209 +1,511 @@
 @model depiR5gp.ViewModels.CheckoutPageVM
 @using System.Globalization
+@using System.Text.Json
 @{
     ViewData["Title"] = "Checkout";
+    ViewData["HideHeader"] = true;
+    ViewData["HideAIAssistant"] = true;
+
     var inv = CultureInfo.InvariantCulture;
     string formattedTotal = Model.Subtotal.ToString("N2", inv);
+    int totalItemCount = Model.Items.Sum(i => i.Quantity);
+    string customerAvatar = string.IsNullOrWhiteSpace(Model.CustomerPhotoUrl)
+        ? "/images/defaults/default-user-avatar.png"
+        : Model.CustomerPhotoUrl;
+
+    bool hasContactFieldError = ViewData.ModelState.TryGetValue("CustomerName", out var nameState) && nameState.Errors.Count > 0
+        || ViewData.ModelState.TryGetValue("CustomerPhone", out var phoneState) && phoneState.Errors.Count > 0
+        || ViewData.ModelState.TryGetValue("CustomerEmail", out var emailState) && emailState.Errors.Count > 0;
+
+    bool startContactExpanded = string.IsNullOrWhiteSpace(Model.CustomerName)
+        || string.IsNullOrWhiteSpace(Model.CustomerPhone)
+        || string.IsNullOrWhiteSpace(Model.CustomerEmail)
+        || hasContactFieldError;
+
+    string initJson = JsonSerializer.Serialize(new
+    {
+        paymentMethod = string.IsNullOrWhiteSpace(Model.PaymentMethod) ? "card" : Model.PaymentMethod.ToLowerInvariant(),
+        usePoints = Model.UsePoints,
+        subtotal = Model.Subtotal,
+        totalQuantity = totalItemCount,
+        availablePoints = Model.AvailablePointsBalance,
+        maxRedeemablePoints = Model.MaxRedeemablePoints,
+        maxDiscount = Model.MaxPointsDiscountEgp,
+        egpValuePerPoint = Model.EgpValuePerPoint,
+        pointsCapPercent = Model.PointsCapPercent,
+        isKitchenOpenNow = Model.IsKitchenOpenNow,
+        customerName = Model.CustomerName ?? string.Empty,
+        customerPhone = Model.CustomerPhone ?? string.Empty,
+        customerEmail = Model.CustomerEmail ?? string.Empty,
+        editingContact = startContactExpanded,
+        pickupSlot = Model.PickupSlot ?? "ASAP",
+        items = Model.Items.Select(i => new
+        {
+            cartItemId = i.CartItemId,
+            dishId = i.DishId,
+            quantity = i.Quantity,
+            unitPrice = i.UnitPrice,
+            lineTotal = i.LineTotal
+        }),
+        slots = Model.PickupSlotOptions.Select(s => new
+        {
+            value = s.Value,
+            label = s.Label,
+            dayGroup = string.IsNullOrWhiteSpace(s.DayGroup) ? "Available Windows" : s.DayGroup
+        }),
+        calendarDays = Model.PickupCalendarDays.Select(d => new
+        {
+            dateKey = d.DateKey,
+            weekdayShort = d.WeekdayShort,
+            weekdayFull = d.WeekdayFull,
+            dayNumber = d.DayNumber,
+            monthShort = d.MonthShort,
+            relativeLabel = d.RelativeLabel,
+            businessHoursLabel = d.BusinessHoursLabel,
+            isOpenDay = d.IsOpenDay,
+            slots = d.Slots.Select(s => new
+            {
+                value = s.Value,
+                label = s.Label,
+                dayGroup = s.DayGroup
+            })
+        })
+    }).Replace("</", "<\\/");
 }
 
 <style>
-    .checkout-input:user-invalid {
-        border-color: #dc2626;
+    body.sofra-customer-theme .checkout-input:is(:user-invalid, .user-invalid-fallback) {
+        border-color: var(--color-sale) !important;
     }
 
-    .checkout-input:user-valid {
-        border-color: #059669;
+    body.sofra-customer-theme .checkout-input:is(:user-valid, .user-valid-fallback) {
+        border-color: var(--status-completed-text) !important;
     }
 
     .checkout-field-error {
         display: none;
     }
 
-    .checkout-input:user-invalid + .checkout-field-error {
+    .checkout-field:has(.checkout-input:is(:user-invalid, .user-invalid-fallback)) .checkout-field-error {
         display: flex;
+    }
+
+    body.sofra-customer-theme .checkout-step-heading {
+        font-family: var(--font-sans) !important;
+    }
+
+    .checkout-slot-chip:focus-visible {
+        outline: 2px solid var(--color-primary);
+        outline-offset: 2px;
+    }
+
+    .visually-hidden:where(:not(:focus-within, :active)) {
+        position: absolute !important;
+        clip-path: inset(50%) !important;
+        overflow: hidden !important;
+        width: 1px !important;
+        height: 1px !important;
+        margin: -1px !important;
+        padding: 0 !important;
+        border: 0 !important;
+        white-space: nowrap !important;
     }
 </style>
 
-<div x-data="{
-    paymentMethod: '@Model.PaymentMethod',
-    usePoints: @(Model.UsePoints ? "true" : "false"),
-    subtotal: @Model.Subtotal.ToString("0.00", inv),
-    maxDiscount: @Model.MaxPointsDiscountEgp.ToString("0.00", inv),
-    get activeDiscount() { return this.usePoints ? this.maxDiscount : 0; },
-    get finalTotal() { return Math.max(0, this.subtotal - this.activeDiscount).toFixed(2); },
-    submitting: false,
-    handleSubmit(e) {
-        if (this.submitting) {
-            e.preventDefault();
-            return;
-        }
-        const form = e.target;
-        if (!form.checkValidity()) {
-            e.preventDefault();
-            const firstInvalid = form.querySelector(':invalid');
-            if (firstInvalid) {
-                firstInvalid.focus();
-                firstInvalid.reportValidity();
-            }
-            return;
-        }
-        this.submitting = true;
-    }
-}" class="w-full pb-24">
+<script type="application/json" id="checkout-init-data">@Html.Raw(initJson)</script>
 
-    <!-- Breadcrumb banner -->
-    <div class="relative w-full bg-[var(--color-surface-subtle)] border-b border-[var(--color-border)] py-6 md:py-8 overflow-hidden">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-            <nav aria-label="Breadcrumb" class="flex items-center text-[13px] text-[var(--color-text-muted)] gap-2 flex-wrap mb-2">
-                <a href="/" class="hover:text-[var(--color-primary)] transition-colors flex items-center gap-1.5 cursor-pointer font-medium">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#home"></use></svg>
-                    <span>Home</span>
-                </a>
-                <svg class="w-4 h-4 text-neutral-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#chevron-right"></use></svg>
-                <a href="/Cart" class="hover:text-[var(--color-primary)] transition-colors cursor-pointer font-medium">Cart</a>
-                <svg class="w-4 h-4 text-neutral-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#chevron-right"></use></svg>
-                <span class="text-[var(--color-text)] font-semibold">Checkout</span>
-            </nav>
-            <h1 class="text-2xl sm:text-3xl font-bold uppercase tracking-tight text-[var(--color-text)]">
-                Checkout &amp; Pickup
-            </h1>
-            <p class="text-xs sm:text-sm text-[var(--color-text-muted)] mt-1.5 leading-relaxed">
-                Confirm your contact details, pickup counter time, and preferred payment method.
-            </p>
-        </div>
-    </div>
+<div x-data="window.checkoutPage()" class="w-full min-h-screen flex flex-col">
 
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10">
-        @if (!ViewData.ModelState.IsValid)
-        {
-            <div role="alert" aria-live="polite"
-                 class="mb-6 p-4 rounded-2xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200 font-semibold">
-                <div asp-validation-summary="ModelOnly"></div>
+    <!-- Focused Distraction-Free Checkout Header -->
+    <header class="sticky top-0 z-30 w-full bg-[var(--color-surface)]/95 backdrop-blur-md border-b border-[var(--color-border)] transition-colors">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="h-16 grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+                <!-- Left: Back to Cart -->
+                <div class="flex items-center justify-start min-w-0">
+                    <a href="/Cart"
+                       class="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-primary)] transition-colors py-1.5 pe-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)]">
+                        <svg class="w-4 h-4 shrink-0 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#arrow-left"></use></svg>
+                        <span>Back to Cart</span>
+                    </a>
+                </div>
+
+                <!-- Center: SofraDayma Marketplace Wordmark -->
+                <div class="flex items-center justify-center shrink-0">
+                    <a href="/" class="group flex items-center gap-2 text-start cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] rounded-lg">
+                        <div class="w-9 h-9 rounded-full border-2 border-[var(--color-primary)] flex items-center justify-center text-[var(--color-primary)] group-hover:bg-[var(--color-primary)] group-hover:text-white transition-colors">
+                            <svg class="w-5 h-5 stroke-2" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#chef-hat"></use></svg>
+                        </div>
+                        <div class="flex flex-col leading-tight">
+                            <span class="text-lg sm:text-xl font-bold tracking-tight text-[var(--color-primary)] font-serif uppercase">
+                                SofraDayma
+                            </span>
+                            <span class="text-[11px] tracking-widest uppercase text-[var(--color-text-muted)] font-semibold hidden sm:block">
+                                Marketplace
+                            </span>
+                        </div>
+                    </a>
+                </div>
+
+                <!-- Right: Secure Checkout Indicator -->
+                <div class="flex items-center justify-end min-w-0">
+                    <div class="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--color-text-muted)]">
+                        <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#lock"></use></svg>
+                        <span class="hidden sm:inline">Secure Checkout</span>
+                        <span class="sm:hidden">Secure</span>
+                    </div>
+                </div>
             </div>
-        }
+        </div>
+    </header>
 
-        <form id="checkout-form" method="post" action="/Checkout" novalidate @@submit="handleSubmit($event)"
-              class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
-            @Html.AntiForgeryToken()
-            <input type="hidden" name="SubmissionToken" value="@Model.SubmissionToken" />
+    <form id="checkout-form" method="post" action="/Checkout" novalidate @@submit="handleSubmit($event)" class="flex-1 flex flex-col">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="SubmissionToken" value="@Model.SubmissionToken" />
 
-            <!-- Left Column: Form Details -->
-            <div class="lg:col-span-7 space-y-6">
-                <!-- 1. Contact Information -->
-                <section class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl p-6 sm:p-7 shadow-xs space-y-5">
-                    <h2 class="text-sm font-bold uppercase tracking-wider text-[var(--color-text)] flex items-center gap-2.5">
-                        <span class="w-6 h-6 rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center text-xs font-bold">1</span>
-                        <span>Contact Information</span>
-                    </h2>
+        <!-- Responsive Split-Pane Grid -->
+        <div class="flex-1 w-full lg:grid lg:grid-cols-[minmax(0,58fr)_minmax(0,42fr)]">
 
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div class="space-y-1.5">
-                            <label for="CustomerName" class="block text-xs font-semibold text-[var(--color-text)]">
-                                Full Name <span class="text-rose-600" aria-hidden="true">*</span>
-                            </label>
-                            <input id="CustomerName"
-                                   type="text"
-                                   name="CustomerName"
-                                   value="@Model.CustomerName"
-                                   required
-                                   maxlength="150"
-                                   autocomplete="name"
-                                   enterkeyhint="next"
-                                   aria-invalid="false"
-                                   data-error="name-error"
-                                   class="checkout-input w-full px-3.5 py-2.5 min-h-[44px] bg-[var(--color-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border)] rounded-xl focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]" />
-                            <div id="name-error" class="checkout-field-error items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400">
-                                <span role="img" aria-label="Error">!</span>
-                                <span>Please enter your full name.</span>
-                            </div>
-                        </div>
+            <!-- Left Column: Streamlined Checkout Steps -->
+            <div class="bg-[var(--color-card-bg)] dark:bg-[var(--color-surface)] px-4 sm:px-6 lg:ps-8 lg:pe-12 xl:pe-16 py-7 sm:py-10">
+                <div class="w-full max-w-[620px] mx-auto lg:ms-auto lg:me-0">
 
-                        <div class="space-y-1.5">
-                            <label for="CustomerPhone" class="block text-xs font-semibold text-[var(--color-text)]">
-                                Mobile Phone <span class="text-rose-600" aria-hidden="true">*</span>
-                            </label>
-                            <input id="CustomerPhone"
-                                   type="tel"
-                                   name="CustomerPhone"
-                                   value="@Model.CustomerPhone"
-                                   required
-                                   maxlength="40"
-                                   autocomplete="tel"
-                                   inputmode="tel"
-                                   enterkeyhint="next"
-                                   aria-describedby="phone-hint"
-                                   aria-invalid="false"
-                                   data-error="phone-error"
-                                   class="checkout-input w-full px-3.5 py-2.5 min-h-[44px] bg-[var(--color-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border)] rounded-xl focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]" />
-                            <div id="phone-error" class="checkout-field-error items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400">
-                                <span role="img" aria-label="Error">!</span>
-                                <span>Please enter a valid mobile number for pickup updates.</span>
-                            </div>
-                            <span id="phone-hint" class="block text-[11px] text-[var(--color-text-muted)]">Used only for pickup handover coordination.</span>
-                        </div>
-
-                        <div class="sm:col-span-2 space-y-1.5">
-                            <label for="CustomerEmail" class="block text-xs font-semibold text-[var(--color-text)]">
-                                Email Address <span class="text-rose-600" aria-hidden="true">*</span>
-                            </label>
-                            <input id="CustomerEmail"
-                                   type="email"
-                                   name="CustomerEmail"
-                                   value="@Model.CustomerEmail"
-                                   required
-                                   autocomplete="email"
-                                   autocorrect="off"
-                                   autocapitalize="none"
-                                   spellcheck="false"
-                                   enterkeyhint="next"
-                                   aria-invalid="false"
-                                   data-error="email-error"
-                                   class="checkout-input w-full px-3.5 py-2.5 min-h-[44px] bg-[var(--color-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border)] rounded-xl focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]" />
-                            <div id="email-error" class="checkout-field-error items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400">
-                                <span role="img" aria-label="Error">!</span>
-                                <span>Enter an email address in the format name@example.com.</span>
-                            </div>
-                        </div>
-                    </div>
-                </section>
-
-                <!-- 2. Kitchen Pickup Details & Schedule -->
-                <section class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl p-6 sm:p-7 shadow-xs space-y-5">
-                    <h2 class="text-sm font-bold uppercase tracking-wider text-[var(--color-text)] flex items-center gap-2.5">
-                        <span class="w-6 h-6 rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center text-xs font-bold">2</span>
-                        <span>Direct Kitchen Pickup Counter</span>
-                    </h2>
-
-                    <div class="p-4 bg-[var(--color-surface-subtle)] rounded-xl border border-[var(--color-border-light)] text-xs space-y-2">
-                        <div class="flex items-start gap-2.5">
-                            <svg class="w-4 h-4 text-[var(--color-primary)] shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#map-pin"></use></svg>
-                            <div>
-                                <span class="font-bold text-[var(--color-text)] block">@Model.KitchenName</span>
-                                <span class="text-[var(--color-text-muted)]">@Model.KitchenAddress</span>
-                            </div>
-                        </div>
-                        <div class="flex items-center gap-2 text-emerald-700 dark:text-emerald-400 font-medium pt-0.5">
-                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#check-circle-2"></use></svg>
-                            <span>Free direct kitchen counter pickup (0.00 EGP handover fee)</span>
-                        </div>
+                    <!-- Page Title -->
+                    <div class="pb-6">
+                        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--color-heading)]">
+                            Checkout &amp; Pickup
+                        </h1>
+                        <p class="text-xs sm:text-sm text-[var(--color-text-muted)] mt-1 leading-relaxed">
+                            Confirm your contact details, pickup counter time, and preferred payment method.
+                        </p>
                     </div>
 
-                    <div class="grid grid-cols-1 gap-4">
+                    @if (!ViewData.ModelState.IsValid)
+                    {
+                        <div role="alert" aria-live="polite"
+                             class="mb-6 p-4 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-200 font-semibold">
+                            <div asp-validation-summary="ModelOnly"></div>
+                        </div>
+                    }
+
+                    <!-- 1. Contact Information -->
+                    <section aria-labelledby="step-contact-heading" class="border-t border-[var(--color-border)] pt-6 pb-6 space-y-3.5">
+                        <div class="flex items-center justify-between gap-3">
+                            <h2 id="step-contact-heading" class="checkout-step-heading text-sm sm:text-base font-bold text-[var(--color-heading)]">
+                                1. Contact Information
+                            </h2>
+
+                            <button x-show="editingContact && canCollapseContact()"
+                                    x-cloak
+                                    type="button"
+                                    @@click="collapseContact()"
+                                    class="inline-flex items-center gap-1 text-xs font-semibold text-[var(--color-primary)] hover:underline cursor-pointer">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#check"></use></svg>
+                                <span>Done</span>
+                            </button>
+                        </div>
+
+                        <!-- Collapsed Inline Summary Strip -->
+                        <div x-show="!editingContact"
+                             class="flex items-center justify-between gap-3 py-1">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <img src="@customerAvatar"
+                                     alt="@Model.CustomerName"
+                                     class="w-8 h-8 rounded-full object-cover border border-[var(--color-border)] bg-[var(--color-surface-subtle)] shrink-0" />
+                                <p class="text-xs sm:text-sm text-[var(--color-text)] truncate">
+                                    <span class="font-semibold" x-text="customerName"></span>
+                                    <span class="text-[var(--color-text-muted)] mx-1.5" aria-hidden="true">&bull;</span>
+                                    <span class="text-[var(--color-text-muted)] sofra-tabular" x-text="customerPhone"></span>
+                                    <span class="text-[var(--color-text-muted)] mx-1.5 hidden sm:inline" aria-hidden="true">&bull;</span>
+                                    <span class="text-[var(--color-text-muted)] hidden sm:inline" x-text="customerEmail"></span>
+                                </p>
+                            </div>
+                            <button type="button"
+                                    aria-controls="contact-fields-panel"
+                                    :aria-expanded="editingContact.toString()"
+                                    @@click="editingContact = true"
+                                    class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-primary)] hover:bg-[var(--color-surface-subtle)] transition-colors cursor-pointer shrink-0">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#edit-3"></use></svg>
+                                <span>Edit</span>
+                            </button>
+                        </div>
+
+                        <!-- Expanded Edit Form (always mounted in DOM) -->
+                        <div id="contact-fields-panel"
+                             x-show="editingContact"
+                             x-cloak
+                             class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                            <div class="checkout-field space-y-1.5">
+                                <label for="CustomerName" class="block text-xs font-semibold text-[var(--color-text)]">
+                                    Full Name <span class="text-rose-600" aria-hidden="true">*</span>
+                                </label>
+                                <div class="relative">
+                                    <svg class="w-4 h-4 text-[var(--color-text-muted)] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#user"></use></svg>
+                                    <input id="CustomerName"
+                                           type="text"
+                                           name="CustomerName"
+                                           value="@Model.CustomerName"
+                                           x-model="customerName"
+                                           required
+                                           maxlength="150"
+                                           autocomplete="name"
+                                           enterkeyhint="next"
+                                           aria-invalid="false"
+                                           data-error="name-error"
+                                           class="checkout-input w-full ps-10 pe-3.5 py-2.5 min-h-[44px] bg-[var(--color-card-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border-input)] rounded-lg focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]" />
+                                </div>
+                                <div id="name-error" class="checkout-field-error items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400">
+                                    <span role="img" aria-label="Error">!</span>
+                                    <span>Please enter your full name.</span>
+                                </div>
+                            </div>
+
+                            <div class="checkout-field space-y-1.5">
+                                <label for="CustomerPhone" class="block text-xs font-semibold text-[var(--color-text)]">
+                                    Mobile Phone <span class="text-rose-600" aria-hidden="true">*</span>
+                                </label>
+                                <div class="relative">
+                                    <svg class="w-4 h-4 text-[var(--color-text-muted)] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+                                    </svg>
+                                    <input id="CustomerPhone"
+                                           type="tel"
+                                           name="CustomerPhone"
+                                           value="@Model.CustomerPhone"
+                                           x-model="customerPhone"
+                                           required
+                                           maxlength="40"
+                                           autocomplete="tel"
+                                           inputmode="tel"
+                                           enterkeyhint="next"
+                                           aria-describedby="phone-hint"
+                                           aria-invalid="false"
+                                           data-error="phone-error"
+                                           class="checkout-input w-full ps-10 pe-3.5 py-2.5 min-h-[44px] bg-[var(--color-card-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border-input)] rounded-lg focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]" />
+                                </div>
+                                <div id="phone-error" class="checkout-field-error items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400">
+                                    <span role="img" aria-label="Error">!</span>
+                                    <span>Please enter a valid mobile number for pickup updates.</span>
+                                </div>
+                                <span id="phone-hint" class="block text-xs text-[var(--color-text-muted)]">Used only for pickup handover coordination.</span>
+                            </div>
+
+                            <div class="checkout-field sm:col-span-2 space-y-1.5">
+                                <label for="CustomerEmail" class="block text-xs font-semibold text-[var(--color-text)]">
+                                    Email Address <span class="text-rose-600" aria-hidden="true">*</span>
+                                </label>
+                                <div class="relative">
+                                    <svg class="w-4 h-4 text-[var(--color-text-muted)] absolute start-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#mail"></use></svg>
+                                    <input id="CustomerEmail"
+                                           type="email"
+                                           name="CustomerEmail"
+                                           value="@Model.CustomerEmail"
+                                           x-model="customerEmail"
+                                           required
+                                           autocomplete="email"
+                                           autocorrect="off"
+                                           autocapitalize="none"
+                                           spellcheck="false"
+                                           enterkeyhint="next"
+                                           aria-invalid="false"
+                                           data-error="email-error"
+                                           class="checkout-input w-full ps-10 pe-3.5 py-2.5 min-h-[44px] bg-[var(--color-card-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border-input)] rounded-lg focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]" />
+                                </div>
+                                <div id="email-error" class="checkout-field-error items-center gap-1.5 text-xs text-rose-600 dark:text-rose-400">
+                                    <span role="img" aria-label="Error">!</span>
+                                    <span>Enter an email address in the format name@example.com.</span>
+                                </div>
+                            </div>
+                        </div>
+                    </section>
+
+                    <!-- 2. Pickup Location & Time -->
+                    <section aria-labelledby="step-pickup-heading" class="border-t border-[var(--color-border)] pt-6 pb-6 space-y-5">
+                        <h2 id="step-pickup-heading" class="checkout-step-heading text-sm sm:text-base font-bold text-[var(--color-heading)]">
+                            2. Pickup Location &amp; Time
+                        </h2>
+
+                        <!-- Chef's Pickup Address Card -->
+                        <div class="rounded-2xl bg-[var(--color-card-bg)] border border-[var(--color-border)] p-4 sm:p-5 shadow-xs space-y-3">
+                            <div class="flex items-start gap-3.5">
+                                <div class="w-10 h-10 rounded-xl bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center shrink-0">
+                                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                                        <path d="m2 7 4.41-4.41A2 2 0 0 1 7.83 2h8.34a2 2 0 0 1 1.42.59L22 7" />
+                                        <path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8" />
+                                        <path d="M15 22v-4a2 2 0 0 0-2-2h-2a2 2 0 0 0-2 2v4" />
+                                        <path d="M2 7h20" />
+                                        <path d="M22 7v3a2 2 0 0 1-2 2a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 16 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 12 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 8 12a2.7 2.7 0 0 1-1.59-.63.7.7 0 0 0-.82 0A2.7 2.7 0 0 1 4 12a2 2 0 0 1-2-2V7" />
+                                    </svg>
+                                </div>
+                                <div class="min-w-0 flex-1 space-y-0.5">
+                                    <span class="font-bold text-sm text-[var(--color-heading)] block">@Model.KitchenName</span>
+                                    <span class="text-xs text-[var(--color-text-muted)] block">@Model.KitchenAddress</span>
+                                </div>
+                            </div>
+
+                            <div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#check-circle-2"></use></svg>
+                                <span>Free direct kitchen counter pickup &middot; 0.00 EGP handover fee</span>
+                            </div>
+                        </div>
+
                         @if (!Model.IsKitchenOpenNow)
                         {
                             <div class="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
-                                <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
+                                <svg class="w-4 h-4 text-amber-600 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#clock"></use></svg>
                                 <div>
-                                    <span class="font-bold block">Scheduled Pre-Order — Kitchen Currently Closed</span>
-                                    <span class="opacity-90">Choose any available pickup slot during @Model.KitchenName's upcoming working hours (up to 14 days ahead).</span>
+                                    <span class="font-bold block">Scheduled Pre-Order &mdash; Kitchen Currently Closed</span>
+                                    <span class="opacity-90">Choose any available pickup weekday &amp; hour across @Model.KitchenName's upcoming 14-day working schedule.</span>
                                 </div>
                             </div>
                         }
 
-                        <div class="space-y-1.5">
-                            <label for="PickupSlot" class="block text-xs font-semibold text-[var(--color-text)]">Pickup Time</label>
-                            <select id="PickupSlot" name="PickupSlot"
-                                    class="w-full px-3.5 py-2.5 min-h-[44px] bg-[var(--color-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border)] rounded-xl focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]">
+                        <!-- Modern 2-Week Weekday & Hour Pickup Time Picker -->
+                        <div class="space-y-3">
+                            <div class="flex items-center justify-between gap-2 flex-wrap">
+                                <label id="pickup-time-label" for="PickupSlot" class="block text-xs font-semibold text-[var(--color-text)]">
+                                    Pickup Time
+                                </label>
+                                <span x-show="enhanced" x-cloak class="text-xs font-medium text-[var(--color-primary)] truncate max-w-[290px]" x-text="selectedSlotSummary()"></span>
+                            </div>
+
+                            <!-- Quick Pill Bar + Trigger for 2-Week Calendar -->
+                            <div x-show="enhanced" x-cloak class="space-y-3">
+                                <div role="radiogroup"
+                                     aria-labelledby="pickup-time-label"
+                                     class="flex flex-wrap items-center gap-2">
+                                    <template x-for="(slot, idx) in quickSlots()" :key="slot.value">
+                                        <button type="button"
+                                                role="radio"
+                                                :aria-checked="(pickupSlot === slot.value).toString()"
+                                                :tabindex="getChipTabIndex(slot.value, idx)"
+                                                :data-slot-chip="slot.value"
+                                                @@click="selectSlot(slot.value)"
+                                                @@keydown="handleChipKeydown($event, slot.value)"
+                                                :class="pickupSlot === slot.value
+                                                    ? 'bg-[var(--color-primary)] border-[var(--color-primary)] text-white shadow-xs'
+                                                    : 'bg-[var(--color-card-bg)] border-[var(--color-border)] text-[var(--color-text)] hover:border-[var(--color-primary)]'"
+                                                class="checkout-slot-chip min-h-[38px] px-4 py-1.5 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer sofra-tabular">
+                                            <span x-text="formatQuickPillLabel(slot)"></span>
+                                        </button>
+                                    </template>
+
+                                    <template x-if="calendarDays.length > 0">
+                                        <button type="button"
+                                                :aria-expanded="pickerOpen.toString()"
+                                                aria-controls="two-week-pickup-picker"
+                                                @@click="pickerOpen = !pickerOpen"
+                                                :class="isCustomSlotActive() || pickerOpen
+                                                    ? 'border-[var(--color-primary)] bg-[var(--color-primary-light)] text-[var(--color-primary)]'
+                                                    : 'border-[var(--color-border)] bg-[var(--color-card-bg)] text-[var(--color-text)] hover:border-[var(--color-primary)]'"
+                                                class="min-h-[38px] px-4 py-1.5 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer">
+                                            <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                                                <rect width="18" height="18" x="3" y="4" rx="2" />
+                                                <path d="M16 2v4M8 2v4M3 10h18" />
+                                            </svg>
+                                            <span x-text="selectedExtraSlot() ? formatQuickPillLabel(selectedExtraSlot()) : 'Schedule (2 Weeks)'"></span>
+                                            <svg class="w-3.5 h-3.5 transition-transform duration-150" :class="pickerOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#chevron-down"></use></svg>
+                                        </button>
+                                    </template>
+                                </div>
+
+                                <!-- 2-Week Weekday + Hour Picker Card -->
+                                <div id="two-week-pickup-picker"
+                                     x-show="pickerOpen && calendarDays.length > 0"
+                                     x-transition
+                                     @@keydown.escape.window="pickerOpen = false"
+                                     class="rounded-2xl bg-[var(--color-card-bg)] border border-[var(--color-border)] p-4 sm:p-5 shadow-xs space-y-4">
+                                    <!-- Picker Header: Title + Business Hours Badge + Scroll Controls -->
+                                    <div class="flex items-center justify-between gap-2 flex-wrap">
+                                        <div>
+                                            <h3 class="text-xs font-bold uppercase tracking-wider text-[var(--color-heading)]">
+                                                Schedule Pickup &middot; Next 14 Days
+                                            </h3>
+                                            <p x-show="activeCalendarDay()" class="text-xs text-[var(--color-text-muted)] mt-0.5 sofra-tabular">
+                                                <span class="font-semibold text-[var(--color-text)]" x-text="activeCalendarDay() ? `${activeCalendarDay().weekdayFull}, ${activeCalendarDay().monthShort} ${activeCalendarDay().dayNumber}` : ''"></span>
+                                                <span aria-hidden="true"> &middot; </span>
+                                                <span x-text="activeCalendarDay()?.businessHoursLabel"></span>
+                                            </p>
+                                        </div>
+                                        <div class="flex items-center gap-1">
+                                            <button type="button"
+                                                    @@click="scrollDays(-1)"
+                                                    aria-label="Scroll earlier days"
+                                                    class="w-7 h-7 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:text-[var(--color-primary)] hover:border-[var(--color-primary)] flex items-center justify-center transition-colors cursor-pointer">
+                                                <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#chevron-left"></use></svg>
+                                            </button>
+                                            <button type="button"
+                                                    @@click="scrollDays(1)"
+                                                    aria-label="Scroll later days"
+                                                    class="w-7 h-7 rounded-full border border-[var(--color-border)] bg-[var(--color-bg)] text-[var(--color-text-muted)] hover:text-[var(--color-primary)] hover:border-[var(--color-primary)] flex items-center justify-center transition-colors cursor-pointer">
+                                                <svg class="w-3.5 h-3.5 rtl:rotate-180" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#chevron-right"></use></svg>
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    <!-- 14-Day Horizontal Weekday Strip -->
+                                    <div x-ref="dayStrip"
+                                         role="listbox"
+                                         aria-label="Available pickup dates for the next 14 days"
+                                         class="flex items-stretch gap-2 overflow-x-auto pb-1 scroll-smooth">
+                                        <template x-for="day in calendarDays" :key="day.dateKey">
+                                            <button type="button"
+                                                    role="option"
+                                                    :aria-selected="(activeDateKey === day.dateKey).toString()"
+                                                    :disabled="!day.isOpenDay"
+                                                    @@click="selectCalendarDay(day.dateKey)"
+                                                    :class="!day.isOpenDay
+                                                        ? 'bg-[var(--color-surface-subtle)]/70 border-[var(--color-border-light)] text-[var(--color-text-muted)] opacity-55 cursor-not-allowed'
+                                                        : activeDateKey === day.dateKey
+                                                            ? 'bg-[var(--color-primary)] border-[var(--color-primary)] text-white shadow-xs cursor-pointer'
+                                                            : 'bg-[var(--color-bg)] border-[var(--color-border)] text-[var(--color-text)] hover:border-[var(--color-primary)] cursor-pointer'"
+                                                    class="min-w-[68px] px-2.5 py-2 rounded-xl border text-center flex flex-col items-center justify-center gap-0.5 transition-colors shrink-0">
+                                                <span class="text-[11px] font-semibold uppercase tracking-wide"
+                                                      :class="activeDateKey === day.dateKey ? 'text-white/90' : 'text-[var(--color-text-muted)]'"
+                                                      x-text="day.relativeLabel === 'Today' ? 'Today' : (day.relativeLabel === 'Tomorrow' ? 'Tom.' : day.weekdayShort)">
+                                                </span>
+                                                <span class="text-base font-bold leading-tight sofra-tabular" x-text="day.dayNumber"></span>
+                                                <span class="text-[11px] font-medium"
+                                                      :class="activeDateKey === day.dateKey ? 'text-white/85' : 'text-[var(--color-text-muted)]'"
+                                                      x-text="day.isOpenDay ? day.monthShort : 'Closed'">
+                                                </span>
+                                            </button>
+                                        </template>
+                                    </div>
+
+                                    <!-- Pickup Hour Grid for Selected Weekday -->
+                                    <div x-show="activeCalendarDay() && activeCalendarDay().isOpenDay" class="space-y-2">
+                                        <span class="block text-xs font-semibold text-[var(--color-text-muted)]">
+                                            Select Pickup Window
+                                        </span>
+                                        <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 max-h-52 overflow-y-auto pe-1">
+                                            <template x-for="slot in activeDaySlots()" :key="slot.value">
+                                                <button type="button"
+                                                        @@click="selectSlot(slot.value)"
+                                                        :class="pickupSlot === slot.value
+                                                            ? 'bg-[var(--color-primary)] border-[var(--color-primary)] text-white shadow-xs'
+                                                            : 'bg-[var(--color-bg)] border-[var(--color-border)] text-[var(--color-text)] hover:border-[var(--color-primary)]'"
+                                                        class="min-h-[38px] px-2.5 py-2 rounded-lg border text-xs font-semibold text-center transition-colors cursor-pointer sofra-tabular"
+                                                        x-text="formatTimeRangeOnly(slot)">
+                                                </button>
+                                            </template>
+                                        </div>
+                                    </div>
+
+                                    <div x-show="activeCalendarDay() && !activeCalendarDay().isOpenDay"
+                                         class="p-3 rounded-xl bg-[var(--color-surface-subtle)] border border-[var(--color-border-light)] text-xs text-[var(--color-text-muted)] text-center">
+                                        No remaining pickup hours on this day. Please pick another highlighted weekday above.
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- Bound Native Select (Always mounted for form submission & no-JS fallback) -->
+                            <select id="PickupSlot"
+                                    name="PickupSlot"
+                                    x-model="pickupSlot"
+                                    :class="enhanced ? 'sr-only' : ''"
+                                    :tabindex="enhanced ? -1 : 0"
+                                    :aria-hidden="enhanced ? 'true' : 'false'"
+                                    class="w-full px-3.5 py-2.5 min-h-[44px] bg-[var(--color-card-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border-input)] rounded-lg focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)]">
                                 @foreach (var group in Model.PickupSlotOptions.GroupBy(s => string.IsNullOrWhiteSpace(s.DayGroup) ? "Available Windows" : s.DayGroup))
                                 {
                                     <optgroup label="@group.Key">
@@ -218,169 +520,644 @@
 
                         <div class="space-y-1.5">
                             <label for="OrderNotes" class="block text-xs font-semibold text-[var(--color-text)]">Order Notes for the Chef (Optional)</label>
-                            <textarea id="OrderNotes" name="OrderNotes" rows="3" maxlength="500"
-                                      placeholder="e.g., Mild spice, pack sauces separately, call on arrival..."
-                                      class="w-full px-3.5 py-2.5 bg-[var(--color-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border)] rounded-xl focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)] resize-y">@Model.OrderNotes</textarea>
+                            <textarea id="OrderNotes" name="OrderNotes" rows="2" maxlength="500"
+                                      placeholder="e.g., Mild spice, pack sauces separately..."
+                                      class="w-full px-3.5 py-2.5 bg-[var(--color-card-bg)] text-sm text-[var(--color-text)] border border-[var(--color-border-input)] rounded-lg focus:border-[var(--color-primary)] focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--color-primary)] resize-y">@Model.OrderNotes</textarea>
                         </div>
-                    </div>
-                </section>
+                    </section>
 
-                <!-- 3. Payment Method -->
-                <section class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl p-6 sm:p-7 shadow-xs space-y-4">
-                    <h2 class="text-sm font-bold uppercase tracking-wider text-[var(--color-text)] flex items-center gap-2.5">
-                        <span class="w-6 h-6 rounded-full bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center text-xs font-bold">3</span>
-                        <span>Payment Method</span>
-                    </h2>
+                    <!-- 3. Payment Method -->
+                    <section aria-labelledby="step-payment-heading" class="border-t border-[var(--color-border)] pt-6 space-y-4">
+                        <h2 id="step-payment-heading" class="checkout-step-heading text-sm sm:text-base font-bold text-[var(--color-heading)]">
+                            3. Payment Method
+                        </h2>
 
-                    <fieldset class="space-y-3">
-                        <legend class="sr-only">Select a payment method</legend>
+                        <fieldset class="space-y-3">
+                            <legend class="sr-only">Select a payment method</legend>
 
-                        <label for="pm-card"
-                               :class="paymentMethod === 'card' ? 'border-[var(--color-primary)] bg-[var(--color-surface-subtle)]/60' : 'border-[var(--color-border)] hover:border-[var(--color-primary)]/60'"
-                               class="flex items-center justify-between gap-4 border rounded-xl p-4 cursor-pointer transition-colors">
-                            <div class="flex items-center gap-3">
-                                <input id="pm-card"
-                                       type="radio"
-                                       name="PaymentMethod"
-                                       value="card"
-                                       x-model="paymentMethod"
-                                       class="w-4 h-4 accent-[var(--color-primary)] cursor-pointer shrink-0" />
-                                <div>
-                                    <span class="text-xs font-bold uppercase text-[var(--color-text)] block">Credit / Debit Card (Hold Until Accepted)</span>
-                                    <span class="text-[11px] text-[var(--color-text-muted)]">Authorized &amp; held safely via Stripe — only charged once the chef accepts (up to 7 days). Auto-released if declined.</span>
-                                </div>
+                            <!-- Two-Option Connected Horizontal Segmented Switcher -->
+                            <div class="grid grid-cols-1 sm:grid-cols-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-card-bg)] overflow-hidden">
+                                <label for="pm-card"
+                                       :class="paymentMethod === 'card'
+                                           ? 'bg-[var(--color-primary-light)]/75 text-[var(--color-primary)] font-bold sm:border-e border-b sm:border-b-0 border-[var(--color-primary)]/40'
+                                           : 'bg-transparent text-[var(--color-text)] font-medium sm:border-e border-b sm:border-b-0 border-[var(--color-border)] hover:bg-[var(--color-surface-subtle)]/60'"
+                                       class="relative flex items-center justify-center gap-2.5 px-4 py-3.5 text-xs sm:text-sm cursor-pointer transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-[var(--color-primary)]">
+                                    <input id="pm-card"
+                                           type="radio"
+                                           name="PaymentMethod"
+                                           value="card"
+                                           x-model="paymentMethod"
+                                           class="sr-only" />
+                                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#credit-card"></use></svg>
+                                    <span>Card Hold via Stripe</span>
+                                </label>
+
+                                <label for="pm-cash"
+                                       :class="paymentMethod === 'cash'
+                                           ? 'bg-[var(--color-primary-light)]/75 text-[var(--color-primary)] font-bold'
+                                           : 'bg-transparent text-[var(--color-text)] font-medium hover:bg-[var(--color-surface-subtle)]/60'"
+                                       class="relative flex items-center justify-center gap-2.5 px-4 py-3.5 text-xs sm:text-sm cursor-pointer transition-colors has-[:focus-visible]:outline-2 has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-[var(--color-primary)]">
+                                    <input id="pm-cash"
+                                           type="radio"
+                                           name="PaymentMethod"
+                                           value="cash"
+                                           x-model="paymentMethod"
+                                           class="sr-only" />
+                                    <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#banknote"></use></svg>
+                                    <span>Cash on Pickup</span>
+                                </label>
                             </div>
-                            <svg class="w-5 h-5 text-[var(--color-text-muted)] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#credit-card"></use></svg>
-                        </label>
 
-                        <label for="pm-cash"
-                               :class="paymentMethod === 'cash' ? 'border-[var(--color-primary)] bg-[var(--color-surface-subtle)]/60' : 'border-[var(--color-border)] hover:border-[var(--color-primary)]/60'"
-                               class="flex items-center justify-between gap-4 border rounded-xl p-4 cursor-pointer transition-colors">
-                            <div class="flex items-center gap-3">
-                                <input id="pm-cash"
-                                       type="radio"
-                                       name="PaymentMethod"
-                                       value="cash"
-                                       x-model="paymentMethod"
-                                       class="w-4 h-4 accent-[var(--color-primary)] cursor-pointer shrink-0" />
-                                <div>
-                                    <span class="text-xs font-bold uppercase text-[var(--color-text)] block">Cash On Pickup</span>
-                                    <span class="text-[11px] text-[var(--color-text-muted)]">Pay at the kitchen counter when collecting your meal.</span>
-                                </div>
+                            <!-- Contextual Policy Callout -->
+                            <div x-show="paymentMethod === 'card'"
+                                 class="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/35 p-3.5 text-xs text-amber-950 dark:text-amber-200 flex items-start gap-2.5">
+                                <svg class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#shield-check"></use></svg>
+                                <span>Funds are held safely via Stripe &mdash; only charged once the chef accepts your order (up to 7 days). Auto-released if declined.</span>
                             </div>
-                            <svg class="w-5 h-5 text-[var(--color-text-muted)] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#banknote"></use></svg>
-                        </label>
-                    </fieldset>
-                </section>
+                            <div x-show="paymentMethod === 'cash'"
+                                 x-cloak
+                                 class="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-subtle)] p-3.5 text-xs text-[var(--color-text-muted)] flex items-start gap-2.5">
+                                <svg class="w-4 h-4 text-[var(--color-primary)] shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#info"></use></svg>
+                                <span>Pay at the kitchen counter when collecting your meal.</span>
+                            </div>
+                        </fieldset>
+                    </section>
+                </div>
             </div>
 
-            <!-- Right Column: Order Summary Card -->
-            <aside class="lg:col-span-5 bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl p-6 sm:p-7 shadow-xs space-y-5 lg:sticky lg:top-24">
-                <div class="flex items-center justify-between gap-2 pb-3 border-b border-[var(--color-border-light)]">
-                    <h3 class="text-base font-bold uppercase tracking-tight text-[var(--color-text)]">
-                        Order Summary
-                    </h3>
-                    <span class="text-xs text-[var(--color-text-muted)] font-medium">
-                        @Model.Items.Sum(i => i.Quantity) @(Model.Items.Sum(i => i.Quantity) == 1 ? "item" : "items")
-                    </span>
-                </div>
+            <!-- Right Column: Sticky Order Summary Panel -->
+            <aside class="bg-[var(--color-bg)] dark:bg-[var(--color-surface-subtle)] border-t lg:border-t-0 lg:border-s border-[var(--color-border)] px-4 sm:px-6 lg:ps-10 xl:ps-12 lg:pe-8 py-7 sm:py-10">
+                <div class="w-full max-w-[420px] mx-auto lg:mx-0 lg:sticky lg:top-24 space-y-5">
 
-                <!-- Real Cart Items List -->
-                <div class="divide-y divide-[var(--color-border-light)] text-xs">
-                    @foreach (var item in Model.Items)
-                    {
-                        <div class="py-3 first:pt-0 flex items-start justify-between gap-3">
-                            <div class="space-y-1 min-w-0">
-                                <div class="flex items-baseline gap-2 flex-wrap">
-                                    <span class="font-bold text-[var(--color-text)]">@item.DishName</span>
-                                    <span class="px-1.5 py-0.5 rounded-md bg-[var(--color-surface-subtle)] border border-[var(--color-border-light)] text-[11px] font-semibold text-[var(--color-text-muted)] whitespace-nowrap">
-                                        Qty @item.Quantity
-                                    </span>
+                    <!-- 1. Panel Header -->
+                    <div class="space-y-1">
+                        <div class="flex items-center justify-between gap-2">
+                            <h2 class="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-heading)]">
+                                Your Order
+                            </h2>
+                            <span class="px-2.5 py-0.5 rounded-full bg-[var(--color-card-bg)] border border-[var(--color-border)] text-xs text-[var(--color-text-muted)] font-semibold sofra-tabular"
+                                  x-text="totalQuantity === 1 ? '1 item' : `${totalQuantity} items`">
+                                @totalItemCount @(totalItemCount == 1 ? "item" : "items")
+                            </span>
+                        </div>
+                        <p class="flex items-center gap-1.5 text-xs text-[var(--color-text-muted)]">
+                            <svg class="w-3.5 h-3.5 text-[var(--color-primary)] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#map-pin"></use></svg>
+                            <span class="font-medium truncate">@Model.KitchenName</span>
+                        </p>
+                    </div>
+
+                    <!-- 2. Item List Card(s) with Real Thumbnails & Live Quantity Stepper -->
+                    <div class="rounded-2xl bg-[var(--color-card-bg)] border border-[var(--color-border)] divide-y divide-[var(--color-border-light)] shadow-xs">
+                        @for (int i = 0; i < Model.Items.Count; i++)
+                        {
+                            var item = Model.Items[i];
+                            string thumbUrl = string.IsNullOrWhiteSpace(item.ImageUrl) ? "/icons/chibi-chef.png" : item.ImageUrl;
+                            <div class="p-4 flex items-start gap-3.5">
+                                <img src="@thumbUrl"
+                                     alt="@item.DishName"
+                                     class="w-20 h-20 rounded-xl object-cover shrink-0 border border-[var(--color-border-light)] bg-[var(--color-surface-subtle)]" />
+                                <div class="min-w-0 flex-1">
+                                    <h3 class="text-sm font-bold text-[var(--color-heading)] leading-snug">
+                                        @item.DishName
+                                    </h3>
+                                    <p class="text-xs sm:text-sm font-semibold text-[var(--color-text-muted)] sofra-tabular mt-0.5"
+                                       x-text="items[@i] ? formatMoney(items[@i].lineTotal) : '@item.LineTotal.ToString("N2", inv) EGP'">
+                                        @item.LineTotal.ToString("N2", inv) EGP
+                                    </p>
+                                    @if (item.SelectedOptions.Count > 0)
+                                    {
+                                        <p class="text-xs text-[var(--color-text-muted)] mt-1">@string.Join(" · ", item.SelectedOptions)</p>
+                                    }
+                                    @if (!string.IsNullOrWhiteSpace(item.Note))
+                                    {
+                                        <p class="text-xs italic text-[var(--color-text-muted)] mt-0.5">&ldquo;@item.Note&rdquo;</p>
+                                    }
+
+                                    <!-- Live Quantity Stepper -->
+                                    <div class="mt-2.5 inline-flex items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-card-bg)] shadow-2xs">
+                                        <button type="button"
+                                                aria-label="Decrease quantity for @item.DishName"
+                                                :disabled="updatingCart || (items[@i] && items[@i].quantity <= 1)"
+                                                @@click="updateItemQty(@i, -1)"
+                                                class="w-8 h-7 flex items-center justify-center text-sm font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-primary)] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors">
+                                            &minus;
+                                        </button>
+                                        <span class="min-w-[2rem] text-center text-xs font-bold text-[var(--color-text)] sofra-tabular select-none"
+                                              x-text="items[@i] ? items[@i].quantity : @item.Quantity">
+                                            @item.Quantity
+                                        </span>
+                                        <button type="button"
+                                                aria-label="Increase quantity for @item.DishName"
+                                                :disabled="updatingCart || (items[@i] && items[@i].quantity >= 100)"
+                                                @@click="updateItemQty(@i, 1)"
+                                                class="w-8 h-7 flex items-center justify-center text-sm font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-primary)] disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed transition-colors">
+                                            +
+                                        </button>
+                                    </div>
                                 </div>
-                                @if (item.SelectedOptions.Count > 0)
-                                {
-                                    <p class="text-[11px] text-[var(--color-text-muted)]">@string.Join(" · ", item.SelectedOptions)</p>
-                                }
-                                @if (!string.IsNullOrWhiteSpace(item.Note))
-                                {
-                                    <p class="text-[11px] italic text-[var(--color-text-muted)]">“@item.Note”</p>
-                                }
                             </div>
-                            <span class="font-semibold text-[var(--color-text)] shrink-0 whitespace-nowrap">@item.LineTotal.ToString("N2", inv) EGP</span>
+                        }
+                    </div>
+
+                    <p x-show="cartUpdateError" x-cloak role="alert" class="text-xs text-rose-600 dark:text-rose-400 font-medium" x-text="cartUpdateError"></p>
+
+                    <!-- 3. Loyalty Points Redemption Switch -->
+                    @if (Model.AvailablePointsBalance > 0)
+                    {
+                        <div x-show="maxRedeemablePoints > 0"
+                             class="rounded-xl border border-[var(--color-primary)]/25 bg-[var(--color-primary-light)]/75 px-4 py-3.5 shadow-xs">
+                            <label for="UsePointsSwitch" class="flex items-center justify-between gap-3 cursor-pointer">
+                                <div class="flex items-start gap-2.5 min-w-0">
+                                    <div class="w-8 h-8 rounded-lg bg-[var(--color-card-bg)] border border-[var(--color-primary)]/20 text-[var(--color-primary)] flex items-center justify-center shrink-0 mt-0.5">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true">
+                                            <rect x="3" y="8" width="18" height="4" rx="1" />
+                                            <path d="M12 8v13" />
+                                            <path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" />
+                                            <path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5" />
+                                        </svg>
+                                    </div>
+                                    <div class="min-w-0">
+                                        <div class="text-xs sm:text-sm font-bold text-[var(--color-heading)] sofra-tabular"
+                                             x-text="`Redeem ${maxRedeemablePoints} pts (-${maxDiscount.toFixed(2)} EGP)`">
+                                            Redeem @Model.MaxRedeemablePoints pts (&minus;@Model.MaxPointsDiscountEgp.ToString("N2", inv) EGP)
+                                        </div>
+                                        <div class="text-xs text-[var(--color-text-muted)] sofra-tabular">
+                                            @Model.AvailablePointsBalance pts available &middot; Up to @Model.PointsCapPercent% of subtotal
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <span class="relative inline-flex items-center shrink-0">
+                                    <input id="UsePointsSwitch"
+                                           type="checkbox"
+                                           role="switch"
+                                           name="UsePoints"
+                                           value="true"
+                                           x-model="usePoints"
+                                           :aria-checked="usePoints.toString()"
+                                           class="sr-only peer" />
+                                    <span aria-hidden="true"
+                                          class="w-11 h-6 rounded-full bg-[var(--color-border-input)] peer-checked:bg-[var(--color-primary)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-[var(--color-primary)] transition-colors flex items-center p-0.5">
+                                        <span :class="usePoints ? 'translate-x-5 rtl:-translate-x-5' : 'translate-x-0'"
+                                              class="w-5 h-5 rounded-full bg-[var(--color-card-bg)] shadow-xs transition-transform"></span>
+                                    </span>
+                                </span>
+                            </label>
                         </div>
                     }
-                </div>
 
-                <!-- Loyalty Points Redemption -->
-                @if (Model.MaxRedeemablePoints > 0)
-                {
-                    <div class="p-3.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-subtle)]/70 text-xs">
-                        <label for="UsePointsSwitch" class="flex items-center justify-between gap-3 cursor-pointer">
-                            <div>
-                                <div class="font-bold text-[var(--color-text)]">
-                                    Redeem @Model.MaxRedeemablePoints pts (&minus;@Model.MaxPointsDiscountEgp.ToString("N2", inv) EGP)
-                                </div>
-                                <div class="text-[11px] text-[var(--color-text-muted)]">
-                                    Balance: @Model.AvailablePointsBalance pts · Up to @Model.PointsCapPercent% of subtotal
-                                </div>
-                            </div>
-                            <input id="UsePointsSwitch"
-                                   type="checkbox"
-                                   name="UsePoints"
-                                   value="true"
-                                   x-model="usePoints"
-                                   class="w-4 h-4 rounded accent-[var(--color-primary)] cursor-pointer shrink-0" />
-                        </label>
+                    <!-- 4. Receipt Breakdown -->
+                    <div class="space-y-2.5 text-sm sofra-tabular pt-1">
+                        <div class="flex justify-between text-[var(--color-text-muted)]">
+                            <span>Subtotal</span>
+                            <span class="font-semibold text-[var(--color-text)]" x-text="formatMoney(subtotal)">@formattedTotal EGP</span>
+                        </div>
+                        <div class="flex justify-between text-[var(--color-text-muted)]">
+                            <span>Pickup &amp; Handover Fee</span>
+                            <span class="font-bold text-emerald-700 dark:text-emerald-400">FREE</span>
+                        </div>
+                        <div x-show="usePoints && activeDiscount > 0" x-cloak class="flex justify-between text-emerald-700 dark:text-emerald-400 font-semibold">
+                            <span>Loyalty Points Discount</span>
+                            <span x-text="`-${activeDiscount.toFixed(2)} EGP`"></span>
+                        </div>
+                        <div class="flex justify-between items-baseline border-t border-[var(--color-border)] pt-3.5 text-base font-bold text-[var(--color-heading)]">
+                            <span>Total</span>
+                            <span class="text-lg sm:text-xl font-bold text-[var(--color-heading)] sofra-tabular" x-text="formatMoney(finalTotalNumber)">@formattedTotal EGP</span>
+                        </div>
                     </div>
-                }
 
-                <!-- Price breakdown -->
-                <div class="border-t border-[var(--color-border)] pt-4 space-y-2 text-xs">
-                    <div class="flex justify-between text-[var(--color-text-muted)]">
-                        <span>Subtotal</span>
-                        <span>@formattedTotal EGP</span>
-                    </div>
-                    <div x-show="usePoints && activeDiscount > 0" x-cloak class="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
-                        <span>Loyalty Points Discount</span>
-                        <span x-text="`-${activeDiscount.toFixed(2)} EGP`"></span>
-                    </div>
-                    <div class="flex justify-between text-emerald-600 dark:text-emerald-400 font-semibold">
-                        <span>Pickup &amp; Handover Fee</span>
-                        <span>0.00 EGP (FREE)</span>
-                    </div>
-                    <div class="flex justify-between text-base font-bold text-[var(--color-primary)] border-t border-[var(--color-border-light)] pt-3">
-                        <span>Total Payable</span>
-                        <span x-text="`${finalTotal} EGP`">@formattedTotal EGP</span>
-                    </div>
-                </div>
+                    <!-- 5. Primary Submit CTA & Trust Footer -->
+                    <div class="space-y-3 pt-1">
+                        <button type="submit"
+                                :disabled="submitting"
+                                :aria-busy="submitting"
+                                class="w-full min-h-[50px] inline-flex items-center justify-center font-semibold tracking-wide transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-primary)] select-none cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed rounded-xl text-sm px-6 py-3.5 gap-2 shadow-sm bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-hover)] active:scale-[0.99]">
+                            <svg x-show="!submitting" class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#lock"></use></svg>
+                            <svg x-show="submitting" x-cloak class="w-4 h-4 animate-spin shrink-0" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                            </svg>
+                            <span x-show="!submitting"
+                                  x-text="paymentMethod === 'card' ? `Authorize ${finalTotal} EGP & Place Order` : `Place Order · ${finalTotal} EGP`">
+                                Authorize @formattedTotal EGP &amp; Place Order
+                            </span>
+                            <span x-show="submitting" x-cloak
+                                  x-text="paymentMethod === 'card' ? 'Authorizing Card Hold...' : 'Placing Order...'">
+                            </span>
+                        </button>
 
-                <div class="space-y-2.5 pt-1">
-                    <button type="submit"
-                            :disabled="submitting"
-                            :aria-busy="submitting"
-                            class="w-full min-h-[48px] inline-flex items-center justify-center font-semibold uppercase tracking-wider transition-all duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 select-none cursor-pointer disabled:opacity-65 disabled:cursor-not-allowed rounded-xl text-xs md:text-sm px-6 py-3.5 gap-2.5 shadow-sm bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-hover)] active:scale-[0.99]">
-                        <svg x-show="submitting" x-cloak class="w-4 h-4 animate-spin" fill="none" viewBox="0 0 24 24">
-                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
-                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
-                        </svg>
-                        <span x-show="!submitting"
-                              x-text="paymentMethod === 'card' ? `Hold ${finalTotal} EGP & Place Order` : `Place Order · ${finalTotal} EGP`">
-                            Hold @formattedTotal EGP &amp; Place Order
-                        </span>
-                        <span x-show="submitting" x-cloak
-                              x-text="paymentMethod === 'card' ? 'Authorizing Card Hold...' : 'Placing Order...'">
-                        </span>
-                    </button>
-
-                    <p class="flex items-center justify-center gap-1.5 text-[11px] text-[var(--color-text-muted)] text-center">
-                        <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#shield-check"></use></svg>
-                        <span>Encrypted checkout · Card details are never stored on our servers</span>
-                    </p>
-                    <p class="text-[11px] text-[var(--color-text-muted)] text-center">
-                        By placing your order, you agree to our <a href="/Policies?audience=customer" class="text-[var(--color-primary)] hover:underline font-medium">Cancellation, Refund &amp; Loyalty Policies</a>.
-                    </p>
+                        <p class="flex items-center justify-center gap-1.5 text-xs text-[var(--color-text-muted)] text-center">
+                            <svg class="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><use href="#lock"></use></svg>
+                            <span>Encrypted checkout &middot; Card details are never stored on our servers</span>
+                        </p>
+                        <p class="text-xs text-[var(--color-text-muted)] text-center">
+                            By placing your order, you agree to our
+                            <a href="/Policies?audience=customer" class="text-[var(--color-primary)] hover:underline font-medium">Cancellation, Refund &amp; Loyalty Policies</a>.
+                        </p>
+                    </div>
                 </div>
             </aside>
-        </form>
-    </div>
+        </div>
+    </form>
 </div>
+
+@section Scripts {
+<script>
+    window.checkoutPage = function () {
+        const initEl = document.getElementById('checkout-init-data');
+        const initial = initEl ? JSON.parse(initEl.textContent) : {};
+        const allSlots = Array.isArray(initial.slots) ? initial.slots : [];
+        const calendarDays = Array.isArray(initial.calendarDays) ? initial.calendarDays : [];
+
+        return {
+            paymentMethod: initial.paymentMethod || 'card',
+            usePoints: Boolean(initial.usePoints),
+            subtotal: Number(initial.subtotal || 0),
+            totalQuantity: Number(initial.totalQuantity || 0),
+            availablePoints: Number(initial.availablePoints || 0),
+            maxRedeemablePoints: Number(initial.maxRedeemablePoints || 0),
+            maxDiscount: Number(initial.maxDiscount || 0),
+            egpValuePerPoint: Number(initial.egpValuePerPoint || 0.2),
+            pointsCapPercent: Number(initial.pointsCapPercent || 50),
+            items: Array.isArray(initial.items) ? initial.items : [],
+            updatingCart: false,
+            cartUpdateError: '',
+            customerName: initial.customerName || '',
+            customerPhone: initial.customerPhone || '',
+            customerEmail: initial.customerEmail || '',
+            editingContact: Boolean(initial.editingContact),
+            pickupSlot: initial.pickupSlot || (allSlots[0] ? allSlots[0].value : 'ASAP'),
+            slots: allSlots,
+            calendarDays: calendarDays,
+            quickSlotLimit: 3,
+            pickerOpen: !initial.isKitchenOpenNow,
+            activeDateKey: '',
+            enhanced: false,
+            submitting: false,
+
+            init() {
+                this.enhanced = true;
+                this.syncActiveDayFromSlot();
+            },
+
+            syncActiveDayFromSlot() {
+                if (this.calendarDays.length === 0) return;
+                if (this.pickupSlot && this.pickupSlot !== 'ASAP') {
+                    const matchedDay = this.calendarDays.find(d => d.slots.some(s => s.value === this.pickupSlot));
+                    if (matchedDay) {
+                        this.activeDateKey = matchedDay.dateKey;
+                        return;
+                    }
+                }
+                const firstOpen = this.calendarDays.find(d => d.isOpenDay) || this.calendarDays[0];
+                this.activeDateKey = firstOpen ? firstOpen.dateKey : '';
+            },
+
+            get activeDiscount() {
+                return this.usePoints ? this.maxDiscount : 0;
+            },
+
+            get finalTotalNumber() {
+                return Math.max(0, this.subtotal - this.activeDiscount);
+            },
+
+            get finalTotal() {
+                return this.finalTotalNumber.toFixed(2);
+            },
+
+            formatMoney(amount) {
+                return `${Number(amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} EGP`;
+            },
+
+            recalculatePoints() {
+                if (this.subtotal <= 0 || this.availablePoints <= 0 || this.pointsCapPercent <= 0 || this.egpValuePerPoint <= 0) {
+                    this.maxRedeemablePoints = 0;
+                    this.maxDiscount = 0;
+                    return;
+                }
+                const maxByCap = Math.round((this.subtotal * (this.pointsCapPercent / 100)) * 100) / 100;
+                const maxPtsByCap = Math.floor(maxByCap / this.egpValuePerPoint);
+                this.maxRedeemablePoints = Math.max(0, Math.min(this.availablePoints, maxPtsByCap));
+                this.maxDiscount = this.maxRedeemablePoints > 0
+                    ? Math.min(this.subtotal, Math.round((this.maxRedeemablePoints * this.egpValuePerPoint) * 100) / 100)
+                    : 0;
+            },
+
+            async updateItemQty(index, delta) {
+                const item = this.items[index];
+                if (!item || this.updatingCart) return;
+                const nextQty = item.quantity + delta;
+                if (nextQty < 1 || nextQty > 100) return;
+
+                const tokenEl = document.querySelector('#checkout-form input[name="__RequestVerificationToken"]');
+                const token = tokenEl ? tokenEl.value : '';
+
+                this.updatingCart = true;
+                this.cartUpdateError = '';
+                try {
+                    const body = new URLSearchParams({
+                        __RequestVerificationToken: token,
+                        itemId: String(item.cartItemId),
+                        quantity: String(nextQty)
+                    });
+                    const response = await fetch('/Cart/UpdateQuantity', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body
+                    });
+                    const payload = await response.json();
+                    if (!response.ok || !payload.success) {
+                        this.cartUpdateError = payload.message || 'Could not update item quantity.';
+                        return;
+                    }
+                    item.quantity = Number(payload.quantity);
+                    item.lineTotal = Number(payload.lineTotal);
+                    this.subtotal = Number(payload.subtotal);
+                    this.totalQuantity = Number(payload.totalQuantity ?? payload.count ?? this.totalQuantity);
+                    this.recalculatePoints();
+                } catch {
+                    this.cartUpdateError = 'Connection issue while updating quantity. Please try again.';
+                } finally {
+                    this.updatingCart = false;
+                }
+            },
+
+            canCollapseContact() {
+                return this.customerName.trim().length > 0
+                    && this.customerPhone.trim().length > 0
+                    && this.customerEmail.trim().length > 0;
+            },
+
+            collapseContact() {
+                const contactIds = ['CustomerName', 'CustomerPhone', 'CustomerEmail'];
+                for (const id of contactIds) {
+                    const field = document.getElementById(id);
+                    if (field && !field.checkValidity()) {
+                        field.focus();
+                        field.reportValidity();
+                        return;
+                    }
+                }
+                this.editingContact = false;
+            },
+
+            quickSlots() {
+                return this.slots.slice(0, this.quickSlotLimit);
+            },
+
+            selectedExtraSlot() {
+                const isQuick = this.quickSlots().some(s => s.value === this.pickupSlot);
+                if (isQuick) return null;
+                return this.slots.find(s => s.value === this.pickupSlot) || null;
+            },
+
+            isCustomSlotActive() {
+                return this.selectedExtraSlot() !== null;
+            },
+
+            activeCalendarDay() {
+                return this.calendarDays.find(d => d.dateKey === this.activeDateKey) || null;
+            },
+
+            activeDaySlots() {
+                const day = this.activeCalendarDay();
+                return day ? day.slots : [];
+            },
+
+            selectCalendarDay(dateKey) {
+                const day = this.calendarDays.find(d => d.dateKey === dateKey);
+                if (!day || !day.isOpenDay) return;
+                this.activeDateKey = dateKey;
+            },
+
+            scrollDays(direction) {
+                const strip = this.$refs.dayStrip;
+                if (!strip) return;
+                const rtl = document.documentElement.dir === 'rtl' ? -1 : 1;
+                strip.scrollBy({ left: direction * rtl * 240, behavior: 'smooth' });
+            },
+
+            formatTimeRangeOnly(slot) {
+                if (!slot) return '';
+                const idx = slot.label.indexOf(' (');
+                return idx > 0 ? slot.label.slice(0, idx) : slot.label;
+            },
+
+            formatQuickPillLabel(slot) {
+                if (!slot) return '';
+                if (slot.value === 'ASAP') return 'ASAP (~45 min)';
+                const timeRange = this.formatTimeRangeOnly(slot);
+                const shortTime = timeRange.split(' – ')[0];
+                if (slot.dayGroup.startsWith('Today')) return shortTime;
+                if (slot.dayGroup.startsWith('Tomorrow')) return `Tom · ${shortTime}`;
+                const datePart = slot.dayGroup.split(', ')[0] || slot.dayGroup;
+                return `${datePart} · ${shortTime}`;
+            },
+
+            selectedSlotSummary() {
+                const slot = this.slots.find(s => s.value === this.pickupSlot);
+                return slot ? slot.label : '';
+            },
+
+            selectSlot(value) {
+                this.pickupSlot = value;
+                this.syncActiveDayFromSlot();
+            },
+
+            getChipTabIndex(value, idx) {
+                const visible = this.quickSlots();
+                const hasSelectedInQuick = visible.some(s => s.value === this.pickupSlot);
+                if (hasSelectedInQuick) {
+                    return this.pickupSlot === value ? 0 : -1;
+                }
+                return idx === 0 ? 0 : -1;
+            },
+
+            handleChipKeydown(event, currentValue) {
+                const rtl = document.documentElement.dir === 'rtl';
+                const prevKey = rtl ? 'ArrowRight' : 'ArrowLeft';
+                const nextKey = rtl ? 'ArrowLeft' : 'ArrowRight';
+                const keys = [prevKey, nextKey, 'ArrowUp', 'ArrowDown', 'Home', 'End'];
+                if (!keys.includes(event.key)) return;
+
+                event.preventDefault();
+                const visible = this.quickSlots();
+                if (visible.length === 0) return;
+
+                let idx = visible.findIndex(s => s.value === currentValue);
+                if (idx < 0) idx = 0;
+
+                if (event.key === nextKey || event.key === 'ArrowDown') {
+                    idx = (idx + 1) % visible.length;
+                } else if (event.key === prevKey || event.key === 'ArrowUp') {
+                    idx = (idx - 1 + visible.length) % visible.length;
+                } else if (event.key === 'Home') {
+                    idx = 0;
+                } else if (event.key === 'End') {
+                    idx = visible.length - 1;
+                }
+
+                const next = visible[idx];
+                this.selectSlot(next.value);
+                this.$nextTick(() => {
+                    const target = document.querySelector(`[data-slot-chip="${CSS.escape(next.value)}"]`);
+                    if (target) target.focus();
+                });
+            },
+
+            handleSubmit(e) {
+                if (this.submitting) {
+                    e.preventDefault();
+                    return;
+                }
+                const form = e.target;
+                if (!form.checkValidity()) {
+                    e.preventDefault();
+                    const firstInvalid = form.querySelector(':invalid');
+                    if (firstInvalid) {
+                        const inContactPanel = Boolean(firstInvalid.closest('#contact-fields-panel'));
+                        if (inContactPanel && !this.editingContact) {
+                            this.editingContact = true;
+                        }
+                        this.$nextTick(() => {
+                            firstInvalid.focus();
+                            firstInvalid.reportValidity();
+                        });
+                    }
+                    return;
+                }
+                this.submitting = true;
+            }
+        };
+    };
+
+    (() => {
+        const form = document.getElementById('checkout-form');
+        if (!form) return;
+
+        const supportsUserInvalid = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('selector(:user-invalid)');
+        const dirtyState = new WeakMap();
+        const flagged = new WeakSet();
+        const announced = new WeakSet();
+
+        const announcer = document.createElement('div');
+        announcer.setAttribute('aria-live', 'polite');
+        announcer.className = 'visually-hidden';
+        document.body.append(announcer);
+        let announceTimer;
+        let announcedField;
+
+        const linkError = (el, shown) => {
+            const errorId = el.dataset?.error;
+            if (!errorId) return;
+            const ids = (el.getAttribute('aria-describedby') || '').split(/\s+/).filter(id => id && id !== errorId);
+            if (shown) ids.push(errorId);
+            if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+            else el.removeAttribute('aria-describedby');
+        };
+
+        const spokenText = (node) => {
+            const copy = node.cloneNode(true);
+            copy.querySelectorAll('[aria-hidden="true"]').forEach(n => n.remove());
+            copy.querySelectorAll('[role="img"][aria-label]').forEach(n => n.replaceWith(`${n.getAttribute('aria-label')}: `));
+            return copy.textContent.replace(/\s+/g, ' ').trim();
+        };
+
+        const announceError = (el) => {
+            const error = document.getElementById(el.dataset.error);
+            if (!error) return;
+            const label = el.labels?.[0] ? `${spokenText(el.labels[0])}: ` : '';
+            clearTimeout(announceTimer);
+            announcer.textContent = '';
+            announcedField = el;
+            announceTimer = setTimeout(() => { announcer.textContent = label + spokenText(error); }, 500);
+        };
+
+        const syncAria = (el, announce = false) => {
+            if (!el.matches?.('input, select, textarea')) return;
+            const invalid = supportsUserInvalid
+                ? el.matches(':user-invalid')
+                : el.classList.contains('user-invalid-fallback');
+
+            if (invalid) {
+                if (announce && !announced.has(el)) {
+                    announceError(el);
+                    announced.add(el);
+                }
+                el.setAttribute('aria-invalid', 'true');
+                linkError(el, true);
+                flagged.add(el);
+            } else if (flagged.has(el) || el.getAttribute('aria-invalid') !== 'true') {
+                el.setAttribute('aria-invalid', 'false');
+                linkError(el, false);
+                flagged.delete(el);
+                announced.delete(el);
+                if (announcedField === el) {
+                    clearTimeout(announceTimer);
+                    announcer.textContent = '';
+                }
+            }
+        };
+
+        const updateFallbackState = (el, announce) => {
+            if (supportsUserInvalid || !el.validity) return;
+            const valid = el.validity.valid;
+            el.classList.toggle('user-invalid-fallback', !valid);
+            el.classList.toggle('user-valid-fallback', valid);
+            syncAria(el, announce);
+        };
+
+        form.querySelectorAll('input, select, textarea').forEach(el => syncAria(el));
+
+        form.addEventListener('blur', (e) => {
+            const el = e.target;
+            if (!supportsUserInvalid) {
+                const st = dirtyState.get(el) || { interacted: false, blurred: false };
+                st.blurred = true;
+                dirtyState.set(el, st);
+                if (st.interacted) updateFallbackState(el, true);
+            } else {
+                syncAria(el, true);
+            }
+        }, true);
+
+        form.addEventListener('input', (e) => {
+            const el = e.target;
+            if (!supportsUserInvalid) {
+                const st = dirtyState.get(el) || { interacted: false, blurred: false };
+                st.interacted = true;
+                dirtyState.set(el, st);
+                if (st.blurred) updateFallbackState(el, false);
+            } else if (el.hasAttribute('aria-invalid')) {
+                syncAria(el);
+            }
+        });
+
+        form.addEventListener('change', (e) => {
+            const el = e.target;
+            if (!supportsUserInvalid) {
+                const st = dirtyState.get(el) || { interacted: false, blurred: false };
+                st.interacted = true;
+                dirtyState.set(el, st);
+                if (st.blurred) updateFallbackState(el, true);
+            } else {
+                syncAria(el, true);
+            }
+        }, true);
+
+        form.addEventListener('invalid', (e) => {
+            const el = e.target;
+            announced.add(el);
+            if (!supportsUserInvalid) {
+                dirtyState.set(el, { interacted: true, blurred: true });
+                updateFallbackState(el, false);
+            } else {
+                syncAria(el);
+            }
+        }, true);
+    })();
+</script>
+}
