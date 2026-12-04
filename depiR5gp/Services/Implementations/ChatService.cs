@@ -1,4 +1,4 @@
-﻿using depiR5gp.Models.Messaging;
+using depiR5gp.Models.Messaging;
 using depiR5gp.Models.Users;
 using depiR5gp.Repositories.Interfaces;
 using depiR5gp.Services.Interfaces;
@@ -10,7 +10,8 @@ public class ChatService(
     IUnitOfWork unitOfWork,
     IChatAttachmentStorage storage,
     IChatNotifier notifier,
-    IPresenceTracker presence) : IChatService
+    IPresenceTracker presence,
+    INotificationService notificationService) : IChatService
 {
     private const int MaxTextLength = 2000;
     private const int MaxAttachmentsPerMessage = 3;
@@ -186,6 +187,22 @@ public class ChatService(
 
         var vm = ToVM(message);
         await notifier.MessageSentAsync(ToParticipants(conversation), vm);
+
+        var senderName = senderIsCustomer
+            ? $"{sender.FirstName} {sender.LastName}".Trim()
+            : conversation.ChefProfile.KitchenName;
+        if (string.IsNullOrWhiteSpace(senderName)) senderName = "Someone";
+
+        var preview = string.IsNullOrWhiteSpace(text)
+            ? "sent an attachment"
+            : (text.Length > 60 ? text[..60] + "…" : text);
+
+        await notificationService.NotifyAsync(
+            recipient.Id,
+            "Chat",
+            $"{senderName}: {preview}",
+            $"/Chat?id={conversationId}");
+
         return vm;
     }
 

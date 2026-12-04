@@ -5,12 +5,14 @@
     Layout = "~/Views/Shared/_Layout.cshtml";
     ViewData["HideHeader"] = true;
     ViewData["HideFooter"] = true;
+    ViewData["HideAIAssistant"] = true;
 
     var activeTab = (ViewData["ActiveAdminTab"] as string ?? "kpis").ToLowerInvariant();
     var adminName = User.Identity?.Name ?? "Platform Administrator";
     var pendingApplications = await Db.ChefProfiles.AsNoTracking().CountAsync(c => c.Status == "Pending");
     var pendingReviews = await Db.Reviews.AsNoTracking().CountAsync(r => r.ModerationStatus == "Pending");
     var pendingRefunds = await Db.RefundRequests.AsNoTracking().CountAsync(r => r.Status == "Requested");
+    var pendingSupport = await Db.SupportCases.AsNoTracking().CountAsync(c => c.Status == "Open");
 
     string NavClass(string tab) => activeTab == tab
         ? "bg-[var(--color-surface-subtle)] text-[var(--color-text)] font-semibold"
@@ -68,7 +70,7 @@
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#shield-check"></use></svg>
                     </div>
                     <div class="min-w-0">
-                        <p class="text-sm font-semibold text-[var(--color-text)] group-hover:text-[var(--color-primary)] transition-colors truncate leading-tight">HomeChef Admin</p>
+                        <p class="text-sm font-semibold text-[var(--color-text)] group-hover:text-[var(--color-primary)] transition-colors truncate leading-tight">SofraDayma Admin</p>
                         <p class="text-xs text-[var(--color-text-muted)] truncate mt-0.5">@adminName</p>
                     </div>
                 </a>
@@ -102,6 +104,13 @@
                     <span class="flex items-center gap-2.5"><svg class="w-4 h-4 @(activeTab == "refunds" ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#rotate-ccw"></use></svg><span>Refund Queue</span></span>
                     @if (pendingRefunds > 0) { <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--color-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)]">@pendingRefunds</span> }
                 </a>
+                <a href="/Admin/Support" aria-current="@(activeTab == "support" ? "page" : null)" class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors @NavClass("support")">
+                    <span class="flex items-center gap-2.5"><svg class="w-4 h-4 @(activeTab == "support" ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#help-circle"></use></svg><span>Support Tickets</span></span>
+                    @if (pendingSupport > 0)
+                    {
+                        <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--color-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)]">@pendingSupport</span>
+                    }
+                </a>
 
                 <hr class="my-3 border-[var(--color-border)]" />
 
@@ -124,6 +133,7 @@
         <div class="px-3.5 py-3.5 border-t border-[var(--color-border)] space-y-3">
             <a href="/" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-sm font-medium text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)] transition-colors"><svg class="w-4 h-4 opacity-75" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#home"></use></svg><span>View Marketplace</span></a>
             <div class="flex items-center justify-between gap-2 px-1">
+                @await Html.PartialAsync("~/Views/Shared/Partials/_NotificationBell.cshtml", "admin")
                 <button type="button" @@click="toggleTheme()" :title="isDark ? 'Switch to light mode' : 'Switch to dark mode'" :aria-label="isDark ? 'Switch to light mode' : 'Switch to dark mode'" class="admin-icon-btn cursor-pointer"><svg x-show="!isDark" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#moon"></use></svg><svg x-show="isDark" x-cloak class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sun"></use></svg></button>
                 <form asp-controller="Account" asp-action="Logout" method="post">@Html.AntiForgeryToken()<button type="submit" title="Log out" aria-label="Log out" class="admin-icon-btn admin-icon-btn-danger cursor-pointer"><svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#log-out"></use></svg></button></form>
             </div>

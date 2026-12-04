@@ -4,6 +4,9 @@ public class CustomerOrdersVM
 {
     public CustomerProfileVM Profile { get; set; } = new();
     public IReadOnlyList<CustomerOrderVM> Orders { get; set; } = [];
+    public string SelectedStatus { get; set; } = "all";
+    public int AllCount { get; set; }
+    public Dictionary<string, int> StatusCounts { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 }
 
 public class CustomerOrderVM

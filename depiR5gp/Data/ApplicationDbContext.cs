@@ -66,6 +66,7 @@ public class ApplicationDbContext(DbContextOptions<ApplicationDbContext> options
     public DbSet<SupportCase> SupportCases => Set<SupportCase>();
     public DbSet<CaseMessage> CaseMessages => Set<CaseMessage>();
     public DbSet<Faq> Faqs => Set<Faq>();
+    public DbSet<SupportCaseStatusHistory> SupportCaseStatusHistories => Set<SupportCaseStatusHistory>();
 
     // AI Assistant Module
     public DbSet<AssistantConversation> AssistantConversations => Set<AssistantConversation>();

@@ -1,0 +1,10 @@
+<div x-show="!loading && messages.length > 0 && followUpChips.length > 0"
+     x-transition
+     class="flex flex-wrap items-center gap-2 pt-2">
+    <template x-for="chip in followUpChips" :key="chip.prompt">
+        <button type="button"
+                @@click="askPreset(chip.prompt)"
+                class="ai-suggestion-chip"
+                x-text="'+ ' + chip.label"></button>
+    </template>
+</div>

@@ -79,7 +79,7 @@ public class StripePaymentService : IStripePaymentService
                         UnitAmount = amountInPiasters,
                         ProductData = new SessionLineItemPriceDataProductDataOptions
                         {
-                            Name = $"HomeChef Order #{order.Reference}",
+                            Name = $"SofraDayma Order #{order.Reference}",
                             Description = $"{order.Items.Count} {(order.Items.Count == 1 ? "dish" : "dishes")} for direct kitchen pickup"
                         }
                     }
@@ -185,7 +185,7 @@ public class StripePaymentService : IStripePaymentService
             var createPayload = new
             {
                 contact_email = string.IsNullOrWhiteSpace(email) ? null : email.Trim(),
-                display_name = string.IsNullOrWhiteSpace(kitchenName) ? "HomeChef Kitchen" : kitchenName.Trim(),
+                display_name = string.IsNullOrWhiteSpace(kitchenName) ? "SofraDayma Kitchen" : kitchenName.Trim(),
                 defaults = new
                 {
                     responsibilities = new
@@ -381,7 +381,7 @@ public class StripePaymentService : IStripePaymentService
                 Currency = transferCurrency,
                 Destination = destinationAccountId.Trim(),
                 TransferGroup = reference,
-                Description = $"HomeChef payout {reference} ({amount:0.00} EGP)",
+                Description = $"SofraDayma payout {reference} ({amount:0.00} EGP)",
                 Metadata = new Dictionary<string, string>
                 {
                     ["original_egp_amount"] = amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),

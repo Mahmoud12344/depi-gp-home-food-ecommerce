@@ -1,6 +1,35 @@
 @{
     ViewData["Title"] = "Privacy Policy";
 }
-<h1>@ViewData["Title"]</h1>
 
-<p>Use this page to detail your site's privacy policy.</p>
+<div class="w-full py-12 px-4 sm:px-6 lg:px-8">
+    <div class="max-w-3xl mx-auto bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-10 shadow-xs space-y-6">
+        <div class="border-b border-[var(--color-border-light)] pb-4">
+            <p class="text-[11px] font-bold uppercase tracking-wider text-[var(--color-primary)]">SofraDayma</p>
+            <h1 class="text-2xl font-bold text-[var(--color-text)] mt-1">Privacy Policy</h1>
+            <p class="text-xs text-[var(--color-text-muted)] mt-1">Last updated: December 2026</p>
+        </div>
+
+        <div class="space-y-4 text-sm text-[var(--color-text-muted)] leading-relaxed">
+            <section class="space-y-1.5">
+                <h2 class="text-sm font-bold text-[var(--color-text)]">1. Information We Collect</h2>
+                <p>We collect the account details you provide when registering or ordering (name, email, phone number, pickup neighborhood, dietary preferences, and allergies) as well as order history and chef kitchen verification documents.</p>
+            </section>
+
+            <section class="space-y-1.5">
+                <h2 class="text-sm font-bold text-[var(--color-text)]">2. How We Use Your Data</h2>
+                <p>Your information is used solely to process pickup orders, coordinate between customers and verified home kitchens, personalize allergy-safe recommendations in the AI Culinary Concierge, process payments via Stripe, and provide customer support.</p>
+            </section>
+
+            <section class="space-y-1.5">
+                <h2 class="text-sm font-bold text-[var(--color-text)]">3. Payment &amp; Security</h2>
+                <p>Online card payments are processed securely by Stripe. SofraDayma never stores full card numbers or CVV codes on its servers. All accounts are protected with ASP.NET Core Identity password hashing and anti-forgery tokens.</p>
+            </section>
+
+            <section class="space-y-1.5">
+                <h2 class="text-sm font-bold text-[var(--color-text)]">4. Support &amp; Data Requests</h2>
+                <p>You can update your profile and dietary preferences anytime from your account settings, or reach out via our <a href="/Support" class="font-semibold text-[var(--color-primary)] hover:underline">Support Center</a> for account or privacy inquiries.</p>
+            </section>
+        </div>
+    </div>
+</div>

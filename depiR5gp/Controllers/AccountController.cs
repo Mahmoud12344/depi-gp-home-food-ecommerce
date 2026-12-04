@@ -25,7 +25,7 @@ public class AccountController(
                 return await RedirectChefByApplicationStatusAsync();
             }
             if (User.IsInRole(AppRoles.Admin)) return RedirectToAction("Index", "Admin");
-            if (User.IsInRole(AppRoles.Support)) return RedirectToAction("AgentDesk", "Support");
+            if (User.IsInRole(AppRoles.Support)) return Redirect("/Admin/Support");
         }
 
         return View(new LoginVM { ReturnUrl = returnUrl });
@@ -103,9 +103,9 @@ public class AccountController(
 
             if (await userManager.IsInRoleAsync(user, AppRoles.Support))
             {
-                if (hasLocalReturn && returnUrl!.StartsWith("/Support", StringComparison.OrdinalIgnoreCase))
+                if (hasLocalReturn && (returnUrl!.StartsWith("/Admin/Support", StringComparison.OrdinalIgnoreCase) || returnUrl!.StartsWith("/Support", StringComparison.OrdinalIgnoreCase)))
                     return LocalRedirect(returnUrl);
-                return RedirectToAction("AgentDesk", "Support");
+                return Redirect("/Admin/Support");
             }
 
             if (hasLocalReturn)

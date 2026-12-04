@@ -6,7 +6,7 @@
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - HomeChef Marketplace</title>
+    <title>@ViewData["Title"] - SofraDayma</title>
     
     <!-- Zero-Flicker Hydration Script: Applies theme & dir before first paint -->
     <script>
@@ -109,19 +109,15 @@
 
     <!-- Global Modals, Drawers & Overlays -->
     @await Html.PartialAsync("~/Views/Shared/Partials/_OptionsDialog.cshtml")
-    @await Html.PartialAsync("~/Views/Shared/Partials/_CartConflictDialog.cshtml")
     @await Html.PartialAsync("~/Views/Shared/Partials/_QuickViewModal.cshtml")
     @await Html.PartialAsync("~/Views/Shared/Partials/_ToastContainer.cshtml")
-    @await Html.PartialAsync("~/Views/Shared/Partials/_ChatModal.cshtml")
-    @if (ViewData["HideAIAssistant"] as bool? != true)
+    @if (ViewData["HideAIAssistant"] as bool? != true && !User.IsInRole("Admin") && !User.IsInRole("Chef"))
     {
         @await Html.PartialAsync("~/Views/Shared/Partials/_AIAssistantWidget.cshtml")
     }
 
     <!-- Local Vanilla JS Interactive Modules -->
     <script src="/js/components/circular3DGallery.js"></script>
-    <script src="/js/components/verticalImageStack.js"></script>
-    <script src="/js/components/thinkingPromptInput.js"></script>
 
     <!-- Local Alpine.js Core (100% CDN-free) -->
     <script defer src="/lib/alpine/alpine.min.js"></script>

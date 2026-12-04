@@ -2,6 +2,7 @@ using System.Security.Claims;
 using depiR5gp.Data;
 using depiR5gp.Models.ReviewsLoyalty;
 using depiR5gp.Models.Users;
+using depiR5gp.Services.Interfaces;
 using depiR5gp.ViewModels;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -10,7 +11,9 @@ using Microsoft.EntityFrameworkCore;
 namespace depiR5gp.Controllers;
 
 [Authorize(Roles = AppRoles.Customer)]
-public class ReviewsController(ApplicationDbContext context) : Controller
+public class ReviewsController(
+    ApplicationDbContext context,
+    INotificationService notificationService) : Controller
 {
     [HttpGet]
     public async Task<IActionResult> Create(int orderId)
@@ -97,6 +100,15 @@ public class ReviewsController(ApplicationDbContext context) : Controller
 
         context.Reviews.Add(review);
         await context.SaveChangesAsync();
+
+        if (order.ChefProfile is not null)
+        {
+            await notificationService.NotifyAsync(
+                order.ChefProfile.UserId,
+                "Review",
+                $"You received a new {review.Rating}-star review on order #{order.Reference}!",
+                "/ChefDashboard/Reviews");
+        }
 
         TempData["SuccessMessage"] = "Thank you! Your review has been published.";
         return RedirectToAction("Reviews", "Customer");

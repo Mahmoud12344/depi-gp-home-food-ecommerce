@@ -1,106 +1,222 @@
 @model depiR5gp.ViewModels.CustomerProfileVM
 @using depiR5gp.ViewModels
 @{
-    ViewData["Title"] = "Customer Profile";
-    ViewData["CustomerActivePage"] = "Profile";
+    Layout = "~/Views/Shared/_CustomerLayout.cshtml";
+    ViewData["Title"] = "Profile & Addresses";
+    ViewData["ActiveCustomerTab"] = "profile";
     var avatarPath = string.IsNullOrWhiteSpace(Model.ProfileImagePath) ? "/icons/chibi-chef.png" : Model.ProfileImagePath;
 }
 
-<div class="w-full pb-24">
-    <div class="relative w-full bg-[var(--color-surface-subtle)] border-b border-[var(--color-border)] py-6 md:py-8">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <nav aria-label="Breadcrumb" class="flex items-center text-[13px] text-[var(--color-text-muted)] gap-2 mb-2">
-                <a asp-controller="Home" asp-action="Index" class="hover:text-[var(--color-primary)] font-medium">Home</a>
-                <span aria-hidden="true">/</span>
-                <span class="text-[var(--color-text)] font-semibold">Profile</span>
-            </nav>
-            <h1 class="text-2xl sm:text-3xl font-bold uppercase tracking-tight text-[var(--color-text)]">My Account &amp; Activity</h1>
-            <p class="text-xs sm:text-sm text-[var(--color-text-muted)] mt-1.5">Track orders, loyalty balance, and favorite kitchens</p>
+<div class="max-w-[940px]">
+    <!-- Header Section -->
+    <div class="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+            <h1 class="cp-serif text-2xl sm:text-[28px] font-bold text-[var(--cp-text-primary)] leading-tight">
+                Profile &amp; Addresses
+            </h1>
+            <p class="text-sm text-[var(--cp-text-secondary)] mt-1">
+                Manage your personal details, pickup neighborhood, and dietary preferences
+            </p>
         </div>
+
+        <button type="button"
+                id="header-edit-profile-button"
+                data-profile-edit-trigger
+                @(Model.IsEditMode ? "hidden" : null)
+                class="inline-flex items-center gap-2 border border-[var(--cp-accent)] text-[var(--cp-accent)] hover:bg-[var(--cp-bg-active)] rounded-lg px-4 py-2 text-sm font-semibold transition-colors self-start sm:self-auto shrink-0 cursor-pointer">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9"/>
+                <path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/>
+            </svg>
+            <span>Edit Profile</span>
+        </button>
     </div>
 
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-8">
-        <partial name="~/Views/Customer/Partials/_CustomerNav.cshtml" model="Model" />
+    <!-- Personal Details & Saved Address Card -->
+    <div id="profile-form" class="bg-[var(--cp-bg-card)] border border-[var(--cp-border)] rounded-2xl p-6 sm:p-8 shadow-2xs">
+        <!-- Section Header -->
+        <div class="flex items-center gap-3.5 pb-5 border-b border-[var(--cp-border)]">
+            <div class="w-11 h-11 rounded-full bg-[#F5F1EB] dark:bg-[var(--cp-bg-active)] text-[var(--cp-accent)] flex items-center justify-center shrink-0">
+                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
+                    <circle cx="12" cy="7" r="4"/>
+                </svg>
+            </div>
+            <div>
+                <h2 class="text-[16.5px] font-bold text-[var(--cp-text-primary)] leading-snug">
+                    Personal Details &amp; Saved Address
+                </h2>
+                <p class="text-[13px] text-[var(--cp-text-secondary)]">
+                    Keep your contact details and food preferences up to date
+                </p>
+            </div>
+        </div>
 
-        <div id="profile-form" class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-6 sm:p-8 shadow-xs">
-            <div class="flex items-center gap-3 border-b border-[var(--color-border-light)] pb-4 mb-6">
-                <div class="w-11 h-11 rounded-2xl bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center shrink-0">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#user"></use></svg>
+        <form asp-controller="Customer" asp-action="UpdateProfile" method="post" enctype="multipart/form-data" id="customer-profile-form">
+            @Html.AntiForgeryToken()
+
+            <div asp-validation-summary="ModelOnly"
+                 class="mt-5 text-sm text-rose-800 bg-rose-50 dark:bg-rose-950/40 dark:text-rose-200 border border-rose-200 dark:border-rose-800 rounded-xl p-3.5"
+                 role="alert"></div>
+
+            <!-- Profile Picture Row -->
+            <div class="mt-6 pb-6 border-b border-[var(--cp-border)] flex flex-wrap items-center gap-4">
+                <div class="relative shrink-0">
+                    <img id="profile-image-preview"
+                         src="@avatarPath"
+                         alt="Current profile picture"
+                         class="w-16 h-16 rounded-full object-cover border-2 border-[var(--cp-border)]" />
+                    <button type="button"
+                            data-photo-trigger
+                            aria-label="Change profile photo"
+                            title="Change photo"
+                            class="absolute -bottom-0.5 -end-0.5 w-6 h-6 rounded-full bg-[var(--cp-accent)] text-white border-2 border-[var(--cp-bg-card)] flex items-center justify-center hover:bg-[var(--cp-accent-hover)] transition-colors cursor-pointer">
+                        <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+                            <circle cx="12" cy="13" r="3"/>
+                        </svg>
+                    </button>
                 </div>
-                <div>
-                    <h2 class="text-lg font-bold text-[var(--color-text)]">Personal Details &amp; Saved Address</h2>
-                    <p class="text-xs text-[var(--color-text-muted)]">Keep your contact details and food preferences up to date</p>
+
+                <div class="space-y-1.5">
+                    <input asp-for="ProfileImage"
+                           disabled="@(!Model.IsEditMode)"
+                           accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                           class="sr-only profile-editable" />
+                    <div class="flex flex-wrap items-center gap-3">
+                        <button type="button"
+                                data-photo-trigger
+                                class="border border-[var(--cp-accent)] text-[var(--cp-accent)] hover:bg-[#FAF4EE] dark:hover:bg-[var(--cp-bg-active)] px-4 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer">
+                            Change Photo
+                        </button>
+                        <span class="text-xs text-[var(--cp-text-muted)]">JPG, PNG, or WEBP up to 2 MB</span>
+                    </div>
+                    <span asp-validation-for="ProfileImage" class="block text-xs text-rose-600"></span>
                 </div>
             </div>
 
-            <form asp-controller="Customer" asp-action="UpdateProfile" method="post" enctype="multipart/form-data" class="space-y-5 text-sm" id="customer-profile-form">
-                @Html.AntiForgeryToken()
-                <div asp-validation-summary="ModelOnly" class="text-red-700 bg-red-50 border border-red-200 rounded-xl p-3" role="alert"></div>
-
-                <div class="grid grid-cols-1 md:grid-cols-[auto_1fr] gap-5 items-center">
-                    <img id="profile-image-preview" src="@avatarPath" alt="Current profile picture" class="w-24 h-24 rounded-full object-cover border-2 border-[var(--color-primary)]" />
-                    <div>
-                        <label asp-for="ProfileImage" class="block font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5">Profile picture</label>
-                        <input asp-for="ProfileImage" disabled="@(!Model.IsEditMode)" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" class="profile-editable block w-full text-sm text-[var(--color-text)] file:mr-3 file:rounded-full file:border-0 file:bg-[var(--color-primary)] file:px-4 file:py-2 file:text-white file:font-semibold" />
-                        <p class="text-xs text-[var(--color-text-muted)] mt-1">JPG, PNG, or WEBP up to 2 MB.</p>
-                        <span asp-validation-for="ProfileImage" class="text-xs text-red-600"></span>
-                    </div>
-                </div>
-
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                        <label asp-for="FullName" class="block font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5"></label>
-                        <input asp-for="FullName" disabled="@(!Model.IsEditMode)" class="profile-editable w-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl px-3.5 py-2.5 text-[var(--color-text)]" autocomplete="name" />
-                        <span asp-validation-for="FullName" class="text-xs text-red-600"></span>
-                    </div>
-                    <div>
-                        <label asp-for="PhoneNumber" class="block font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5"></label>
-                        <input asp-for="PhoneNumber" disabled="@(!Model.IsEditMode)" type="tel" class="profile-editable w-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl px-3.5 py-2.5 text-[var(--color-text)]" autocomplete="tel" />
-                        <span asp-validation-for="PhoneNumber" class="text-xs text-red-600"></span>
-                    </div>
-                </div>
-
+            <!-- Two-Column Form Grid -->
+            <div class="mt-6 grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-5">
+                <!-- Full Name -->
                 <div>
-                    <label asp-for="Email" class="block font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5"></label>
-                    <input asp-for="Email" readonly class="w-full bg-neutral-100 dark:bg-neutral-800 border border-[var(--color-border-light)] rounded-xl px-3.5 py-2.5 text-[var(--color-text-muted)]" autocomplete="email" />
-                    <p class="text-xs text-[var(--color-text-muted)] mt-1">To change your login email, contact customer support.</p>
+                    <label asp-for="FullName" class="cp-field-label">Full Name</label>
+                    <div class="cp-input-wrap">
+                        <svg class="cp-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/>
+                            <circle cx="12" cy="7" r="4"/>
+                        </svg>
+                        <input asp-for="FullName"
+                               disabled="@(!Model.IsEditMode)"
+                               class="profile-editable cp-input"
+                               autocomplete="name" />
+                    </div>
+                    <span asp-validation-for="FullName" class="block mt-1 text-xs text-rose-600"></span>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    <div>
-                        <label asp-for="PrimaryArea" class="block font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5"></label>
-                        <select asp-for="PrimaryArea" disabled="@(!Model.IsEditMode)" asp-items="@(new SelectList(CustomerProfileVM.Areas))" class="profile-editable w-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl px-2.5 py-2.5 text-[var(--color-text)]">
+                <!-- Phone Number -->
+                <div>
+                    <label asp-for="PhoneNumber" class="cp-field-label">Phone Number</label>
+                    <div class="cp-input-wrap">
+                        <svg class="cp-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+                        </svg>
+                        <input asp-for="PhoneNumber"
+                               disabled="@(!Model.IsEditMode)"
+                               type="tel"
+                               class="profile-editable cp-input cp-tabular"
+                               autocomplete="tel" />
+                    </div>
+                    <span asp-validation-for="PhoneNumber" class="block mt-1 text-xs text-rose-600"></span>
+                </div>
+
+                <!-- Email Address (Span-2) -->
+                <div class="md:col-span-2">
+                    <label asp-for="Email" class="cp-field-label">Email Address</label>
+                    <div class="cp-input-wrap">
+                        <svg class="cp-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect width="20" height="16" x="2" y="4" rx="2"/>
+                            <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+                        </svg>
+                        <input asp-for="Email"
+                               readonly
+                               class="cp-input"
+                               autocomplete="email" />
+                    </div>
+                    <p class="text-xs text-[var(--cp-text-muted)] mt-1.5">
+                        To change your login email, contact customer support.
+                    </p>
+                </div>
+
+                <!-- Primary Area -->
+                <div>
+                    <label asp-for="PrimaryArea" class="cp-field-label">Primary Area</label>
+                    <div class="cp-input-wrap">
+                        <svg class="cp-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/>
+                            <circle cx="12" cy="10" r="3"/>
+                        </svg>
+                        <select asp-for="PrimaryArea"
+                                disabled="@(!Model.IsEditMode)"
+                                asp-items="@(new SelectList(CustomerProfileVM.Areas))"
+                                class="profile-editable cp-select">
                             <option value="">Select an area</option>
                         </select>
-                        <span asp-validation-for="PrimaryArea" class="text-xs text-red-600"></span>
+                        <svg class="w-4 h-4 text-[var(--cp-text-muted)] absolute end-3 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="m6 9 6 6 6-6"/>
+                        </svg>
                     </div>
-                    <div class="md:col-span-2">
-                        <label asp-for="Address" class="block font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5"></label>
-                        <input asp-for="Address" disabled="@(!Model.IsEditMode)" class="profile-editable w-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl px-3.5 py-2.5 text-[var(--color-text)]" autocomplete="street-address" />
-                        <span asp-validation-for="Address" class="text-xs text-red-600"></span>
-                    </div>
+                    <span asp-validation-for="PrimaryArea" class="block mt-1 text-xs text-rose-600"></span>
                 </div>
 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                        <label asp-for="DietaryPreferences" class="block font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5"></label>
-                        <textarea asp-for="DietaryPreferences" disabled="@(!Model.IsEditMode)" rows="3" class="profile-editable w-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl p-3 text-[var(--color-text)]"></textarea>
-                        <span asp-validation-for="DietaryPreferences" class="text-xs text-red-600"></span>
+                <!-- Street and Building Details -->
+                <div>
+                    <label asp-for="Address" class="cp-field-label">Street and Building Details</label>
+                    <div class="cp-input-wrap">
+                        <svg class="cp-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/>
+                            <circle cx="12" cy="10" r="3"/>
+                        </svg>
+                        <input asp-for="Address"
+                               disabled="@(!Model.IsEditMode)"
+                               class="profile-editable cp-input"
+                               autocomplete="street-address" />
                     </div>
-                    <div>
-                        <label asp-for="Allergies" class="block font-bold uppercase tracking-wider text-[var(--color-text-muted)] mb-1.5"></label>
-                        <textarea asp-for="Allergies" disabled="@(!Model.IsEditMode)" rows="3" class="profile-editable w-full bg-[var(--color-surface-subtle)] border border-[var(--color-border)] rounded-xl p-3 text-[var(--color-text)]"></textarea>
-                        <span asp-validation-for="Allergies" class="text-xs text-red-600"></span>
-                    </div>
+                    <span asp-validation-for="Address" class="block mt-1 text-xs text-rose-600"></span>
                 </div>
 
-                <div class="flex justify-end gap-3 pt-4 border-t border-[var(--color-border-light)]">
-                    <button type="button" id="edit-profile-button" class="px-5 py-2.5 rounded-full bg-[var(--color-primary)] text-white hover:bg-[var(--color-primary-dark)] hover:text-white focus:bg-[var(--color-primary-dark)] focus:text-white focus:outline-none focus:ring-2 focus:ring-[var(--color-primary)] focus:ring-offset-2 active:bg-[var(--color-primary-dark)] active:text-white text-xs font-bold uppercase tracking-wider shadow-sm" @(Model.IsEditMode ? "hidden" : null)>Edit Profile</button>
-                    <button type="button" id="cancel-profile-button" class="px-5 py-2.5 rounded-full border border-[var(--color-border)] text-[var(--color-text)] text-xs font-bold uppercase tracking-wider" @(Model.IsEditMode ? null : "hidden")>Cancel</button>
-                    <button type="submit" id="save-profile-button" class="px-5 py-2.5 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-dark)] text-white text-xs font-bold uppercase tracking-wider shadow-sm" @(Model.IsEditMode ? null : "hidden")>Save Changes</button>
+                <!-- Dietary Preferences Chip Editor -->
+                <div>
+                    <label for="dietary-add-input" class="cp-field-label">Dietary Preferences</label>
+                    <input type="hidden" asp-for="DietaryPreferences" id="DietaryPreferences" />
+                    <div id="dietary-chip-editor" class="cp-chip-box"></div>
+                    <span asp-validation-for="DietaryPreferences" class="block mt-1 text-xs text-rose-600"></span>
                 </div>
-            </form>
-        </div>
+
+                <!-- Allergies Chip Editor -->
+                <div>
+                    <label for="allergy-add-input" class="cp-field-label">Allergies</label>
+                    <input type="hidden" asp-for="Allergies" id="Allergies" />
+                    <div id="allergy-chip-editor" class="cp-chip-box"></div>
+                    <span asp-validation-for="Allergies" class="block mt-1 text-xs text-rose-600"></span>
+                </div>
+            </div>
+
+            <!-- Form Actions -->
+            <div class="mt-8 border-t border-[var(--cp-border)] pt-5 flex items-center justify-end gap-3">
+                <button type="button"
+                        id="cancel-profile-button"
+                        @(Model.IsEditMode ? null : "hidden")
+                        class="text-[var(--cp-text-secondary)] hover:text-[var(--cp-text-primary)] px-5 py-2 text-sm font-medium rounded-lg transition-colors cursor-pointer">
+                    Cancel
+                </button>
+                <button type="submit"
+                        id="save-profile-button"
+                        @(Model.IsEditMode ? null : "hidden")
+                        class="bg-[var(--cp-accent)] hover:bg-[var(--cp-accent-hover)] text-white px-6 py-2 rounded-lg text-sm font-semibold transition-colors shadow-2xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                    Save Changes
+                </button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -111,50 +227,265 @@
             const form = document.getElementById('customer-profile-form');
             const preview = document.getElementById('profile-image-preview');
             const imageInput = document.getElementById('ProfileImage');
-            const editButton = document.getElementById('edit-profile-button');
+            const headerEditButton = document.getElementById('header-edit-profile-button');
             const cancelButton = document.getElementById('cancel-profile-button');
             const saveButton = document.getElementById('save-profile-button');
             const originalImage = preview?.src;
+
             const originalValues = new Map(
                 [...(form?.querySelectorAll('.profile-editable') ?? [])]
-                    .map(element => [element.name, element.value]));
+                    .map(element => [element.name, element.value])
+            );
+
+            let isEditing = @(Model.IsEditMode.ToString().ToLowerInvariant());
             let previewUrl = null;
 
-            const setEditMode = (editing) => {
-                form?.querySelectorAll('.profile-editable').forEach(element => element.disabled = !editing);
-                if (editButton) editButton.hidden = editing;
-                if (cancelButton) cancelButton.hidden = !editing;
-                if (saveButton) saveButton.hidden = !editing;
+            const parseTags = (raw) => String(raw || '')
+                .split(/[,;\n]+/)
+                .map(s => s.trim())
+                .filter(Boolean)
+                .filter((val, idx, arr) => arr.findIndex(x => x.toLowerCase() === val.toLowerCase()) === idx);
+
+            const createTagEditor = ({
+                hiddenInputId,
+                containerId,
+                inputId,
+                chipClass,
+                prefixSymbol,
+                addLabel,
+                placeholder,
+                suggestions
+            }) => {
+                const hiddenInput = document.getElementById(hiddenInputId);
+                const container = document.getElementById(containerId);
+                const initialTags = parseTags(hiddenInput?.value);
+                let tags = [...initialTags];
+                let adding = false;
+
+                const syncHidden = () => {
+                    if (hiddenInput) {
+                        hiddenInput.value = tags.join(', ');
+                    }
+                };
+
+                const addTag = (rawTag) => {
+                    const cleaned = String(rawTag || '').trim().replace(/,/g, '');
+                    if (!cleaned) return;
+                    if (!tags.some(t => t.toLowerCase() === cleaned.toLowerCase())) {
+                        tags.push(cleaned);
+                        syncHidden();
+                    }
+                };
+
+                const render = () => {
+                    if (!container) return;
+                    container.innerHTML = '';
+                    container.classList.toggle('is-readonly', !isEditing);
+
+                    tags.forEach((tag, idx) => {
+                        const chip = document.createElement('span');
+                        chip.className = chipClass;
+
+                        const text = document.createElement('span');
+                        text.textContent = `${prefixSymbol} ${tag}`;
+                        chip.appendChild(text);
+
+                        if (isEditing) {
+                            const rm = document.createElement('button');
+                            rm.type = 'button';
+                            rm.setAttribute('aria-label', `Remove ${tag}`);
+                            rm.className = 'ms-1 opacity-70 hover:opacity-100 cursor-pointer leading-none';
+                            rm.textContent = '×';
+                            rm.addEventListener('click', () => {
+                                tags.splice(idx, 1);
+                                syncHidden();
+                                render();
+                            });
+                            chip.appendChild(rm);
+                        }
+
+                        container.appendChild(chip);
+                    });
+
+                    if (tags.length === 0 && !adding) {
+                        const empty = document.createElement('span');
+                        empty.className = 'text-xs text-[var(--cp-text-muted)] self-center py-1';
+                        empty.textContent = isEditing ? 'None added yet.' : 'None specified';
+                        container.appendChild(empty);
+                    }
+
+                    if (!adding) {
+                        const addBtn = document.createElement('button');
+                        addBtn.type = 'button';
+                        addBtn.className = 'cp-chip-add';
+                        addBtn.textContent = addLabel;
+                        addBtn.addEventListener('click', () => {
+                            if (!isEditing) setEditMode(true);
+                            adding = true;
+                            render();
+                            document.getElementById(inputId)?.focus();
+                        });
+                        container.appendChild(addBtn);
+                    } else {
+                        const row = document.createElement('div');
+                        row.className = 'w-full pt-1.5 space-y-2';
+
+                        const inputGroup = document.createElement('div');
+                        inputGroup.className = 'flex items-center gap-2';
+
+                        const input = document.createElement('input');
+                        input.type = 'text';
+                        input.id = inputId;
+                        input.placeholder = placeholder;
+                        input.className = 'flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-[var(--cp-border-input)] bg-[var(--cp-bg-input)] text-xs text-[var(--cp-text-body)] focus:outline-none focus:border-[var(--cp-accent)]';
+                        input.addEventListener('keydown', (e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                if (input.value.trim()) {
+                                    addTag(input.value);
+                                    input.value = '';
+                                    adding = false;
+                                    render();
+                                }
+                            } else if (e.key === 'Escape') {
+                                adding = false;
+                                render();
+                            }
+                        });
+
+                        const confirmBtn = document.createElement('button');
+                        confirmBtn.type = 'button';
+                        confirmBtn.className = 'h-8 px-3 rounded-lg bg-[var(--cp-accent)] hover:bg-[var(--cp-accent-hover)] text-white text-xs font-semibold cursor-pointer shrink-0';
+                        confirmBtn.textContent = 'Add';
+                        confirmBtn.addEventListener('click', () => {
+                            if (input.value.trim()) {
+                                addTag(input.value);
+                            }
+                            adding = false;
+                            render();
+                        });
+
+                        const closeBtn = document.createElement('button');
+                        closeBtn.type = 'button';
+                        closeBtn.className = 'h-8 px-2 text-xs text-[var(--cp-text-muted)] hover:text-[var(--cp-text-primary)] cursor-pointer';
+                        closeBtn.textContent = 'Done';
+                        closeBtn.addEventListener('click', () => {
+                            adding = false;
+                            render();
+                        });
+
+                        inputGroup.appendChild(input);
+                        inputGroup.appendChild(confirmBtn);
+                        inputGroup.appendChild(closeBtn);
+                        row.appendChild(inputGroup);
+
+                        const remainingSuggestions = suggestions.filter(
+                            s => !tags.some(t => t.toLowerCase() === s.toLowerCase())
+                        );
+                        if (remainingSuggestions.length > 0) {
+                            const suggWrap = document.createElement('div');
+                            suggWrap.className = 'flex flex-wrap gap-1.5';
+                            remainingSuggestions.forEach(s => {
+                                const btn = document.createElement('button');
+                                btn.type = 'button';
+                                btn.className = 'px-2 py-0.5 rounded-full border border-[var(--cp-border)] bg-[var(--cp-bg-sidebar)] hover:bg-[var(--cp-bg-active)] text-[11px] font-medium text-[var(--cp-text-secondary)] cursor-pointer';
+                                btn.textContent = `+ ${s}`;
+                                btn.addEventListener('click', () => {
+                                    addTag(s);
+                                    render();
+                                });
+                                suggWrap.appendChild(btn);
+                            });
+                            row.appendChild(suggWrap);
+                        }
+
+                        container.appendChild(row);
+                    }
+                };
+
+                const reset = () => {
+                    tags = [...initialTags];
+                    adding = false;
+                    syncHidden();
+                    render();
+                };
+
+                return { render, reset };
             };
 
-            editButton?.addEventListener('click', () => setEditMode(true));
+            const dietaryEditor = createTagEditor({
+                hiddenInputId: 'DietaryPreferences',
+                containerId: 'dietary-chip-editor',
+                inputId: 'dietary-add-input',
+                chipClass: 'cp-chip-pref',
+                prefixSymbol: '✓',
+                addLabel: '+ Add Preference',
+                placeholder: 'e.g., Low-Sodium, Vegan...',
+                suggestions: ['Halal', 'Dairy-Free', 'Vegetarian', 'Gluten-Free', 'High-Protein', 'Low-Carb']
+            });
+
+            const allergyEditor = createTagEditor({
+                hiddenInputId: 'Allergies',
+                containerId: 'allergy-chip-editor',
+                inputId: 'allergy-add-input',
+                chipClass: 'cp-chip-allergy',
+                prefixSymbol: '✗',
+                addLabel: '+ Add Allergy',
+                placeholder: 'e.g., Shellfish, Sesame...',
+                suggestions: ['Peanuts', 'Tree Nuts', 'Shellfish', 'Dairy', 'Eggs', 'Sesame']
+            });
+
+            const setEditMode = (editing) => {
+                isEditing = editing;
+                form?.querySelectorAll('.profile-editable').forEach(element => {
+                    element.disabled = !editing;
+                });
+                if (headerEditButton) headerEditButton.hidden = editing;
+                if (cancelButton) cancelButton.hidden = !editing;
+                if (saveButton) saveButton.hidden = !editing;
+                dietaryEditor.render();
+                allergyEditor.render();
+            };
+
             document.querySelectorAll('[data-profile-edit-trigger]').forEach(trigger => {
                 trigger.addEventListener('click', event => {
-                    if (form) {
-                        event.preventDefault();
-                        setEditMode(true);
-                        form.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                    }
+                    event.preventDefault();
+                    setEditMode(true);
+                    document.getElementById('FullName')?.focus();
                 });
             });
+
+            document.querySelectorAll('[data-photo-trigger]').forEach(trigger => {
+                trigger.addEventListener('click', () => {
+                    if (!isEditing) setEditMode(true);
+                    imageInput?.click();
+                });
+            });
+
             cancelButton?.addEventListener('click', () => {
                 form?.querySelectorAll('.profile-editable').forEach(element => {
-                    if (originalValues.has(element.name)) element.value = originalValues.get(element.name);
+                    if (originalValues.has(element.name)) {
+                        element.value = originalValues.get(element.name);
+                    }
                 });
-                if (preview) preview.src = originalImage;
+                if (preview && originalImage) preview.src = originalImage;
                 if (imageInput) imageInput.value = '';
                 if (previewUrl) {
                     URL.revokeObjectURL(previewUrl);
                     previewUrl = null;
                 }
+                dietaryEditor.reset();
+                allergyEditor.reset();
                 setEditMode(false);
             });
+
             imageInput?.addEventListener('change', event => {
                 const file = event.target.files?.[0];
                 if (previewUrl) URL.revokeObjectURL(previewUrl);
                 previewUrl = file ? URL.createObjectURL(file) : null;
                 if (preview && previewUrl) preview.src = previewUrl;
             });
+
             form?.addEventListener('submit', event => {
                 const jqueryForm = typeof window.jQuery === 'function' ? window.jQuery(form) : null;
                 const isValid = jqueryForm && typeof jqueryForm.valid === 'function'
@@ -166,7 +497,9 @@
                         saveButton.disabled = false;
                         saveButton.textContent = 'Save Changes';
                     }
-                    if (!isValid && (!jqueryForm || typeof jqueryForm.valid !== 'function')) form.reportValidity();
+                    if (!isValid && (!jqueryForm || typeof jqueryForm.valid !== 'function')) {
+                        form.reportValidity();
+                    }
                     return;
                 }
 
@@ -176,7 +509,7 @@
                 }
             });
 
-            setEditMode(@(Model.IsEditMode.ToString().ToLowerInvariant()));
+            setEditMode(isEditing);
         })();
     </script>
 }

@@ -23,6 +23,7 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
             .WithMany(u => u.Notifications)
             .HasForeignKey(n => n.UserId)
             .OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(n => new { n.UserId, n.IsRead, n.CreatedAt });
     }
 }
 

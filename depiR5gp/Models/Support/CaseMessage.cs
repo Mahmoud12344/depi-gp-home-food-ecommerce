@@ -10,6 +10,7 @@ public class CaseMessage
     public string AuthorRole { get; set; } = string.Empty;
     public string Text { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public bool IsInternalNote { get; set; } = false;
 
     // Navigation Properties
     public virtual SupportCase SupportCase { get; set; } = null!;

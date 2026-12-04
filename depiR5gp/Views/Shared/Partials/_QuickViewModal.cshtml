@@ -94,12 +94,16 @@
                     <!-- Stars -->
                     <div class="flex items-center gap-2 text-xs text-[var(--color-text-muted)] mb-4">
                         <div class="flex items-center text-[var(--color-star)]">
-                            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><use href="#star"></use></svg>
-                            <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><use href="#star"></use></svg>
+                            <template x-for="i in 5" :key="i">
+                                <svg class="w-3.5 h-3.5"
+                                     :class="i <= Math.round(Number(dish.rating || 0)) ? 'fill-current text-[var(--color-star)]' : 'text-[var(--color-border)] fill-none'"
+                                     stroke="currentColor"
+                                     viewBox="0 0 24 24">
+                                    <use href="#star"></use>
+                                </svg>
+                            </template>
                         </div>
+                        <span x-show="Number(dish.rating || 0) > 0" class="font-semibold text-[var(--color-text)]" x-text="Number(dish.rating).toFixed(1)"></span>
                         <span>(<span x-text="dish.reviewCount ?? 0">0</span> <span>verified reviews</span>)</span>
                     </div>
 

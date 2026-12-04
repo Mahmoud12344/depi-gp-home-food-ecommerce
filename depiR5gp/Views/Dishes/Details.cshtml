@@ -8,7 +8,7 @@
         ? Model.GalleryImages
         : new List<string> { string.IsNullOrWhiteSpace(Model.Dish.ImageUrl) ? "/icons/chibi-chef.png" : Model.Dish.ImageUrl };
     var galleryJson = JsonSerializer.Serialize(gallery);
-    var kitchenName = Model.Dish.ChefProfile?.KitchenName ?? "HomeChef Kitchen";
+    var kitchenName = Model.Dish.ChefProfile?.KitchenName ?? "SofraDayma Kitchen";
     var chefAddress = Model.Dish.ChefProfile?.Address ?? "Direct kitchen pickup";
     var areaName = !string.IsNullOrWhiteSpace(Model.Dish.ChefProfile?.Area)
         ? PickupAreas.NameOf(Model.Dish.ChefProfile.Area)
@@ -441,7 +441,7 @@
                 </button>
                 <div x-show="activeAccordion === 'pickup'" x-cloak class="p-5 pt-0 text-[13px] text-[var(--color-text-muted)] leading-relaxed bg-[var(--color-card-bg)] space-y-2">
                     <p>Direct counter pickup from <strong>@kitchenName</strong> (@chefAddress). You will receive updates as soon as your meal is packed hot.</p>
-                    <p class="font-semibold text-[var(--color-primary)]">Verified hygiene certificate on file with HomeChef administration.</p>
+                    <p class="font-semibold text-[var(--color-primary)]">Verified hygiene certificate on file with SofraDayma administration.</p>
                 </div>
             </div>
 

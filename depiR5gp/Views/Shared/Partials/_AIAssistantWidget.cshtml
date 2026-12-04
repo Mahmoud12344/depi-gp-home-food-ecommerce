@@ -1,14 +1,220 @@
 <!-- Views/Shared/Partials/_AIAssistantWidget.cshtml -->
-<!-- Source: home_chef/src/components/common/AIAssistantWidget.tsx -->
-<!-- TODO(backend): Integrate with AI recommendation service / LLM endpoint -->
+<div x-data="{
+        isOpen: false,
+        loaded: false,
+        loading: false,
+        inputValue: '',
+        conversationId: null,
+        messages: [],
+        featuredDishes: [],
+        availableModels: [
+            { id: '', label: 'Auto' },
+            { id: 'gemini-3.5-flash-lite', label: 'Gemini 3.5 Flash-Lite' },
+            { id: 'gemini-3.6-flash', label: 'Gemini 3.6 Flash' },
+            { id: 'gemini-3.8-flash', label: 'Gemini 3.8 Flash' }
+        ],
+        selectedModel: localStorage.getItem('homechef_ai_model') || '',
+        liveStatus: '',
+        errorMsg: '',
+        setModel(val) {
+            this.selectedModel = val || '';
+            localStorage.setItem('homechef_ai_model', this.selectedModel);
+        },
+        async startNewChat() {
+            this.errorMsg = '';
+            this.messages = [];
+            try {
+                const token = document.querySelector('#__AjaxGlobalAntiForgeryForm input[name=__RequestVerificationToken]')?.value || '';
+                const res = await fetch('/AIAssistant/NewChat', {
+                    method: 'POST',
+                    headers: { 'RequestVerificationToken': token }
+                });
+                if (res.ok) {
+                    const data = await res.json();
+                    this.conversationId = data.conversationId ?? null;
+                } else {
+                    this.conversationId = null;
+                }
+            } catch (e) {
+                this.conversationId = null;
+            }
+        },
+        async openWidget() {
+            this.isOpen = !this.isOpen;
+            if (this.isOpen && !this.loaded) {
+                this.loaded = true;
+                try {
+                    const res = await fetch('/AIAssistant/History');
+                    if (res.ok) {
+                        const data = await res.json();
+                        this.featuredDishes = (data.featuredDishes || []).slice(0, 2);
+                        if (Array.isArray(data.availableModels) && data.availableModels.length > 0) {
+                            this.availableModels = data.availableModels;
+                        }
+                    }
+                } catch (e) {}
+                this.scrollBottom();
+            }
+        },
+        scrollBottom() {
+            this.$nextTick(() => {
+                const el = this.$refs.widgetBody;
+                if (el) el.scrollTop = el.scrollHeight;
+            });
+        },
+        async sendPrompt() {
+            const prompt = this.inputValue.trim();
+            if (!prompt || this.loading) return;
+            this.errorMsg = '';
+            this.liveStatus = 'Finding dishes…';
+            this.inputValue = '';
+            this.messages.push({ role: 'user', content: prompt });
+            this.loading = true;
+            this.scrollBottom();
 
-<div x-data="{ isOpen: false }">
+            const assistantMsg = {
+                role: 'assistant',
+                content: '',
+                dishes: [],
+                modelUsed: null,
+                usedFallback: false,
+                streaming: true
+            };
+            let pushed = false;
+
+            try {
+                const token = document.querySelector('#__AjaxGlobalAntiForgeryForm input[name=__RequestVerificationToken]')?.value || '';
+                const res = await fetch('/AIAssistant/AskStream', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'RequestVerificationToken': token
+                    },
+                    body: JSON.stringify({
+                        prompt,
+                        conversationId: this.conversationId,
+                        thinkEnabled: false,
+                        model: this.selectedModel || null,
+                        forceNewConversation: this.conversationId === null
+                    })
+                });
+
+                if (!res.ok) {
+                    let errText = 'Could not get a response right now.';
+                    try {
+                        const errData = await res.json();
+                        if (errData && errData.errorMessage) errText = errData.errorMessage;
+                    } catch {}
+                    this.errorMsg = errText;
+                    return;
+                }
+
+                const reader = res.body.getReader();
+                const decoder = new TextDecoder();
+                let buffer = '';
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    buffer += decoder.decode(value, { stream: true });
+                    const blocks = buffer.split('\n\n');
+                    buffer = blocks.pop() || '';
+
+                    for (const block of blocks) {
+                        const dataLine = block.split('\n').find(l => l.startsWith('data:'));
+                        if (!dataLine) continue;
+                        let ev;
+                        try { ev = JSON.parse(dataLine.slice(5).trim()); } catch { continue; }
+
+                        if (ev.type === 'step' && ev.text) {
+                            this.liveStatus = ev.text;
+                        } else if (ev.type === 'token' && ev.text) {
+                            if (!pushed) {
+                                this.messages.push(assistantMsg);
+                                pushed = true;
+                            }
+                            assistantMsg.content += ev.text;
+                            this.scrollBottom();
+                        } else if (ev.type === 'error') {
+                            this.errorMsg = ev.errorMessage || 'Could not get a response right now.';
+                        } else if (ev.type === 'done' && ev.payload) {
+                            const data = ev.payload;
+                            this.conversationId = data.conversationId ?? this.conversationId;
+                            if (!pushed) {
+                                this.messages.push(assistantMsg);
+                                pushed = true;
+                            }
+                            assistantMsg.content = data.reply || assistantMsg.content;
+                            assistantMsg.dishes = (data.recommendedDishes || []).slice(0, 3);
+                            assistantMsg.modelUsed = data.modelUsed || null;
+                            assistantMsg.usedFallback = Boolean(data.usedFallback);
+                            assistantMsg.streaming = false;
+                            this.scrollBottom();
+                        }
+                    }
+                }
+            } catch (e) {
+                this.errorMsg = 'Connection error. Please try again.';
+            } finally {
+                assistantMsg.streaming = false;
+                this.liveStatus = '';
+                this.loading = false;
+            }
+        },
+        renderMd(raw) {
+            const fmt = (t) => t
+                .replace(/\[([^\]]+)\]\((\/(?:Dishes|Chefs)\/Details\/\d+|\/Orders\/Track\/\d+|\/Account\/Login)\)/g,
+                    '<a href=&quot;$2&quot; class=&quot;font-semibold text-[var(--color-primary)] underline&quot;>$1</a>')
+                .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+                .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
+
+            const escaped = String(raw || '')
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+            const lines = escaped.split(/\r?\n/);
+            let html = '';
+            let listType = null;
+            const closeList = () => {
+                if (listType) {
+                    html += listType === 'ul' ? '</ul>' : '</ol>';
+                    listType = null;
+                }
+            };
+
+            for (const rawLine of lines) {
+                const line = rawLine.trim();
+                if (!line) { closeList(); continue; }
+
+                const h = line.match(/^#{1,4}\s+(.+)$/);
+                if (h) { closeList(); html += '<div class=&quot;font-bold pt-0.5&quot;>' + fmt(h[1]) + '</div>'; continue; }
+
+                const ul = line.match(/^(?:[-*•])\s+(.+)$/);
+                if (ul) {
+                    if (listType !== 'ul') { closeList(); html += '<ul class=&quot;list-disc ps-4 space-y-0.5&quot;>'; listType = 'ul'; }
+                    html += '<li>' + fmt(ul[1]) + '</li>';
+                    continue;
+                }
+
+                const ol = line.match(/^\d+\.\s+(.+)$/);
+                if (ol) {
+                    if (listType !== 'ol') { closeList(); html += '<ol class=&quot;list-decimal ps-4 space-y-0.5&quot;>'; listType = 'ol'; }
+                    html += '<li>' + fmt(ol[1]) + '</li>';
+                    continue;
+                }
+
+                closeList();
+                html += '<p>' + fmt(line) + '</p>';
+            }
+            closeList();
+            return html;
+        }
+    }">
     <!-- Floating Trigger Button -->
-    <div class="fixed bottom-14 end-4 sm:bottom-16 sm:end-6 z-40">
+    <div class="fixed bottom-6 end-5 sm:bottom-8 sm:end-6 z-40">
         <button type="button"
-                @@click="isOpen = !isOpen"
-                class="flex items-center gap-2 bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold uppercase tracking-wider px-4 py-3 rounded-full shadow-xl shadow-[var(--color-primary)]/30 border border-white/20 cursor-pointer transition-transform hover:scale-105 active:scale-95">
-            <svg class="w-4 h-4 text-amber-300 animate-spin" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                @@click="openWidget()"
+                class="flex items-center gap-2 bg-[#B84A24] hover:bg-[#9A3B1B] text-white text-sm font-semibold px-5 py-2.5 rounded-full shadow-lg border border-white/15 cursor-pointer transition-all hover:scale-[1.02] active:scale-95">
+            <svg class="w-4 h-4 text-amber-200 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <use href="#sparkles"></use>
             </svg>
             <span class="hidden sm:inline">Foodie AI Assistant</span>
@@ -36,18 +242,24 @@
                     </svg>
                 </div>
                 <div>
-                    <h3 class="font-bold text-xs uppercase tracking-wide">
-                        HomeChef AI Assistant
-                    </h3>
-                    <p class="text-[10px] opacity-80">
-                        Recommends available home kitchen dishes
-                    </p>
+                    <h3 class="font-bold text-xs uppercase tracking-wide">SofraDayma AI Assistant</h3>
+                    <p class="text-[10px] opacity-80">Powered by Gemini · Live kitchen dishes</p>
                 </div>
             </div>
             <div class="flex items-center gap-1">
+                <button type="button"
+                        x-show="messages.length > 0"
+                        @@click="startNewChat()"
+                        title="Start a new chat"
+                        class="p-1.5 hover:bg-white/20 rounded-full transition-colors cursor-pointer text-white"
+                        aria-label="New chat">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <use href="#rotate-ccw"></use>
+                    </svg>
+                </button>
                 <a href="/AIAssistant"
-                   title="Maximize to full AI Assistant page"
-                   class="p-1 hover:bg-white/20 rounded-full transition-colors cursor-pointer text-white"
+                   title="Open full AI Assistant page"
+                   class="p-1.5 hover:bg-white/20 rounded-full transition-colors cursor-pointer text-white"
                    aria-label="Maximize">
                     <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <use href="#maximize-2"></use>
@@ -55,7 +267,7 @@
                 </a>
                 <button type="button"
                         @@click="isOpen = false"
-                        class="p-1 hover:bg-white/20 rounded-full transition-colors cursor-pointer text-white"
+                        class="p-1.5 hover:bg-white/20 rounded-full transition-colors cursor-pointer text-white"
                         aria-label="Close">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <use href="#x"></use>
@@ -65,71 +277,120 @@
         </div>
 
         <!-- Messages Body -->
-        <!-- TODO(backend): Stream conversational AI suggestions or connect to /AIAssistant/Ask; bind grounded dishes payload -->
-        <div class="flex-1 p-4 overflow-y-auto space-y-4 text-xs">
-            <!-- BEGIN SAMPLE -->
-            <div class="me-auto max-w-[90%] space-y-2">
-                <div class="bg-[var(--color-surface-subtle)] text-[var(--color-text)] p-3.5 rounded-2xl leading-relaxed">
-                    <p>Welcome to HomeChef! Tell me what you feel like eating today (e.g., "something spicy with meat", "traditional dessert", or "fresh bread") and I will recommend real home kitchen specials!</p>
+        <div x-ref="widgetBody" class="flex-1 p-4 overflow-y-auto space-y-3.5 text-xs">
+            <!-- Initial Welcome + Real Featured Dishes -->
+            <template x-if="messages.length === 0">
+                <div class="space-y-3">
+                    <div class="bg-[var(--color-surface-subtle)] text-[var(--color-text)] p-3.5 rounded-2xl leading-relaxed">
+                        Welcome to SofraDayma! Tell me what you feel like eating (e.g., "dinner under 200 EGP" or "warm dessert") and I'll recommend real dishes available right now.
+                    </div>
+                    <template x-for="dish in featuredDishes" :key="dish.id">
+                        <a :href="'/Dishes/Details/' + dish.id"
+                           class="flex items-center gap-3 p-2.5 rounded-xl border border-[var(--color-border)] bg-white dark:bg-neutral-800 hover:border-[var(--color-primary)] transition-all shadow-xs">
+                            <template x-if="dish.imageUrl">
+                                <img :src="dish.imageUrl" :alt="dish.name" class="w-11 h-11 rounded-lg object-cover shrink-0" />
+                            </template>
+                            <div class="flex-1 min-w-0">
+                                <h4 class="font-bold text-xs text-[var(--color-text)] truncate" x-text="dish.name"></h4>
+                                <p class="text-[11px] text-[var(--color-primary)] font-semibold truncate"
+                                   x-text="Number(dish.price).toFixed(0) + ' EGP · ' + dish.kitchenName"></p>
+                            </div>
+                            <svg class="w-3.5 h-3.5 text-neutral-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-right"></use></svg>
+                        </a>
+                    </template>
                 </div>
+            </template>
 
-                <!-- Recommended Dishes cards -->
-                <div class="space-y-2 pt-1">
-                    <a href="/Dishes/Details/1"
-                       class="flex items-center gap-3 p-2.5 rounded-xl border border-[var(--color-border)] bg-white dark:bg-neutral-800 hover:border-[var(--color-primary)] cursor-pointer transition-all shadow-xs">
-                        <img src="https://images.unsplash.com/photo-1547928576-a4a33237cbc3?w=600&auto=format&fit=crop&q=80"
-                             alt="Baladi Duck Molokhia with Vermicelli Rice"
-                             class="w-12 h-12 rounded-lg object-cover shrink-0" />
-                        <div class="flex-1 min-w-0">
-                            <h4 class="font-bold uppercase text-[11px] text-[var(--color-text)] truncate">
-                                Baladi Duck Molokhia with Vermicelli Rice
-                            </h4>
-                            <p class="text-[10px] text-[var(--color-primary)] font-semibold">
-                                240.00 EGP · Amina's Heritage Kitchen
-                            </p>
-                        </div>
-                        <svg class="w-3.5 h-3.5 text-neutral-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <use href="#arrow-right"></use>
-                        </svg>
-                    </a>
+            <!-- Live Conversation Turns -->
+            <template x-for="(msg, idx) in messages" :key="idx">
+                <div :class="msg.role === 'user' ? 'flex justify-end' : 'space-y-2'">
+                    <div :class="msg.role === 'user'
+                            ? 'bg-[var(--color-primary)] text-white px-3.5 py-2.5 rounded-2xl rounded-br-sm max-w-[85%]'
+                            : 'bg-[var(--color-surface-subtle)] text-[var(--color-text)] px-3.5 py-2.5 rounded-2xl rounded-bl-sm max-w-[92%] leading-relaxed'">
+                        <template x-if="msg.role === 'user'">
+                            <span x-text="msg.content"></span>
+                        </template>
+                        <template x-if="msg.role !== 'user'">
+                            <div class="space-y-1.5">
+                                <template x-if="msg.usedFallback">
+                                    <div class="px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-[10px] font-medium text-amber-800 dark:text-amber-200">
+                                        Direct live menu results — AI busy (quota not charged)
+                                    </div>
+                                </template>
+                                <div class="space-y-1" x-html="renderMd(msg.content)"></div>
+                                <template x-if="msg.modelUsed">
+                                    <div class="pt-1 border-t border-[var(--color-border-light)] flex justify-end">
+                                        <span class="inline-flex items-center gap-1 text-[9px] font-semibold text-[var(--color-text-muted)]">
+                                            <svg class="w-2.5 h-2.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
+                                            <span x-text="msg.modelUsed"></span>
+                                        </span>
+                                    </div>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
 
-                    <a href="/Dishes/Details/2"
-                       class="flex items-center gap-3 p-2.5 rounded-xl border border-[var(--color-border)] bg-white dark:bg-neutral-800 hover:border-[var(--color-primary)] cursor-pointer transition-all shadow-xs">
-                        <img src="https://images.unsplash.com/photo-1541832676-9b763b0239ab?w=600&auto=format&fit=crop&q=80"
-                             alt="Oxtail Tagine with Baby Caramelized Onions"
-                             class="w-12 h-12 rounded-lg object-cover shrink-0" />
-                        <div class="flex-1 min-w-0">
-                            <h4 class="font-bold uppercase text-[11px] text-[var(--color-text)] truncate">
-                                Oxtail Tagine with Baby Caramelized Onions
-                            </h4>
-                            <p class="text-[10px] text-[var(--color-primary)] font-semibold">
-                                310.00 EGP · Om Nabil Casseroles
-                            </p>
+                    <template x-if="msg.dishes && msg.dishes.length > 0">
+                        <div class="space-y-1.5 pt-0.5">
+                            <template x-for="d in msg.dishes" :key="d.id">
+                                <a :href="'/Dishes/Details/' + d.id"
+                                   class="flex items-center gap-2.5 p-2 rounded-xl border border-[var(--color-border)] bg-white dark:bg-neutral-800 hover:border-[var(--color-primary)] transition-colors">
+                                    <template x-if="d.imageUrl">
+                                        <img :src="d.imageUrl" :alt="d.name" class="w-10 h-10 rounded-lg object-cover shrink-0" />
+                                    </template>
+                                    <div class="flex-1 min-w-0">
+                                        <p class="font-bold text-[11px] text-[var(--color-text)] truncate" x-text="d.name"></p>
+                                        <p class="text-[10px] text-[var(--color-primary)] font-semibold truncate"
+                                           x-text="Number(d.price).toFixed(0) + ' EGP · ' + d.kitchenName"></p>
+                                    </div>
+                                    <svg class="w-3.5 h-3.5 text-neutral-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-right"></use></svg>
+                                </a>
+                            </template>
                         </div>
-                        <svg class="w-3.5 h-3.5 text-neutral-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <use href="#arrow-right"></use>
-                        </svg>
-                    </a>
+                    </template>
                 </div>
+            </template>
+
+            <div x-show="loading && (!messages.length || !messages[messages.length - 1].streaming || !messages[messages.length - 1].content)" x-cloak class="text-[var(--color-primary)] font-semibold flex items-center gap-1.5">
+                <svg class="w-3.5 h-3.5 animate-spin shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
+                <span class="truncate" x-text="liveStatus || 'Finding dishes…'"></span>
             </div>
-            <!-- END SAMPLE -->
+
+            <div x-show="errorMsg" x-cloak class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300 font-medium" x-text="errorMsg"></div>
         </div>
 
         <!-- Input Bar -->
-        <!-- TODO(backend): POST prompt to /AIAssistant/Ask -->
-        <form method="post" action="/AIAssistant/Ask" class="p-3 border-t border-[var(--color-border)] flex items-center gap-2 bg-[var(--color-card-bg)]">
-            @Html.AntiForgeryToken()
-            <input type="text"
-                   name="prompt"
-                   placeholder="e.g. Something spicy with rice..."
-                   required
-                   class="flex-1 text-xs p-2.5 bg-white dark:bg-neutral-900 text-[var(--color-text)] placeholder:text-neutral-500 dark:placeholder:text-neutral-400 border border-[var(--color-border)] rounded-full focus:border-[var(--color-primary)] focus:outline-hidden font-medium" />
-            <button type="submit"
-                    class="w-8 h-8 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white flex items-center justify-center transition-colors cursor-pointer shrink-0">
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <use href="#send"></use>
-                </svg>
-            </button>
+        <form @@submit.prevent="sendPrompt()" class="p-3 border-t border-[var(--color-border)] space-y-2 bg-[var(--color-card-bg)]">
+            <div class="flex items-center justify-between gap-2 px-1">
+                <label class="text-[10px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)] flex items-center gap-1">
+                    <svg class="w-3 h-3 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
+                    <span>Model</span>
+                </label>
+                <select :value="selectedModel"
+                        @@change="setModel($event.target.value)"
+                        :disabled="loading"
+                        aria-label="Select AI Model"
+                        class="text-[11px] font-semibold bg-[var(--color-surface-subtle)] text-[var(--color-text)] border border-[var(--color-border)] rounded-full px-2.5 py-0.5 focus:outline-hidden focus:border-[var(--color-primary)] cursor-pointer disabled:opacity-60">
+                    <template x-for="m in availableModels" :key="m.id">
+                        <option :value="m.id" x-text="m.label" :selected="selectedModel === m.id"></option>
+                    </template>
+                </select>
+            </div>
+            <div class="flex items-center gap-2">
+                <input type="text"
+                       x-model="inputValue"
+                       :disabled="loading"
+                       placeholder="e.g. Something spicy under 200 EGP..."
+                       required
+                       class="flex-1 text-xs p-2.5 bg-white dark:bg-neutral-900 text-[var(--color-text)] placeholder:text-neutral-500 border border-[var(--color-border)] rounded-full focus:border-[var(--color-primary)] focus:outline-hidden font-medium" />
+                <button type="submit"
+                        :disabled="loading || !inputValue.trim()"
+                        class="w-8 h-8 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white flex items-center justify-center transition-colors cursor-pointer shrink-0 disabled:opacity-50">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <use href="#send"></use>
+                    </svg>
+                </button>
+            </div>
         </form>
     </div>
 </div>

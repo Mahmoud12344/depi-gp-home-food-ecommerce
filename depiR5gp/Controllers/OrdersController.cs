@@ -17,7 +17,8 @@ public class OrdersController(
     UserManager<AppUser> userManager,
     IStripePaymentService stripePaymentService,
     IUserManagementService userManagementService,
-    ILoyaltyPointsService loyaltyPointsService) : Controller
+    ILoyaltyPointsService loyaltyPointsService,
+    INotificationService notificationService) : Controller
 {
     public async Task<IActionResult> Confirmation(int id, string? session_id = null)
     {
@@ -106,6 +107,20 @@ public class OrdersController(
 
         await context.SaveChangesAsync();
         await loyaltyPointsService.AwardOrderEarnedPointsAsync(order.Id);
+
+        if (order.ChefProfile is not null)
+        {
+            await notificationService.NotifyAsync(
+                order.ChefProfile.UserId,
+                "Order",
+                $"New paid order #{order.Reference} ({order.Total:0.00} EGP) received!",
+                "/ChefDashboard/Orders");
+        }
+        await notificationService.NotifyAsync(
+            order.UserId,
+            "Order",
+            $"Payment confirmed for order #{order.Reference} ({order.Total:0.00} EGP)!",
+            $"/Orders/Track/{order.Id}");
     }
 
     [HttpPost]
@@ -116,6 +131,7 @@ public class OrdersController(
         if (user is null) return Challenge();
 
         Order? order = await context.Orders
+            .Include(o => o.ChefProfile)
             .Include(o => o.Payment)
             .Include(o => o.RefundRequests)
             .SingleOrDefaultAsync(o => o.Id == orderId && o.UserId == user.Id);
@@ -173,6 +189,24 @@ public class OrdersController(
         }
 
         await context.SaveChangesAsync();
+
+        if (order.ChefProfile is not null)
+        {
+            await notificationService.NotifyAsync(
+                order.ChefProfile.UserId,
+                "Order",
+                $"Order #{order.Reference} was cancelled by the customer ({trimmedReason}).",
+                "/ChefDashboard/Orders");
+        }
+        if (string.Equals(order.PaymentMethod, "Card", StringComparison.OrdinalIgnoreCase)
+            && string.Equals(order.PaymentStatus, "RefundQueued", StringComparison.OrdinalIgnoreCase))
+        {
+            await notificationService.NotifyAdminsAsync(
+                "Refund",
+                $"Refund queued for cancelled order #{order.Reference} ({order.Total:0.00} EGP).",
+                "/Admin/Refunds");
+        }
+
         TempData["SuccessMessage"] = $"Order #{order.Reference} has been cancelled.";
         return RedirectToAction(nameof(Track), new { id = orderId });
     }
@@ -185,6 +219,7 @@ public class OrdersController(
         if (user is null) return Challenge();
 
         Order? order = await context.Orders
+            .Include(o => o.ChefProfile)
             .Include(o => o.Payment)
             .SingleOrDefaultAsync(o => o.Id == orderId && o.UserId == user.Id);
 
@@ -207,6 +242,14 @@ public class OrdersController(
         }
 
         await context.SaveChangesAsync();
+        if (order.ChefProfile is not null)
+        {
+            await notificationService.NotifyAsync(
+                order.ChefProfile.UserId,
+                "Order",
+                $"Customer confirmed pickup for order #{order.Reference}.",
+                "/ChefDashboard/Orders");
+        }
         if (string.Equals(order.PaymentMethod, "Cash", StringComparison.OrdinalIgnoreCase))
         {
             await loyaltyPointsService.AwardOrderEarnedPointsAsync(order.Id);
