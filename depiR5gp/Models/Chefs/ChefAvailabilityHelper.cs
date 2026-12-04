@@ -4,6 +4,17 @@ namespace depiR5gp.Models.Chefs;
 
 public sealed record PickupSlotDescriptor(string Value, string Label, string DayGroup);
 
+public sealed record PickupDayDescriptor(
+    string DateKey,
+    string WeekdayShort,
+    string WeekdayFull,
+    string DayNumber,
+    string MonthShort,
+    string RelativeLabel,
+    string BusinessHoursLabel,
+    bool IsOpenDay,
+    List<PickupSlotDescriptor> Slots);
+
 public static class ChefAvailabilityHelper
 {
     public const int DefaultMaxPreOrderDays = 14;
@@ -116,14 +127,35 @@ public static class ChefAvailabilityHelper
                 "Immediate"));
         }
 
-        var workingHours = chef.WorkingHours;
-        if (workingHours is null || workingHours.Count == 0)
+        var calendarDays = BuildPickupCalendarDays(chef, localNow, maxDaysAhead);
+        foreach (var day in calendarDays)
         {
-            return options;
+            options.AddRange(day.Slots);
+        }
+
+        return options;
+    }
+
+    public static List<PickupDayDescriptor> BuildPickupCalendarDays(
+        ChefProfile chef,
+        DateTime? localNow = null,
+        int maxDaysAhead = DefaultMaxPreOrderDays)
+    {
+        var daysList = new List<PickupDayDescriptor>();
+        if (chef.Status != "Approved" || chef.ManualAvailabilityOverride == false)
+        {
+            return daysList;
+        }
+
+        var effectiveHours = ResolveEffectiveWorkingHours(chef);
+        if (effectiveHours.Count == 0)
+        {
+            return daysList;
         }
 
         var now = localNow ?? GetCairoNow();
-        var hoursByDay = workingHours
+        var inv = CultureInfo.InvariantCulture;
+        var hoursByDay = effectiveHours
             .GroupBy(w => w.DayOfWeek)
             .ToDictionary(g => g.Key, g => g.First());
 
@@ -132,37 +164,88 @@ public static class ChefAvailabilityHelper
         {
             var date = now.Date.AddDays(dayOffset);
             byte dow = (byte)date.DayOfWeek;
-            if (!hoursByDay.TryGetValue(dow, out var schedule)) continue;
-
-            var slotStart = date.Add(schedule.OpenTime.ToTimeSpan());
-            var closeAt = date.Add(schedule.CloseTime.ToTimeSpan());
-            if (schedule.CloseTime < schedule.OpenTime)
-            {
-                closeAt = closeAt.AddDays(1);
-            }
+            var daySlots = new List<PickupSlotDescriptor>();
+            string businessHoursLabel = "Closed";
 
             string dayGroup = dayOffset switch
             {
-                0 => $"Today · {date.ToString("ddd, MMM d", CultureInfo.InvariantCulture)}",
-                1 => $"Tomorrow · {date.ToString("ddd, MMM d", CultureInfo.InvariantCulture)}",
-                _ => date.ToString("ddd, MMM d", CultureInfo.InvariantCulture)
+                0 => $"Today · {date.ToString("ddd, MMM d", inv)}",
+                1 => $"Tomorrow · {date.ToString("ddd, MMM d", inv)}",
+                _ => date.ToString("ddd, MMM d", inv)
             };
 
-            while (slotStart.AddMinutes(30) <= closeAt)
+            string relativeLabel = dayOffset switch
             {
-                if (slotStart > now.AddMinutes(45))
+                0 => "Today",
+                1 => "Tomorrow",
+                _ => date.ToString("dddd", inv)
+            };
+
+            if (hoursByDay.TryGetValue(dow, out var schedule))
+            {
+                var slotStart = date.Add(schedule.OpenTime.ToTimeSpan());
+                var closeAt = date.Add(schedule.CloseTime.ToTimeSpan());
+                if (schedule.CloseTime < schedule.OpenTime)
                 {
-                    var slotEnd = slotStart.AddMinutes(30);
-                    string val = $"{slotStart:yyyy-MM-dd HH:mm} - {slotEnd:HH:mm}";
-                    string label = $"{slotStart.ToString("h:mm tt", CultureInfo.InvariantCulture)} – {slotEnd.ToString("h:mm tt", CultureInfo.InvariantCulture)} ({date.ToString("ddd, MMM d", CultureInfo.InvariantCulture)})";
-                    options.Add(new PickupSlotDescriptor(val, label, dayGroup));
+                    closeAt = closeAt.AddDays(1);
                 }
 
-                slotStart = slotStart.AddMinutes(30);
+                businessHoursLabel = $"{slotStart.ToString("h:mm tt", inv)} – {closeAt.ToString("h:mm tt", inv)}";
+
+                while (slotStart.AddMinutes(30) <= closeAt)
+                {
+                    if (slotStart > now.AddMinutes(45))
+                    {
+                        var slotEnd = slotStart.AddMinutes(30);
+                        string val = $"{slotStart:yyyy-MM-dd HH:mm} - {slotEnd:HH:mm}";
+                        string label = $"{slotStart.ToString("h:mm tt", inv)} – {slotEnd.ToString("h:mm tt", inv)} ({date.ToString("ddd, MMM d", inv)})";
+                        daySlots.Add(new PickupSlotDescriptor(val, label, dayGroup));
+                    }
+
+                    slotStart = slotStart.AddMinutes(30);
+                }
             }
+
+            daysList.Add(new PickupDayDescriptor(
+                DateKey: date.ToString("yyyy-MM-dd", inv),
+                WeekdayShort: date.ToString("ddd", inv),
+                WeekdayFull: date.ToString("dddd", inv),
+                DayNumber: date.Day.ToString(inv),
+                MonthShort: date.ToString("MMM", inv),
+                RelativeLabel: relativeLabel,
+                BusinessHoursLabel: businessHoursLabel,
+                IsOpenDay: daySlots.Count > 0,
+                Slots: daySlots));
         }
 
-        return options;
+        return daysList;
+    }
+
+    private static ICollection<ChefWorkingHours> ResolveEffectiveWorkingHours(ChefProfile chef)
+    {
+        if (chef.WorkingHours is { Count: > 0 })
+        {
+            return chef.WorkingHours;
+        }
+
+        // Only synthesize fallback business hours when the kitchen is manually opened without saved hours
+        if (chef.ManualAvailabilityOverride == true)
+        {
+            var fallback = new List<ChefWorkingHours>(7);
+            for (byte dow = 0; dow <= 6; dow++)
+            {
+                fallback.Add(new ChefWorkingHours
+                {
+                    ChefProfileId = chef.Id,
+                    DayOfWeek = dow,
+                    OpenTime = new TimeOnly(10, 0),
+                    CloseTime = new TimeOnly(22, 0)
+                });
+            }
+            return fallback;
+        }
+
+        return [];
     }
 
     public static string? GetNextAvailableSlotLabel(
