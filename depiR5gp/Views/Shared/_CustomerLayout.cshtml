@@ -23,7 +23,7 @@
         : (currentUser?.Email ?? string.Empty);
 
     var avatarPath = string.IsNullOrWhiteSpace(currentUser?.ProfileImagePath)
-        ? "/icons/chibi-chef.png"
+        ? "/images/defaults/default-user-avatar.png"
         : currentUser.ProfileImagePath;
 
     int pointsBalance = currentUser?.PointsBalance ?? 0;

@@ -107,7 +107,7 @@
                     var tabId = $"chef-{chef.Id}";
                     var avatarUrl = !string.IsNullOrWhiteSpace(chef.PhotoUrl)
                         ? chef.PhotoUrl
-                        : $"https://ui-avatars.com/api/?name={Uri.EscapeDataString(chef.KitchenName)}&background=7d4630&color=fff&size=512";
+                        : "/images/defaults/default-user-avatar.png";
 
                     <div x-show="activeChef === '@tabId'"
                          @(i > 0 ? "x-cloak" : "")

@@ -41,22 +41,26 @@ public class DemoUsersSeeder : ISeeder
             new("admin", "Admin", "User", AppRoles.Admin, UserStatus.Active, 0, "Platform HQ, Cairo", "01000000001", null, null, null),
             new("support", "Support", "Specialist", AppRoles.Support, UserStatus.Active, 0, "Platform Operations, Giza", "01000000002", null, null, null),
 
-            // Chefs - Diverse statuses and profiles
-            new("chef.hassan", "Hassan", "Mostafa", AppRoles.Chef, UserStatus.Active, 50,
-                "14 El-Bahr St, Dokki, Giza", "01011110001",
-                "Hassan's Traditional Grill", "Authentic Egyptian grilled meats, kofta, and homestyle tajines.", null),
-
-            new("chef.layla", "Layla", "Mahmoud", AppRoles.Chef, UserStatus.Active, 120,
-                "28 Cleopatra St, Heliopolis, Cairo", "01011110002",
-                "Layla's Artisanal Patisserie", "Freshly baked French-Egyptian pastries, kunafa rolls, and cakes.", null),
+            // Chefs - 5 Active Approved chefs across 5 Cairo & Giza neighborhoods
+            new("chef.amina.heritage", "Amina", "Mansour", AppRoles.Chef, UserStatus.Active, 90,
+                "14 Road 9, Maadi, Cairo", "01011110012",
+                "Amina's Heritage Kitchen", "Third-generation Egyptian home cook specializing in slow-simmered clay tagines, baladi poultry, and traditional family feasts made with farm-fresh ghee.", null),
 
             new("chef.tarek", "Tarek", "Salem", AppRoles.Chef, UserStatus.Active, 30,
-                "5 Corniche El-Nil, Maadi, Cairo", "01011110003",
-                "Tarek's Alexandria Seafood", "Fresh Mediterranean fish, sayadeya rice, and spiced seafood platters.", null),
+                "28 Mosadak St, Dokki, Giza", "01011110003",
+                "Tarek's Alexandria Seafood", "Coastal Egyptian seafood prepared daily using fresh morning catches, fragrant cumin marinades, and bubbling clay casseroles.", null),
+
+            new("chef.layla", "Layla", "Mahmoud", AppRoles.Chef, UserStatus.Active, 120,
+                "19 Hassan Sabry St, Zamalek, Cairo", "01011110002",
+                "Layla's Artisanal Patisserie", "Pastry chef blending classic Egyptian oriental sweets with French artisan baking techniques — baked fresh in small batches every morning.", null),
 
             new("chef.mona", "Mona", "Ezzat", AppRoles.Chef, UserStatus.Active, 200,
-                "8 Road 9, Maadi, Cairo", "01011110004",
-                "Mona's Vegan Healthy Kitchen", "Nutritious plant-based Middle Eastern bowls and vegan koshari.", null),
+                "5th Settlement, South Academy, New Cairo", "01011110004",
+                "Mona's Green Table", "Certified nutrition enthusiast crafting wholesome Mediterranean, plant-based, and high-protein homemade meals with zero refined sugars.", null),
+
+            new("chef.hassan", "Hassan", "Mostafa", AppRoles.Chef, UserStatus.Active, 50,
+                "42 Baghdad St, Korba, Heliopolis, Cairo", "01011110001",
+                "Hassan's Charcoal & Oven", "Specializing in homemade Levantine-Egyptian grills, wood-oven pies, and hearty family platters seasoned with hand-ground spice blends.", null),
 
             new("chef.karim", "Karim", "Farouk", AppRoles.Chef, UserStatus.Suspended, 10,
                 "22 Abbasia Square, Cairo", "01011110005",
@@ -238,6 +242,16 @@ public class DemoUsersSeeder : ISeeder
         }
 
         await context.DbContext.SaveChangesAsync();
+
+        // Clear Layla's old profile photo so she uses the default avatar
+        var laylaProfiles = await context.DbContext.ChefProfiles
+            .Where(c => c.KitchenName == "Layla's Artisanal Patisserie" && c.PhotoUrl != null)
+            .ToListAsync(context.CancellationToken);
+        if (laylaProfiles.Count > 0)
+        {
+            foreach (var lp in laylaProfiles) lp.PhotoUrl = null;
+            await context.DbContext.SaveChangesAsync(context.CancellationToken);
+        }
 
         // Backfill missing Area for existing chefs so area filters work out of the box
         var chefsWithoutArea = await context.DbContext.ChefProfiles

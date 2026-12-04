@@ -4,7 +4,7 @@
     Layout = "~/Views/Shared/_CustomerLayout.cshtml";
     ViewData["Title"] = "Profile & Addresses";
     ViewData["ActiveCustomerTab"] = "profile";
-    var avatarPath = string.IsNullOrWhiteSpace(Model.ProfileImagePath) ? "/icons/chibi-chef.png" : Model.ProfileImagePath;
+    var avatarPath = string.IsNullOrWhiteSpace(Model.ProfileImagePath) ? "/images/defaults/default-user-avatar.png" : Model.ProfileImagePath;
 }
 
 <div class="max-w-[940px]">

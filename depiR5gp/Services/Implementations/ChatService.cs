@@ -325,7 +325,9 @@ public class ChatService(
             OtherUserId = viewerIsCustomer ? conversation.ChefProfile.UserId : conversation.CustomerUserId,
             Title = title,
             Subtitle = !isReadOnly && viewerIsCustomer ? FullName(conversation.ChefProfile.User) : null,
-            AvatarUrl = viewerIsCustomer ? conversation.ChefProfile.PhotoUrl : conversation.CustomerUser.ProfileImagePath,
+            AvatarUrl = viewerIsCustomer
+                ? (string.IsNullOrWhiteSpace(conversation.ChefProfile.PhotoUrl) ? "/images/defaults/default-user-avatar.png" : conversation.ChefProfile.PhotoUrl)
+                : (string.IsNullOrWhiteSpace(conversation.CustomerUser.ProfileImagePath) ? "/images/defaults/default-user-avatar.png" : conversation.CustomerUser.ProfileImagePath),
             IsReadOnly = isReadOnly,
             HasMore = messages.Count == PageSize,
             SenderNames = new Dictionary<int, string>

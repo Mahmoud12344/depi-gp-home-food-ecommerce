@@ -346,16 +346,7 @@
             <!-- Kitchen Identity -->
             <div class="flex items-center justify-between gap-2.5 px-2 pb-4">
                 <a href="/Chefs/EditProfile" class="flex items-center gap-2.5 min-w-0 group">
-                    @if (!string.IsNullOrWhiteSpace(header.PhotoUrl))
-                    {
-                        <img src="@header.PhotoUrl" alt="@header.KitchenName" class="chef-avatar-sm" />
-                    }
-                    else
-                    {
-                        <div class="chef-avatar-sm bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#user"></use></svg>
-                        </div>
-                    }
+                    <img src="@(!string.IsNullOrWhiteSpace(header.PhotoUrl) ? header.PhotoUrl : "/images/defaults/default-user-avatar.png")" alt="@header.KitchenName" class="chef-avatar-sm" />
                     <div class="min-w-0">
                         <p class="text-sm font-semibold text-[var(--color-text)] group-hover:text-[var(--color-primary)] transition-colors truncate leading-tight">@header.KitchenName</p>
                         @if (!string.IsNullOrWhiteSpace(header.AreaName))
