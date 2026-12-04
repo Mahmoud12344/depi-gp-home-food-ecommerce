@@ -1,0 +1,39 @@
+<template x-if="(msg.thinkingSteps && msg.thinkingSteps.length > 0) || (loading && index === messages.length - 1 && !msg.content)">
+    <div>
+        <button type="button"
+                @@click="msg.showThinking = !msg.showThinking"
+                :aria-expanded="Boolean(msg.showThinking)"
+                class="ai-reasoning-pill">
+            <template x-if="loading && index === messages.length - 1">
+                <span class="w-2 h-2 rounded-full bg-[var(--accent-primary)] animate-pulse shrink-0"></span>
+            </template>
+            <template x-if="!(loading && index === messages.length - 1)">
+                <svg class="w-3.5 h-3.5 shrink-0 text-[#2E7D32] dark:text-[#6EE7B7]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M20 6 9 17l-5-5"/>
+                </svg>
+            </template>
+            <span class="truncate"
+                  x-text="(loading && index === messages.length - 1)
+                      ? ((msg.thinkingSteps && msg.thinkingSteps.length > 0) ? msg.thinkingSteps[msg.thinkingSteps.length - 1] : 'Searching live kitchen menus...')
+                      : ('Searched live kitchen menus (' + msg.thinkingSteps.length + ' ' + (msg.thinkingSteps.length === 1 ? 'step' : 'steps') + (msg.elapsedSec ? ' • ' + msg.elapsedSec + 's' : '') + ')')"></span>
+            <svg class="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)] transition-transform duration-150"
+                 :class="msg.showThinking ? 'rotate-180' : ''"
+                 viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6"/>
+            </svg>
+        </button>
+
+        <div x-show="msg.showThinking && msg.thinkingSteps && msg.thinkingSteps.length > 0"
+             x-transition
+             class="ai-reasoning-panel">
+            <ol class="space-y-1.5">
+                <template x-for="(step, sIdx) in (msg.thinkingSteps || [])" :key="sIdx">
+                    <li class="flex items-start gap-2">
+                        <span class="ai-tabular text-[11px] font-semibold text-[var(--text-muted)] pt-0.5 shrink-0" x-text="(sIdx + 1) + '.'"></span>
+                        <span class="text-[12.5px] leading-relaxed text-[var(--text-subtle)]" x-text="step"></span>
+                    </li>
+                </template>
+            </ol>
+        </div>
+    </div>
+</template>

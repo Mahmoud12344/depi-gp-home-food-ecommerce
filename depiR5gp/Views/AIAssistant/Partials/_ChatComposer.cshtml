@@ -1,0 +1,118 @@
+<div class="ai-composer-dock shrink-0">
+    <div class="ai-reading-col">
+        <form id="composerForm" x-ref="composerForm" @@submit.prevent="sendMessage()" class="ai-composer-box">
+            @* Optional lightweight context banner if user clicks attachment button *@
+            <div x-show="attachmentHint" x-transition class="mb-2 flex items-center justify-between gap-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3 py-1.5 text-[12.5px] text-[var(--text-subtle)]">
+                <span x-text="attachmentHint"></span>
+                <button type="button" @@click="attachmentHint = ''" class="text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1" aria-label="Dismiss note">&times;</button>
+            </div>
+
+            @* Row 1: Auto-growing borderless textarea *@
+            <div>
+                <textarea x-ref="composer"
+                          x-model="inputText"
+                          @@keydown="onComposerKeydown($event)"
+                          :disabled="loading"
+                          rows="1"
+                          placeholder="Ask SofraDayma AI for dishes, kitchens, diets, or spice levels..."
+                          aria-label="Ask SofraDayma AI Concierge"
+                          class="ai-composer-textarea"></textarea>
+            </div>
+
+            @* Row 2: Action & control bar *@
+            <div class="flex items-center justify-between gap-2 pt-2.5 mt-1">
+                <div class="flex items-center flex-wrap gap-1.5 min-w-0">
+                    @* Attachment / pantry preference helper *@
+                    <button type="button"
+                            @@click="toggleAttachmentHelper()"
+                            title="Attach dietary or pantry note"
+                            aria-label="Attach dietary or pantry note"
+                            class="ai-composer-pill !px-2.5"
+                            :class="attachmentHint ? 'is-active' : ''">
+                        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+                        </svg>
+                    </button>
+
+                    @* Compact Model Selector Pill *@
+                    <div class="relative" @@click.outside="modelMenuOpen = false">
+                        <button type="button"
+                                @@click="modelMenuOpen = !modelMenuOpen"
+                                :aria-expanded="modelMenuOpen"
+                                aria-label="Select AI Model"
+                                class="ai-composer-pill">
+                            <svg class="w-3.5 h-3.5 shrink-0 text-[var(--accent-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/>
+                            </svg>
+                            <span class="truncate max-w-[130px] sm:max-w-[180px]" x-text="selectedModelLabel()"></span>
+                            <svg class="w-3.5 h-3.5 shrink-0 text-[var(--text-muted)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="m6 9 6 6 6-6"/>
+                            </svg>
+                        </button>
+
+                        <div x-show="modelMenuOpen"
+                             x-transition.origin.bottom.left
+                             style="display:none"
+                             class="absolute bottom-full mb-2 start-0 w-72 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] shadow-xl p-1.5 z-40">
+                            <p class="px-2.5 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--text-muted)]">Choose Gemini Model</p>
+                            <template x-for="m in availableModels" :key="m.id">
+                                <button type="button"
+                                        @@click="selectModel(m.id)"
+                                        class="w-full text-start px-2.5 py-2 rounded-xl flex items-start gap-2.5 transition"
+                                        :class="selectedModel === m.id ? 'bg-[var(--bg-surface)] text-[var(--text-primary)]' : 'hover:bg-[var(--bg-surface)]/70 text-[var(--text-primary)]'">
+                                    <span class="mt-1.5 w-2 h-2 rounded-full shrink-0"
+                                          :class="selectedModel === m.id ? 'bg-[var(--accent-primary)]' : 'bg-[var(--border-chip-hover)]'"></span>
+                                    <span class="flex-1 min-w-0">
+                                        <span class="block text-[13px] font-semibold truncate" x-text="m.label"></span>
+                                        <span class="block text-[11.5px] text-[var(--text-secondary)] line-clamp-2 mt-0.5" x-text="m.description"></span>
+                                    </span>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+
+                    @* Deep Search Toggle Pill (wired to thinkEnabled) *@
+                    <button type="button"
+                            @@click="thinkEnabled = !thinkEnabled"
+                            :aria-pressed="thinkEnabled"
+                            class="ai-composer-pill"
+                            :class="thinkEnabled ? 'is-active' : ''"
+                            title="Show step-by-step live kitchen search reasoning">
+                        <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"/>
+                            <path d="m21 21-4.3-4.3"/>
+                        </svg>
+                        <span>Deep Search</span>
+                    </button>
+                </div>
+
+                @* Right Send / Stop Button *@
+                <div class="shrink-0">
+                    <template x-if="!loading">
+                        <button type="submit"
+                                :disabled="!inputText.trim()"
+                                aria-label="Send message"
+                                title="Send message"
+                                class="ai-send-btn">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="m5 12 7-7 7 7"/>
+                                <path d="M12 19V5"/>
+                            </svg>
+                        </button>
+                    </template>
+                    <template x-if="loading">
+                        <button type="button"
+                                @@click="stopGeneration()"
+                                aria-label="Stop response"
+                                title="Stop generating"
+                                class="ai-send-btn">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                                <rect x="6" y="6" width="12" height="12" rx="2"/>
+                            </svg>
+                        </button>
+                    </template>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
