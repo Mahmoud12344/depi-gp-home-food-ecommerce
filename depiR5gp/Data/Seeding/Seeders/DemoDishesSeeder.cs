@@ -135,7 +135,7 @@ public sealed class DemoDishesSeeder : ISeeder
             130m, null, "/images/dishes/zaatar-cheese-manakish.jpg", true,
             "chef.hassan", "Hassan's Charcoal & Oven", "Artisan Bakery", "Mediterranean"),
 
-        // Additional dishes with local three-image galleries
+        // Additional showcase dishes
         new("Spicy Penne Arrabbiata",
             "Penne pasta tossed in a bold tomato, garlic, chili, and basil sauce.",
             175m, null, "/images/dishes/spicy-penne-arrabbiata.jpg", true,

@@ -14,16 +14,6 @@ public class DemoUsersSeeder : ISeeder
     public SeedTier Tier => SeedTier.Demo;
     public int Order => 10;
 
-    private static readonly IReadOnlyDictionary<string, string> ShowcaseChefPhotos =
-        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
-        {
-            ["chef.amina.heritage"] = "/images/chefs/amina-mansour.jpg",
-            ["chef.tarek"] = "/images/chefs/tarek-salem.jpg",
-            ["chef.layla"] = "/images/chefs/layla-mahmoud.jpg",
-            ["chef.mona"] = "/images/chefs/mona-ezzat.jpg",
-            ["chef.hassan"] = "/images/chefs/hassan-mostafa.jpg"
-        };
-
     private sealed record DemoUserData(
         string EmailPrefix,
         string FirstName,
@@ -208,8 +198,7 @@ public class DemoUsersSeeder : ISeeder
                         Area = ResolveAreaFromAddress(data.Address),
                         Status = resolvedKitchenStatus,
                         HasAcceptedTerms = true,
-                        CommissionRate = 0.15m,
-                        PhotoUrl = ResolveShowcaseChefPhoto(data.EmailPrefix)
+                        CommissionRate = 0.15m
                     };
 
                     chefProfile.Documents.Add(new ChefDocument
@@ -254,22 +243,13 @@ public class DemoUsersSeeder : ISeeder
 
         await context.DbContext.SaveChangesAsync();
 
-        var chefProfiles = await context.DbContext.ChefProfiles
-            .Include(profile => profile.User)
+        // Clear Layla's old profile photo so she uses the default avatar
+        var laylaProfiles = await context.DbContext.ChefProfiles
+            .Where(c => c.KitchenName == "Layla's Artisanal Patisserie" && c.PhotoUrl != null)
             .ToListAsync(context.CancellationToken);
-        var updatedShowcasePhotos = false;
-        foreach (var chefProfile in chefProfiles)
+        if (laylaProfiles.Count > 0)
         {
-            var emailPrefix = chefProfile.User.Email?.Split('@')[0];
-            var photoUrl = ResolveShowcaseChefPhoto(emailPrefix);
-            if (!string.IsNullOrWhiteSpace(photoUrl) && chefProfile.PhotoUrl != photoUrl)
-            {
-                chefProfile.PhotoUrl = photoUrl;
-                updatedShowcasePhotos = true;
-            }
-        }
-        if (updatedShowcasePhotos)
-        {
+            foreach (var lp in laylaProfiles) lp.PhotoUrl = null;
             await context.DbContext.SaveChangesAsync(context.CancellationToken);
         }
 
@@ -299,13 +279,6 @@ public class DemoUsersSeeder : ISeeder
         if (a.Contains("new cairo") || a.Contains("settlement")) return "new_cairo";
         if (a.Contains("zayed") || a.Contains("october")) return "zayed";
         return "maadi";
-    }
-
-    private static string? ResolveShowcaseChefPhoto(string? emailPrefix)
-    {
-        return !string.IsNullOrWhiteSpace(emailPrefix) && ShowcaseChefPhotos.TryGetValue(emailPrefix, out var photoUrl)
-            ? photoUrl
-            : null;
     }
 }
 
