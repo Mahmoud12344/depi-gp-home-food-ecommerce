@@ -204,19 +204,19 @@ public class DemoUsersSeeder : ISeeder
                     chefProfile.Documents.Add(new ChefDocument
                     {
                         DocType = "Identity",
-                        FileUrl = "/uploads/chef_documents/1380f947-8228-4f68-bcef-458dcf92bf9d_Identity.pdf"
+                        FileUrl = $"/seed-docs/chefs/{data.EmailPrefix}-identity.pdf"
                     });
                     chefProfile.Documents.Add(new ChefDocument
                     {
                         DocType = "HealthCertificate",
-                        FileUrl = "/uploads/chef_documents/324da830-0875-4d7e-9c85-ac960e8533be_HealthCertificate.pdf"
+                        FileUrl = $"/seed-docs/chefs/{data.EmailPrefix}-health.pdf"
                     });
                     if (data.IncludeLicenseDoc)
                     {
                         chefProfile.Documents.Add(new ChefDocument
                         {
                             DocType = "CulinaryLicense",
-                            FileUrl = "/uploads/chef_documents/8c19c441-4293-468e-b01c-c3d774441548_CulinaryLicense.pdf"
+                            FileUrl = $"/seed-docs/chefs/{data.EmailPrefix}-license.pdf"
                         });
                     }
 
@@ -266,6 +266,89 @@ public class DemoUsersSeeder : ISeeder
             }
             await context.DbContext.SaveChangesAsync(context.CancellationToken);
         }
+
+        // Backfill missing documents or repair broken legacy /uploads/ seed links for all existing chefs
+        var chefSpecByEmail = demoUsers
+            .Where(u => u.Role == AppRoles.Chef)
+            .ToDictionary(u => $"{u.EmailPrefix}@{domain}", StringComparer.OrdinalIgnoreCase);
+
+        var allChefsWithDocs = await context.DbContext.ChefProfiles
+            .Include(c => c.User)
+            .Include(c => c.Documents)
+            .ToListAsync(context.CancellationToken);
+
+        int docsChanged = 0;
+        foreach (var chef in allChefsWithDocs)
+        {
+            string? email = chef.User?.Email;
+            DemoUserData? spec = !string.IsNullOrWhiteSpace(email) && chefSpecByEmail.TryGetValue(email, out var foundSpec)
+                ? foundSpec
+                : null;
+
+            string identityUrl = spec is not null
+                ? $"/seed-docs/chefs/{spec.EmailPrefix}-identity.pdf"
+                : "/seed-docs/national-id-sample.pdf";
+            string healthUrl = spec is not null
+                ? $"/seed-docs/chefs/{spec.EmailPrefix}-health.pdf"
+                : "/seed-docs/health-certificate-sample.pdf";
+            bool includeLicense = spec?.IncludeLicenseDoc ?? true;
+            string licenseUrl = spec is not null
+                ? $"/seed-docs/chefs/{spec.EmailPrefix}-license.pdf"
+                : "/seed-docs/culinary-license-sample.pdf";
+
+            docsChanged += UpsertSeedDocIfMissingOrLegacy(chef, "Identity", identityUrl, "IdDocument", "ID");
+            docsChanged += UpsertSeedDocIfMissingOrLegacy(chef, "HealthCertificate", healthUrl);
+            if (includeLicense)
+            {
+                docsChanged += UpsertSeedDocIfMissingOrLegacy(chef, "CulinaryLicense", licenseUrl);
+            }
+        }
+
+        if (docsChanged > 0)
+        {
+            await context.DbContext.SaveChangesAsync(context.CancellationToken);
+            context.Logger.LogInformation("Added/repaired {Count} chef verification document(s) using tracked seed PDFs.", docsChanged);
+        }
+    }
+
+    private static int UpsertSeedDocIfMissingOrLegacy(
+        ChefProfile chef,
+        string canonicalDocType,
+        string targetUrl,
+        params string[] aliases)
+    {
+        var existing = chef.Documents.FirstOrDefault(d =>
+            string.Equals(d.DocType, canonicalDocType, StringComparison.OrdinalIgnoreCase)
+            || aliases.Any(a => string.Equals(d.DocType, a, StringComparison.OrdinalIgnoreCase)));
+
+        if (existing is null)
+        {
+            chef.Documents.Add(new ChefDocument
+            {
+                ChefProfileId = chef.Id,
+                DocType = canonicalDocType,
+                FileUrl = targetUrl,
+                UploadedAt = DateTime.UtcNow
+            });
+            return 1;
+        }
+
+        if (IsLegacyBrokenSeedDoc(existing.FileUrl) && !string.Equals(existing.FileUrl, targetUrl, StringComparison.Ordinal))
+        {
+            existing.FileUrl = targetUrl;
+            return 1;
+        }
+
+        return 0;
+    }
+
+    private static bool IsLegacyBrokenSeedDoc(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return true;
+
+        return url.Contains("1380f947-8228-4f68-bcef-458dcf92bf9d_Identity.pdf", StringComparison.OrdinalIgnoreCase)
+            || url.Contains("324da830-0875-4d7e-9c85-ac960e8533be_HealthCertificate.pdf", StringComparison.OrdinalIgnoreCase)
+            || url.Contains("8c19c441-4293-468e-b01c-c3d774441548_CulinaryLicense.pdf", StringComparison.OrdinalIgnoreCase);
     }
 
     private static string ResolveAreaFromAddress(string? address)
