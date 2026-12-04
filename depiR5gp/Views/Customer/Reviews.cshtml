@@ -1,25 +1,16 @@
 @model depiR5gp.ViewModels.CustomerReviewsPageVM
 @{
+    Layout = "~/Views/Shared/_CustomerLayout.cshtml";
     ViewData["Title"] = "My Reviews";
-    ViewData["CustomerActivePage"] = "Reviews";
+    ViewData["ActiveCustomerTab"] = "reviews";
 }
 
-<div class="w-full pb-24">
-    <!-- Banner -->
-    <div class="relative w-full bg-[var(--color-surface-subtle)] border-b border-[var(--color-border)] py-6 md:py-8">
-        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <nav aria-label="Breadcrumb" class="flex items-center text-[13px] text-[var(--color-text-muted)] gap-2 mb-2">
-                <a asp-controller="Home" asp-action="Index" class="hover:text-[var(--color-primary)] font-medium">Home</a>
-                <span aria-hidden="true">/</span>
-                <span class="text-[var(--color-text)] font-semibold">My Reviews</span>
-            </nav>
-            <h1 class="text-2xl sm:text-3xl font-bold uppercase tracking-tight text-[var(--color-text)]">My Account &amp; Activity</h1>
-            <p class="text-xs sm:text-sm text-[var(--color-text-muted)] mt-1.5">Rate chefs and homemade dishes from your completed orders</p>
-        </div>
+<div class="space-y-8">
+    <!-- Portal Page Header -->
+    <div>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--color-text)]">My Reviews</h1>
+        <p class="text-xs sm:text-sm text-[var(--color-text-muted)] mt-1">Rate chefs and homemade dishes from your completed orders</p>
     </div>
-
-    <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-8">
-        <partial name="~/Views/Customer/Partials/_CustomerNav.cshtml" model="Model.Profile" />
 
         <!-- Section 1: Completed Orders Waiting for Review -->
         <section class="space-y-4">
@@ -191,5 +182,4 @@
                 </div>
             }
         </section>
-    </div>
 </div>

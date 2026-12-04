@@ -3,439 +3,1048 @@
 @{
     ViewData["Title"] = "AI Culinary Concierge";
     ViewData["HideAIAssistant"] = true;
+    ViewData["HideFooter"] = true;
+    ViewData["NoScroll"] = true;
 
     var jsonOptions = new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
     var initialMessagesJson = JsonSerializer.Serialize(Model.Messages, jsonOptions);
     var initialDishesJson = JsonSerializer.Serialize(Model.FeaturedDishes, jsonOptions);
     var availableModelsJson = JsonSerializer.Serialize(Model.AvailableModels, jsonOptions);
     var recentConversationsJson = JsonSerializer.Serialize(Model.RecentConversations, jsonOptions);
+    var customerAreaJson = JsonSerializer.Serialize(Model.CustomerArea ?? "");
+    var dietaryJson = JsonSerializer.Serialize(Model.DietaryPreferences ?? "");
+    var allergiesJson = JsonSerializer.Serialize(Model.Allergies ?? "");
 }
 
-<div x-data="aiAssistantPage()" class="w-full min-h-[calc(100vh-160px)] bg-[var(--color-bg)] py-6 sm:py-10 px-4 sm:px-6 lg:px-8">
-    <div class="max-w-[1440px] w-full mx-auto space-y-6">
-        <!-- Breadcrumb & Profile Context -->
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div class="flex items-center gap-2 text-xs text-[var(--color-text-muted)] font-medium">
-                <a href="/" class="hover:text-[var(--color-primary)] transition-colors">Home</a>
-                <span>/</span>
-                <span class="text-[var(--color-primary)] font-semibold flex items-center gap-1.5">
-                    <svg class="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
-                    <span>AI Culinary Concierge</span>
-                </span>
-            </div>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="~/css/ai-assistant.css" asp-append-version="true" />
 
-            <div class="flex flex-wrap items-center gap-2 text-xs">
-                @if (!string.IsNullOrWhiteSpace(Model.CustomerArea))
-                {
-                    <span class="px-3 py-1 rounded-full bg-[var(--color-card-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)]">
-                        Area: <strong class="text-[var(--color-text)]">@Model.CustomerArea</strong>
-                    </span>
-                }
-                @if (!string.IsNullOrWhiteSpace(Model.Allergies))
-                {
-                    <span class="px-3 py-1 rounded-full bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 font-medium">
-                        Avoiding: @Model.Allergies
-                    </span>
-                }
-                @if (Model.IsAuthenticated)
-                {
-                    <span class="px-3 py-1 rounded-full bg-[var(--color-card-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)]">
-                        <strong class="text-[var(--color-text)]" x-text="remainingQuota"></strong>/@Model.DailyLimit requests left today
-                    </span>
-                }
-            </div>
-        </div>
+<div x-data="aiAssistantPage()"
+     x-init="init()"
+     @@cart-added.window="onCartAdded($event.detail)"
+     class="ai-concierge-page">
 
-        <!-- Main 2-Column Workspace -->
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <div class="w-full flex-1 min-h-0 flex flex-col">
+        <div class="ai-concierge-grid">
 
-            <!-- Left Column: Live AI Conversation -->
-            <div class="lg:col-span-8 space-y-6">
-                <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-5 sm:p-7 shadow-sm flex flex-col min-h-[580px]">
-                    <!-- Header -->
-                    <div class="mb-4 pb-3 border-b border-[var(--color-border)] flex items-center justify-between gap-3">
-                        <div class="flex items-center gap-2.5">
-                            <div class="w-9 h-9 rounded-full bg-[var(--color-primary)] text-white flex items-center justify-center shrink-0">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#chef-hat"></use></svg>
-                            </div>
-                            <div>
-                                <h1 class="text-sm font-bold uppercase tracking-wider text-[var(--color-text)]">
-                                    SofraDayma AI Concierge
-                                </h1>
-                                <p class="text-xs text-[var(--color-text-muted)]"
-                                   x-text="loading ? (liveStatus || 'Searching verified home kitchens…') : 'Powered by Google Gemini · Grounded in live kitchen menus'">
-                                    Powered by Google Gemini · Grounded in live kitchen menus
-                                </p>
-                            </div>
-                        </div>
+            <!-- Left + Center Column: Utility Rail / History Sidebar + Editorial Chat Stream -->
+            <div class="min-h-0 min-w-0 flex lg:border-e border-[var(--border-subtle)] bg-[var(--bg-canvas)] overflow-hidden">
 
-                        <div class="flex items-center gap-2">
-                            @if (Model.IsAuthenticated)
-                            {
-                                <!-- Past Conversations Switcher -->
-                                <div class="relative" @@click.outside="historyMenuOpen = false">
-                                    <button type="button"
-                                            @@click="historyMenuOpen = !historyMenuOpen"
-                                            class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-primary)] hover:border-[var(--color-primary)] transition-colors cursor-pointer">
-                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#clock"></use></svg>
-                                        <span class="hidden sm:inline">Recent Chats</span>
-                                        <span class="text-[10px] px-1.5 py-0.2 rounded-full bg-[var(--color-surface-subtle)] text-[var(--color-text)]"
-                                              x-text="recentConversations.length"
-                                              x-show="recentConversations.length > 0"></span>
-                                    </button>
+                <!-- Desktop Left Utility Rail & Expandable Conversation History -->
+                <aside id="ai-history-sidebar"
+                       aria-label="Conversation history and concierge tools"
+                       :class="sidebarCollapsed ? 'is-collapsed' : ''"
+                       class="ai-history-aside hidden lg:flex flex-col select-none relative">
 
-                                    <div x-show="historyMenuOpen"
-                                         x-cloak
-                                         x-transition:enter="transition ease-out duration-150"
-                                         x-transition:enter-start="opacity-0 -translate-y-1 scale-95"
-                                         x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                                         x-transition:leave="transition ease-in duration-100"
-                                         x-transition:leave-start="opacity-100 translate-y-0 scale-100"
-                                         x-transition:leave-end="opacity-0 -translate-y-1 scale-95"
-                                         class="absolute end-0 mt-2 w-72 bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl shadow-xl p-1.5 z-30">
-                                        <div class="px-2.5 py-1.5 flex items-center justify-between border-b border-[var(--color-border-light)] mb-1">
-                                            <span class="text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">Past Conversations</span>
-                                            <button type="button"
-                                                    @@click="startNewChat(); historyMenuOpen = false;"
-                                                    class="text-[10px] font-bold text-[var(--color-primary)] hover:underline cursor-pointer">
-                                                + New
-                                            </button>
-                                        </div>
+                    <!-- Collapsed 56px Utility Rail (Default Modern AI Rail) -->
+                    <div x-show="sidebarCollapsed"
+                         class="flex-1 min-h-0 flex flex-col items-center justify-between py-3">
 
-                                        <template x-if="recentConversations.length === 0">
-                                            <p class="text-xs text-[var(--color-text-muted)] text-center py-4">No past chats yet.</p>
-                                        </template>
-
-                                        <div class="max-h-64 overflow-y-auto space-y-0.5">
-                                            <template x-for="conv in recentConversations" :key="conv.id">
-                                                <div :class="conversationId === conv.id
-                                                        ? 'bg-[var(--color-primary)]/10 text-[var(--color-primary)]'
-                                                        : 'text-[var(--color-text)] hover:bg-[var(--color-surface-subtle)]'"
-                                                     class="group flex items-center gap-1.5 px-2.5 py-2 rounded-xl transition-colors">
-                                                    <button type="button"
-                                                            @@click="loadConversation(conv.id)"
-                                                            class="flex-1 min-w-0 text-start cursor-pointer">
-                                                        <div class="text-xs font-semibold truncate" x-text="conv.title"></div>
-                                                        <div class="text-[10px] text-[var(--color-text-muted)]"
-                                                             x-text="conv.messageCount + ' msgs · ' + formatDate(conv.createdAt)"></div>
-                                                    </button>
-                                                    <button type="button"
-                                                            @@click.stop="deleteConversation(conv.id)"
-                                                            title="Delete chat"
-                                                            class="p-1 rounded-lg text-[var(--color-text-muted)] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-60 group-hover:opacity-100 transition-opacity cursor-pointer">
-                                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#x"></use></svg>
-                                                    </button>
-                                                </div>
-                                            </template>
-                                        </div>
-                                    </div>
-                                </div>
-                            }
+                        <!-- Top Utility Icons -->
+                        <div class="flex flex-col items-center gap-2">
+                            <button type="button"
+                                    @@click="startNewChat()"
+                                    title="New Chat"
+                                    aria-label="New Chat"
+                                    class="ai-rail-btn">
+                                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10"/>
+                                    <path d="M8 12h8"/>
+                                    <path d="M12 8v8"/>
+                                </svg>
+                            </button>
 
                             <button type="button"
-                                    x-show="messages.length > 0"
+                                    @@click="openRecentsFromRail('all')"
+                                    title="Conversations"
+                                    aria-label="Conversations"
+                                    class="ai-rail-btn">
+                                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>
+                                </svg>
+                            </button>
+
+                            <button type="button"
+                                    @@click="openRecentsFromRail('all')"
+                                    title="History"
+                                    aria-label="Chat History"
+                                    class="ai-rail-btn">
+                                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                                    <path d="M3 3v5h5"/>
+                                    <path d="M12 7v5l4 2"/>
+                                </svg>
+                            </button>
+
+                            <button type="button"
+                                    @@click="openRecentsFromRail('saved')"
+                                    title="Saved Conversations"
+                                    aria-label="Saved Conversations"
+                                    class="ai-rail-btn">
+                                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
+                                </svg>
+                            </button>
+                        </div>
+
+                        <!-- Bottom Pinned Settings Gear (replaces unlabeled numeric quota badge) -->
+                        <div class="relative flex flex-col items-center">
+                            <button type="button"
+                                    @@click="settingsOpen = !settingsOpen"
+                                    :aria-expanded="settingsOpen"
+                                    title="Concierge Settings & Quota"
+                                    aria-label="Concierge Settings"
+                                    class="ai-rail-btn"
+                                    :class="settingsOpen ? 'is-active' : ''">
+                                <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+                                    <circle cx="12" cy="12" r="3"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Expanded History Drawer Panel -->
+                    <div x-show="!sidebarCollapsed"
+                         x-cloak
+                         class="flex-1 min-h-0 flex flex-col">
+
+                        <div class="shrink-0 h-13 px-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <button type="button"
+                                        @@click="historyTab = 'all'"
+                                        :class="historyTab === 'all' ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] font-semibold' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
+                                        class="px-2.5 py-1 rounded-lg text-[12px] transition-colors cursor-pointer">
+                                    Recents
+                                </button>
+                                <button type="button"
+                                        @@click="historyTab = 'saved'"
+                                        :class="historyTab === 'saved' ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] font-semibold' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'"
+                                        class="px-2.5 py-1 rounded-lg text-[12px] transition-colors cursor-pointer">
+                                    Saved
+                                </button>
+                            </div>
+                            <button type="button"
+                                    @@click="toggleHistorySidebar()"
+                                    :aria-expanded="!sidebarCollapsed"
+                                    aria-controls="ai-history-sidebar"
+                                    title="Collapse rail"
+                                    aria-label="Collapse sidebar to icon rail"
+                                    class="w-8 h-8 rounded-lg text-[var(--text-subtle)] hover:bg-[var(--bg-rail-hover)] hover:text-[var(--text-primary)] flex items-center justify-center transition-colors cursor-pointer shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24">
+                                    <rect width="18" height="18" x="3" y="3" rx="2"/>
+                                    <path d="M9 3v18"/>
+                                </svg>
+                            </button>
+                        </div>
+
+                        <div class="shrink-0 p-3 space-y-2 border-b border-[var(--border-subtle)]">
+                            <button type="button"
                                     @@click="startNewChat()"
-                                    class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-primary)] hover:border-[var(--color-primary)] transition-colors cursor-pointer">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#rotate-ccw"></use></svg>
+                                    class="w-full flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-surface)] text-[13px] font-semibold text-[var(--text-primary)] transition-colors cursor-pointer">
+                                <svg class="w-4 h-4 text-[var(--accent-primary)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10"/>
+                                    <path d="M8 12h8"/>
+                                    <path d="M12 8v8"/>
+                                </svg>
                                 <span>New Chat</span>
                             </button>
-                        </div>
-                    </div>
 
-                    <!-- Messages Thread -->
-                    <div x-ref="chatScroll" class="flex-1 overflow-y-auto max-h-[440px] space-y-4 pe-1">
-                        <!-- Empty Welcome State -->
-                        <template x-if="messages.length === 0 && !loading">
-                            <div class="py-10 text-center space-y-3">
-                                <div class="w-12 h-12 rounded-2xl bg-[var(--color-primary-light)] text-[var(--color-primary)] mx-auto flex items-center justify-center">
-                                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
-                                </div>
-                                <h2 class="text-base font-bold text-[var(--color-text)]">What are you craving today?</h2>
-                                <p class="text-sm text-[var(--color-text-muted)] max-w-md mx-auto">
-                                    Ask in English or Arabic — I'll search real, currently available homemade dishes from our verified kitchens and respect your budget and allergies.
-                                </p>
-                            </div>
-                        </template>
-
-                        <!-- Chat Turns -->
-                        <template x-for="(msg, idx) in messages" :key="idx">
-                            <div :class="msg.role === 'user' ? 'flex justify-end' : 'flex justify-start'">
-                                <div :class="msg.role === 'user'
-                                        ? 'bg-[var(--color-primary)] text-white rounded-2xl rounded-br-sm max-w-[82%] px-4 py-3 text-sm leading-relaxed'
-                                        : 'bg-[var(--color-surface-subtle)] text-[var(--color-text)] border border-[var(--color-border-light)] rounded-2xl rounded-bl-sm max-w-[88%] px-4 py-3 text-sm leading-relaxed space-y-2'">
-                                    <template x-if="msg.role === 'user'">
-                                        <p class="whitespace-pre-line" x-text="msg.content"></p>
-                                    </template>
-                                    <template x-if="msg.role !== 'user'">
-                                        <div class="space-y-2">
-                                            <template x-if="msg.usedFallback">
-                                                <div class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 text-[11px] font-medium text-amber-800 dark:text-amber-200">
-                                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
-                                                    <span>Showing direct live menu results — AI model temporarily busy (daily quota not charged).</span>
-                                                </div>
-                                            </template>
-                                            <div class="ai-markdown space-y-1.5" x-html="renderMarkdown(msg.content)"></div>
-                                            <template x-if="msg.streaming">
-                                                <span class="inline-block w-2 h-4 bg-[var(--color-primary)]/70 rounded-xs animate-pulse align-middle"></span>
-                                            </template>
-                                            <template x-if="(msg.steps && msg.steps.length > 0) || msg.modelUsed">
-                                                <div class="pt-2 border-t border-[var(--color-border-light)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-text-muted)]">
-                                                    <template x-if="msg.steps && msg.steps.length > 0">
-                                                        <details class="flex-1 min-w-[160px]">
-                                                            <summary class="cursor-pointer font-semibold hover:text-[var(--color-primary)]">
-                                                                View search steps (<span x-text="msg.steps.length"></span>)
-                                                            </summary>
-                                                            <ul class="mt-1.5 space-y-1 ps-2">
-                                                                <template x-for="(st, si) in msg.steps" :key="si">
-                                                                    <li class="flex items-center gap-1.5">
-                                                                        <svg class="w-3.5 h-3.5 text-emerald-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#check-circle-2"></use></svg>
-                                                                        <span x-text="st"></span>
-                                                                    </li>
-                                                                </template>
-                                                            </ul>
-                                                        </details>
-                                                    </template>
-                                                    <template x-if="msg.modelUsed">
-                                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[var(--color-card-bg)] border border-[var(--color-border)] text-[10px] font-semibold text-[var(--color-text-muted)] ms-auto">
-                                                            <svg class="w-3 h-3 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
-                                                            <span x-text="msg.modelUsed"></span>
-                                                        </span>
-                                                    </template>
-                                                </div>
-                                            </template>
-                                        </div>
-                                    </template>
-                                </div>
-                            </div>
-                        </template>
-
-                        <!-- Loading Indicator (shown while tools run before first token arrives) -->
-                        <div x-show="loading && (!messages.length || !messages[messages.length - 1].streaming || !messages[messages.length - 1].content)" x-cloak class="flex justify-start">
-                            <div class="bg-[var(--color-surface-subtle)] border border-[var(--color-border-light)] rounded-2xl px-4 py-3 text-xs text-[var(--color-primary)] flex items-center gap-2 font-semibold">
-                                <svg class="w-4 h-4 animate-spin text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
-                                <span x-text="liveStatus || 'Checking verified kitchens and live dish availability…'"></span>
-                            </div>
-                        </div>
-
-                        <!-- Error Alert -->
-                        <div x-show="errorMsg" x-cloak class="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300 font-medium" x-text="errorMsg"></div>
-                    </div>
-
-                    <!-- Prompt Input Bar -->
-                    <form @@submit.prevent="sendMessage()" class="pt-4 mt-4 border-t border-[var(--color-border-light)] space-y-2.5">
-                        <div class="flex items-center justify-between gap-2">
-                            <label class="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--color-text-muted)] cursor-pointer">
-                                <input type="checkbox" x-model="thinkEnabled" class="rounded accent-[var(--color-primary)] cursor-pointer" />
-                                <span>Show search reasoning steps</span>
-                            </label>
-                            @if (!Model.IsAuthenticated)
+                            @if (Model.IsAuthenticated)
                             {
-                                <a href="/Account/Login?ReturnUrl=/AIAssistant" class="text-xs font-semibold text-[var(--color-primary)] hover:underline">
-                                    Sign in to save chat history &amp; allergies
-                                </a>
+                                <div x-show="recentConversations.length > 0" class="relative">
+                                    <svg class="w-3.5 h-3.5 text-[var(--text-muted)] absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                        <circle cx="11" cy="11" r="8"/>
+                                        <path d="m21 21-4.3-4.3"/>
+                                    </svg>
+                                    <input type="search"
+                                           x-ref="chatSearchInput"
+                                           x-model="chatSearch"
+                                           placeholder="Search conversations..."
+                                           aria-label="Search conversations"
+                                           class="w-full ps-8 pe-7 py-1.5 text-[12.5px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--border-chip-hover)] focus:outline-hidden" />
+                                    <button type="button"
+                                            x-show="chatSearch"
+                                            x-cloak
+                                            @@click="chatSearch = ''"
+                                            aria-label="Clear search"
+                                            class="absolute end-2 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer">
+                                        &times;
+                                    </button>
+                                </div>
                             }
                         </div>
 
-                        <div class="relative flex items-center gap-1.5 p-1.5 bg-white dark:bg-neutral-900 border border-[var(--color-border)] rounded-full focus-within:border-[var(--color-primary)] shadow-inner">
-                            <!-- Model Selector Dropup (NiceShop style) -->
-                            <div class="relative shrink-0" @@click.outside="modelMenuOpen = false">
-                                <button type="button"
-                                        :disabled="loading"
-                                        @@click="modelMenuOpen = !modelMenuOpen"
-                                        title="Switch AI model"
-                                        class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--color-surface-subtle)] hover:bg-[var(--color-primary)]/10 border border-[var(--color-border)] text-xs font-semibold text-[var(--color-text)] transition-colors cursor-pointer disabled:opacity-60">
-                                    <svg class="w-3.5 h-3.5 text-amber-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
-                                    <span class="max-w-[120px] sm:max-w-[150px] truncate" x-text="selectedModelLabel()"></span>
-                                    <svg class="w-3 h-3 text-[var(--color-text-muted)] shrink-0 transition-transform" :class="modelMenuOpen ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path>
-                                    </svg>
-                                </button>
+                        <div class="flex-1 min-h-0 overflow-y-auto ai-scroll p-2 space-y-0.5">
+                            @if (Model.IsAuthenticated)
+                            {
+                                <template x-if="filteredConversations().length === 0">
+                                    <p class="text-[12.5px] text-[var(--text-muted)] text-center py-8 px-3"
+                                       x-text="historyTab === 'saved' ? 'Bookmark conversations to keep them handy here.' : (chatSearch.trim() ? 'No matching conversations.' : 'No past conversations yet.')"></p>
+                                </template>
 
-                                <div x-show="modelMenuOpen"
-                                     x-cloak
-                                     x-transition:enter="transition ease-out duration-150"
-                                     x-transition:enter-start="opacity-0 translate-y-2 scale-95"
-                                     x-transition:enter-end="opacity-100 translate-y-0 scale-100"
-                                     x-transition:leave="transition ease-in duration-100"
-                                     x-transition:leave-start="opacity-100 translate-y-0 scale-100"
-                                     x-transition:leave-end="opacity-0 translate-y-2 scale-95"
-                                     class="absolute bottom-full start-0 mb-2 w-64 bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl shadow-xl p-1.5 z-30 space-y-0.5">
-                                    <div class="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[var(--color-text-muted)]">
-                                        AI Model
-                                    </div>
-                                    <template x-for="m in availableModels" :key="m.id">
+                                <template x-for="conv in filteredConversations()" :key="conv.id">
+                                    <div :class="conversationId === conv.id
+                                            ? 'bg-[var(--bg-surface-hover)] text-[var(--text-primary)] font-semibold'
+                                            : 'text-[var(--text-primary)] hover:bg-[var(--bg-rail-hover)]'"
+                                         class="group flex items-center gap-1 px-2.5 py-2 rounded-xl transition-colors">
                                         <button type="button"
-                                                @@click="selectModel(m.id)"
-                                                :class="selectedModel === m.id
-                                                    ? 'bg-[var(--color-primary)]/10 text-[var(--color-primary)]'
-                                                    : 'text-[var(--color-text)] hover:bg-[var(--color-surface-subtle)]'"
-                                                class="w-full text-start px-2.5 py-2 rounded-xl transition-colors cursor-pointer flex items-start justify-between gap-2">
-                                            <div class="min-w-0">
-                                                <div class="text-xs font-bold truncate" x-text="m.label"></div>
-                                                <div class="text-[10px] text-[var(--color-text-muted)] truncate" x-text="m.description"></div>
-                                            </div>
-                                            <svg x-show="selectedModel === m.id" class="w-4 h-4 text-[var(--color-primary)] shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                <use href="#check-circle-2"></use>
+                                                @@click="loadConversation(conv.id)"
+                                                class="flex-1 min-w-0 text-start cursor-pointer">
+                                            <div class="text-[13px] truncate" x-text="conv.title"></div>
+                                            <div class="text-[11px] text-[var(--text-secondary)] font-normal truncate ai-tabular"
+                                                 x-text="conv.messageCount + ' msgs • ' + formatDate(conv.createdAt)"></div>
+                                        </button>
+                                        <button type="button"
+                                                @@click.stop="toggleSavedConversation(conv.id)"
+                                                :title="isSavedConversation(conv.id) ? 'Remove bookmark' : 'Save conversation'"
+                                                aria-label="Bookmark conversation"
+                                                :class="isSavedConversation(conv.id) ? 'text-[var(--accent-primary)] opacity-100' : 'text-[var(--text-muted)] opacity-0 group-hover:opacity-100 focus:opacity-100 hover:text-[var(--text-primary)]'"
+                                                class="p-1 rounded-lg transition-opacity cursor-pointer shrink-0">
+                                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" :fill="isSavedConversation(conv.id) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="m19 21-7-4-7 4V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16z"/>
                                             </svg>
                                         </button>
-                                    </template>
+                                        <button type="button"
+                                                @@click.stop="deleteConversation(conv.id)"
+                                                title="Delete chat"
+                                                aria-label="Delete conversation"
+                                                class="p-1 rounded-lg text-[var(--text-muted)] hover:text-rose-600 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity cursor-pointer shrink-0">
+                                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M3 6h18"/>
+                                                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+                                                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                                            </svg>
+                                        </button>
+                                    </div>
+                                </template>
+                            }
+                            else
+                            {
+                                <div class="p-3.5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-2 text-[12.5px]">
+                                    <p class="text-[var(--text-secondary)] leading-relaxed">
+                                        Sign in to save conversation history and dietary preferences across visits.
+                                    </p>
+                                    <a href="/Account/Login?ReturnUrl=/AIAssistant"
+                                       class="inline-flex items-center gap-1 font-semibold text-[var(--accent-primary)] hover:underline">
+                                        <span>Sign in</span>
+                                    </a>
                                 </div>
+                            }
+                        </div>
+
+                        <div class="shrink-0 px-3 py-2.5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                            <span class="text-[12px] text-[var(--text-secondary)] ai-tabular">
+                                @if (Model.IsAuthenticated)
+                                {
+                                    <strong class="text-[var(--text-primary)]" x-text="remainingQuota"></strong><text>/@Model.DailyLimit daily prompts</text>
+                                }
+                                else
+                                {
+                                    <span>Guest session</span>
+                                }
+                            </span>
+                            <button type="button"
+                                    @@click="settingsOpen = !settingsOpen"
+                                    aria-label="Open concierge settings"
+                                    class="p-1.5 rounded-lg text-[var(--text-subtle)] hover:bg-[var(--bg-rail-hover)] hover:text-[var(--text-primary)] cursor-pointer">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/>
+                                    <circle cx="12" cy="12" r="3"/>
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </aside>
+
+                <!-- Settings Popover anchored near bottom-left rail -->
+                <div x-show="settingsOpen"
+                     x-cloak
+                     x-transition
+                     @@click.outside="settingsOpen = false"
+                     class="fixed bottom-16 start-4 lg:start-16 z-50 w-72 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] shadow-xl p-4 space-y-3">
+                    <div class="flex items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
+                        <span class="text-[13.5px] font-bold text-[var(--text-primary)]">Concierge Preferences</span>
+                        <button type="button" @@click="settingsOpen = false" class="text-[var(--text-muted)] hover:text-[var(--text-primary)] px-1 cursor-pointer" aria-label="Close settings">&times;</button>
+                    </div>
+
+                    <div class="space-y-2 text-[12.5px]">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[var(--text-secondary)]">Daily AI Quota</span>
+                            <span class="font-semibold text-[var(--text-primary)] ai-tabular">
+                                @if (Model.IsAuthenticated)
+                                {
+                                    <span x-text="remainingQuota + ' / @Model.DailyLimit left'"></span>
+                                }
+                                else
+                                {
+                                    <span>Guest limit</span>
+                                }
+                            </span>
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(Model.CustomerArea))
+                        {
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[var(--text-secondary)]">Delivery Area</span>
+                                <span class="font-medium text-[var(--text-primary)] truncate">@Model.CustomerArea</span>
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(Model.DietaryPreferences) || !string.IsNullOrWhiteSpace(Model.Allergies))
+                        {
+                            <div class="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-2.5 space-y-1">
+                                @if (!string.IsNullOrWhiteSpace(Model.DietaryPreferences))
+                                {
+                                    <div><span class="text-[var(--text-secondary)]">Diet:</span> <span class="font-medium text-[var(--text-primary)]">@Model.DietaryPreferences</span></div>
+                                }
+                                @if (!string.IsNullOrWhiteSpace(Model.Allergies))
+                                {
+                                    <div><span class="text-[var(--text-secondary)]">Allergies:</span> <span class="font-medium text-[var(--accent-primary)]">@Model.Allergies</span></div>
+                                }
+                            </div>
+                        }
+
+                        <label class="flex items-center justify-between gap-2 pt-1 cursor-pointer">
+                            <span class="text-[var(--text-primary)] font-medium">Deep Search reasoning</span>
+                            <input type="checkbox" x-model="thinkEnabled" class="accent-[var(--accent-primary)] w-4 h-4 rounded" />
+                        </label>
+                    </div>
+
+                    <div class="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between text-[12.5px]">
+                        @if (Model.IsAuthenticated)
+                        {
+                            <a href="/Customer/Profile" class="font-semibold text-[var(--accent-primary)] hover:underline">Edit Profile &amp; Allergies</a>
+                        }
+                        else
+                        {
+                            <a href="/Account/Login?ReturnUrl=/AIAssistant" class="font-semibold text-[var(--accent-primary)] hover:underline">Sign in for saved history</a>
+                        }
+                        <button type="button" @@click="settingsOpen = false" class="text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer">Done</button>
+                    </div>
+                </div>
+
+                <!-- Main Chat Column (Scrollable Stream + Bottom Anchored Composer) -->
+                <section aria-label="AI Concierge Conversation" class="flex-1 min-h-0 min-w-0 flex flex-col relative bg-[var(--bg-canvas)]">
+
+                    <!-- Slim Mobile-Only Utility Bar (Hidden on Desktop where top chrome is removed) -->
+                    <div class="lg:hidden shrink-0 px-4 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-1.5">
+                            <button type="button"
+                                    @@click="openHistoryDrawer()"
+                                    aria-label="Open conversation history"
+                                    class="h-8 px-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[12px] font-medium text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer">
+                                <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                                    <path d="M3 3v5h5"/>
+                                    <path d="M12 7v5l4 2"/>
+                                </svg>
+                                <span>Chats</span>
+                            </button>
+
+                            <button type="button"
+                                    @@click="startNewChat()"
+                                    aria-label="New Chat"
+                                    class="h-8 px-2.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[12px] font-medium text-[var(--text-primary)] inline-flex items-center gap-1 cursor-pointer">
+                                <svg class="w-4 h-4 text-[var(--accent-primary)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <circle cx="12" cy="12" r="10"/>
+                                    <path d="M8 12h8"/>
+                                    <path d="M12 8v8"/>
+                                </svg>
+                                <span>New</span>
+                            </button>
+                        </div>
+
+                        <button type="button"
+                                @@click="openDishesDrawer()"
+                                class="h-8 px-3 rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[12px] font-semibold text-[var(--text-primary)] inline-flex items-center gap-1.5 cursor-pointer">
+                            <span>Live Dishes</span>
+                            <span class="px-1.5 py-0.5 rounded-full bg-[var(--accent-primary)] text-white text-[11px] font-semibold ai-tabular"
+                                  x-text="recommendedDishes.length"></span>
+                        </button>
+                    </div>
+
+                    <!-- Scrollable Conversation Stream -->
+                    <div x-ref="chatScroll"
+                         @@scroll.passive="onChatScroll()"
+                         class="flex-1 min-h-0 overflow-y-auto ai-scroll">
+                        <div class="ai-reading-col pb-8">
+
+                            @* Minimalist Centered Status Pill *@
+                            <partial name="~/Views/AIAssistant/Partials/_ChatStatusPill.cshtml" />
+
+                            @* Empty State *@
+                            <template x-if="messages.length === 0 && !loading">
+                                <div class="py-10 sm:py-16 flex flex-col items-center text-center space-y-6">
+                                    <div class="w-14 h-14 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--avatar-icon)] flex items-center justify-center">
+                                        <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                            <path d="M17 21a1 1 0 0 0 1-1v-5.35c0-.457.316-.844.727-1.041a4 4 0 0 0-2.134-7.589 5 5 0 0 0-9.186 0 4 4 0 0 0-2.134 7.588c.411.198.727.585.727 1.041V20a1 1 0 0 0 1 1Z"/>
+                                            <path d="M6 17h12"/>
+                                        </svg>
+                                    </div>
+
+                                    <div class="space-y-2 max-w-md">
+                                        <h1 class="text-2xl sm:text-[26px] font-bold tracking-tight text-[var(--text-primary)]">
+                                            What are you craving tonight?
+                                        </h1>
+                                        <p class="text-[14.5px] leading-relaxed text-[var(--text-secondary)]">
+                                            Ask for Egyptian home cooking, budget-friendly plates, specific neighborhoods, or warm desserts made fresh in open kitchens.
+                                        </p>
+                                    </div>
+
+                                    <div class="flex flex-wrap items-center justify-center gap-2.5 max-w-xl pt-2">
+                                        <template x-for="preset in presets" :key="preset.title">
+                                            <button type="button"
+                                                    @@click="askPreset(preset.prompt)"
+                                                    class="ai-suggestion-chip">
+                                                <span aria-hidden="true" x-text="preset.icon"></span>
+                                                <span x-text="preset.title"></span>
+                                            </button>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+
+                            @* Message Stream *@
+                            <div class="space-y-7">
+                                <template x-for="(msg, index) in messages" :key="index">
+                                    <div>
+                                        @* User Message Pill *@
+                                        <template x-if="msg.role === 'user'">
+                                            <div class="flex justify-end">
+                                                <div class="ai-user-pill" x-text="msg.content"></div>
+                                            </div>
+                                        </template>
+
+                                        @* Borderless Editorial Assistant Reply *@
+                                        <template x-if="msg.role !== 'user'">
+                                            <article class="ai-assistant-turn flex items-start gap-3">
+                                                <div class="ai-assistant-avatar" aria-hidden="true">
+                                                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                                                        <path d="M17 21a1 1 0 0 0 1-1v-5.35c0-.457.316-.844.727-1.041a4 4 0 0 0-2.134-7.589 5 5 0 0 0-9.186 0 4 4 0 0 0-2.134 7.588c.411.198.727.585.727 1.041V20a1 1 0 0 0 1 1Z"/>
+                                                        <path d="M6 17h12"/>
+                                                    </svg>
+                                                </div>
+
+                                                <div class="flex-1 min-w-0 flex flex-col gap-3">
+                                                    @* Collapsible Search Reasoning Accordion *@
+                                                    <partial name="~/Views/AIAssistant/Partials/_ReasoningAccordion.cshtml" />
+
+                                                    @* Fallback notice if live catalog fallback ran *@
+                                                    <template x-if="msg.usedFallback">
+                                                        <div class="inline-flex items-center gap-2 rounded-xl bg-[var(--badge-rating-bg)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--badge-rating-text)] self-start">
+                                                            <span>Showing live menu results directly (daily quota was not charged).</span>
+                                                        </div>
+                                                    </template>
+
+                                                    @* Editorial Markdown Response directly on canvas *@
+                                                    <template x-if="msg.content">
+                                                        <div class="ai-markdown" x-html="renderMarkdown(msg.content)"></div>
+                                                    </template>
+
+                                                    @* Streaming cursor indicator *@
+                                                    <template x-if="msg.streaming && msg.content">
+                                                        <span class="inline-block w-2 h-4 bg-[var(--accent-primary)] rounded-xs animate-pulse"></span>
+                                                    </template>
+
+                                                    @* Inline Generative UI Dish Cards *@
+                                                    <partial name="~/Views/AIAssistant/Partials/_InlineDishCard.cshtml" />
+
+                                                    @* Message Action Bar (Copy, Regenerate, Thumbs Up, Thumbs Down) *@
+                                                    <template x-if="!msg.streaming && msg.content">
+                                                        <div class="ai-msg-actions"
+                                                             :class="index === messages.length - 1 ? 'is-always-visible' : ''">
+                                                            <button type="button"
+                                                                    @@click="copyMessage(msg)"
+                                                                    :title="msg.copied ? 'Copied' : 'Copy response'"
+                                                                    aria-label="Copy response"
+                                                                    class="ai-msg-action-btn"
+                                                                    :class="msg.copied ? 'is-active' : ''">
+                                                                <template x-if="!msg.copied">
+                                                                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                        <rect width="14" height="14" x="8" y="8" rx="2" ry="2"/>
+                                                                        <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/>
+                                                                    </svg>
+                                                                </template>
+                                                                <template x-if="msg.copied">
+                                                                    <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                        <path d="M20 6 9 17l-5-5"/>
+                                                                    </svg>
+                                                                </template>
+                                                            </button>
+
+                                                            <button type="button"
+                                                                    @@click="regenerateFrom(index)"
+                                                                    :disabled="loading"
+                                                                    title="Regenerate response"
+                                                                    aria-label="Regenerate response"
+                                                                    class="ai-msg-action-btn disabled:opacity-40">
+                                                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/>
+                                                                    <path d="M3 3v5h5"/>
+                                                                </svg>
+                                                            </button>
+
+                                                            <button type="button"
+                                                                    @@click="setFeedback(msg, 'up')"
+                                                                    title="Helpful recommendation"
+                                                                    aria-label="Thumbs up"
+                                                                    class="ai-msg-action-btn"
+                                                                    :class="msg.feedback === 'up' ? 'is-active' : ''">
+                                                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                    <path d="M7 10v12"/>
+                                                                    <path d="M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z"/>
+                                                                </svg>
+                                                            </button>
+
+                                                            <button type="button"
+                                                                    @@click="setFeedback(msg, 'down')"
+                                                                    title="Needs improvement"
+                                                                    aria-label="Thumbs down"
+                                                                    class="ai-msg-action-btn"
+                                                                    :class="msg.feedback === 'down' ? 'is-active' : ''">
+                                                                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                                    <path d="M17 14V2"/>
+                                                                    <path d="M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z"/>
+                                                                </svg>
+                                                            </button>
+                                                        </div>
+                                                    </template>
+                                                </div>
+                                            </article>
+                                        </template>
+                                    </div>
+                                </template>
+
+                                @* Initial Pending Search Indicator before first assistant message object exists *@
+                                <template x-if="loading && (messages.length === 0 || messages[messages.length - 1].role === 'user')">
+                                    <div class="flex items-start gap-3">
+                                        <div class="ai-assistant-avatar" aria-hidden="true">
+                                            <svg class="w-4 h-4 animate-pulse" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+                                                <path d="M17 21a1 1 0 0 0 1-1v-5.35c0-.457.316-.844.727-1.041a4 4 0 0 0-2.134-7.589 5 5 0 0 0-9.186 0 4 4 0 0 0-2.134 7.588c.411.198.727.585.727 1.041V20a1 1 0 0 0 1 1Z"/>
+                                                <path d="M6 17h12"/>
+                                            </svg>
+                                        </div>
+                                        <div class="pt-1">
+                                            <div class="ai-reasoning-pill">
+                                                <span class="w-2 h-2 rounded-full bg-[var(--accent-primary)] animate-pulse shrink-0"></span>
+                                                <span x-text="liveStatus || 'Searching live kitchen menus...'"></span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </template>
                             </div>
 
-                            <input type="text"
-                                   x-model="inputValue"
-                                   :disabled="loading"
-                                   placeholder="Ask anything (e.g., Traditional dinner under 250 EGP, spicy tagine, warm dessert)..."
-                                   class="flex-1 min-w-0 text-sm py-2 px-2 bg-transparent text-[var(--color-text)] placeholder:text-neutral-500 border-0 focus:outline-hidden disabled:opacity-60" />
-
-                            <button type="submit"
-                                    :disabled="loading || !inputValue.trim()"
-                                    aria-label="Send message"
-                                    class="w-9 h-9 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white flex items-center justify-center transition-all cursor-pointer shadow-md shrink-0 disabled:opacity-50">
-                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-up"></use></svg>
-                            </button>
+                            @* Quick Follow-Up Suggestion Chips beneath latest reply *@
+                            <div class="mt-5">
+                                <partial name="~/Views/AIAssistant/Partials/_SuggestionChips.cshtml" />
+                            </div>
                         </div>
-                    </form>
-                </div>
-
-                <!-- Quick Inspiration Prompts -->
-                <div class="space-y-3">
-                    <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--color-text)] flex items-center gap-2">
-                        <svg class="w-3.5 h-3.5 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sparkles"></use></svg>
-                        <span>Quick Ideas</span>
-                    </h2>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <template x-for="preset in presets" :key="preset.title">
-                            <button type="button"
-                                    :disabled="loading"
-                                    @@click="askPreset(preset.prompt)"
-                                    class="text-start p-3.5 rounded-2xl border border-[var(--color-border)] bg-[var(--color-card-bg)] hover:border-[var(--color-primary)]/60 hover:bg-[var(--color-surface-subtle)] transition-all cursor-pointer flex items-start gap-3 disabled:opacity-60">
-                                <span class="text-xl shrink-0" x-text="preset.icon"></span>
-                                <div class="min-w-0">
-                                    <h3 class="text-xs font-bold text-[var(--color-text)]" x-text="preset.title"></h3>
-                                    <p class="text-xs text-[var(--color-text-muted)] line-clamp-2 mt-0.5" x-text="preset.prompt"></p>
-                                </div>
-                            </button>
-                        </template>
                     </div>
-                </div>
+
+                    @* Floating Scroll-to-Latest Button *@
+                    <div x-show="!isNearBottom && messages.length > 0"
+                         x-cloak
+                         x-transition
+                         class="pointer-events-none absolute inset-x-0 bottom-36 flex justify-center z-20">
+                        <button type="button"
+                                @@click="scrollToBottom(true)"
+                                aria-label="Jump to latest message"
+                                class="pointer-events-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-[var(--bg-canvas)] border border-[var(--border-subtle)] text-[var(--text-primary)] shadow-md text-[12px] font-semibold hover:bg-[var(--bg-surface)] cursor-pointer">
+                            <span>Jump to latest</span>
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="m6 9 6 6 6-6"/>
+                            </svg>
+                        </button>
+                    </div>
+
+                    @* Inline Error Notice *@
+                    <div x-show="errorMsg" x-cloak class="ai-reading-col pb-2">
+                        <div class="px-3.5 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-[13px] text-rose-700 dark:text-rose-200 flex items-center justify-between gap-2">
+                            <span x-text="errorMsg"></span>
+                            <button type="button" @@click="errorMsg = ''" class="text-rose-500 hover:text-rose-700 font-bold px-1 cursor-pointer">&times;</button>
+                        </div>
+                    </div>
+
+                    @* Unified Two-Row Floating Composer *@
+                    <partial name="~/Views/AIAssistant/Partials/_ChatComposer.cshtml" />
+                </section>
             </div>
 
-            <!-- Right Column: Live Grounded Recommended Dishes -->
-            <div class="lg:col-span-4 space-y-5">
-                <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-3xl p-5 sm:p-6 shadow-sm">
-                    <div class="flex items-center justify-between pb-3 mb-4 border-b border-[var(--color-border)]">
-                        <div class="flex items-center gap-2">
-                            <svg class="w-4 h-4 text-[var(--color-primary)]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#utensils"></use></svg>
-                            <h2 class="text-xs font-bold uppercase tracking-wider text-[var(--color-text)]">
-                                Matched Live Dishes
-                            </h2>
-                        </div>
-                        <span class="text-xs font-bold text-[var(--color-primary)]" x-text="recommendedDishes.length + ' Dishes'"></span>
-                    </div>
+            <!-- Right Column (Desktop): Independent Scrollable Live Dishes Panel -->
+            <aside aria-label="Recommended Live Dishes"
+                   class="min-h-0 min-w-0 hidden lg:flex flex-col bg-[var(--bg-canvas)] overflow-hidden">
 
+                <div class="shrink-0 px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <svg class="w-4 h-4 text-[var(--accent-primary)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/>
+                            <path d="M7 2v20"/>
+                            <path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/>
+                        </svg>
+                        <h2 class="text-[12.5px] font-bold tracking-wide text-[var(--text-primary)] truncate"
+                            x-text="hasMatchedDishes ? 'Matched Live Dishes' : 'Featured Live Dishes'">
+                            Featured Live Dishes
+                        </h2>
+                    </div>
+                    <span class="px-2.5 py-0.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] text-[11.5px] font-semibold shrink-0 ai-tabular"
+                          x-text="recommendedDishes.length + (recommendedDishes.length === 1 ? ' Dish' : ' Dishes')"></span>
+                </div>
+
+                <div x-ref="sidebarScroll" class="flex-1 min-h-0 overflow-y-auto ai-scroll p-4 space-y-3.5">
                     <template x-if="recommendedDishes.length === 0">
-                        <p class="text-xs text-[var(--color-text-muted)] py-6 text-center">
-                            No available dishes matched right now.
-                        </p>
+                        <div class="py-12 text-center space-y-2">
+                            <p class="text-[13px] text-[var(--text-muted)]">No available dishes matched right now.</p>
+                        </div>
                     </template>
 
-                    <div class="space-y-3.5" x-show="recommendedDishes.length > 0">
-                        <template x-for="dish in recommendedDishes" :key="dish.id">
-                            <div class="group border border-[var(--color-border)] hover:border-[var(--color-primary)] rounded-2xl p-3.5 bg-white dark:bg-neutral-800/80 transition-all shadow-xs flex flex-col gap-3">
-                                <div class="flex items-start gap-3">
-                                    <template x-if="dish.imageUrl">
-                                        <img :src="dish.imageUrl" :alt="dish.name"
-                                             class="w-20 h-20 rounded-xl object-cover shrink-0 group-hover:scale-105 transition-transform duration-300" />
-                                    </template>
-                                    <template x-if="!dish.imageUrl">
-                                        <div class="w-20 h-20 rounded-xl bg-[var(--color-surface-subtle)] text-[var(--color-text-muted)] flex items-center justify-center shrink-0">
-                                            <svg class="w-7 h-7 opacity-50" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#utensils"></use></svg>
-                                        </div>
-                                    </template>
+                    <template x-if="recommendedDishes.length > 0">
+                        <article class="group border border-[var(--border-card)] hover:border-[var(--border-chip-hover)] rounded-2xl overflow-hidden bg-[var(--bg-card-inline)] transition-colors flex flex-col">
+                            <a :href="'/Dishes/Details/' + recommendedDishes[0].id" class="relative block aspect-[16/10] bg-[var(--bg-surface-hover)] overflow-hidden">
+                                <template x-if="recommendedDishes[0].imageUrl">
+                                    <img :src="recommendedDishes[0].imageUrl" :alt="recommendedDishes[0].name"
+                                         class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+                                </template>
+                                <template x-if="!recommendedDishes[0].imageUrl">
+                                    <div class="w-full h-full flex items-center justify-center text-[var(--text-muted)]">
+                                        <svg class="w-9 h-9 opacity-45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+                                    </div>
+                                </template>
 
-                                    <div class="flex-1 min-w-0 space-y-1">
-                                        <span class="inline-block text-[10px] font-bold text-[var(--color-primary)] bg-[var(--color-primary)]/10 px-2 py-0.5 rounded-full truncate max-w-full"
-                                              x-text="dish.kitchenName"></span>
+                                <span class="absolute top-2.5 start-2.5 inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[var(--bg-user-bubble)] text-white text-[11px] font-semibold">
+                                    <span x-text="hasMatchedDishes ? 'Top Match' : 'Popular Pick'"></span>
+                                </span>
 
-                                        <h3 class="font-bold text-xs text-[var(--color-text)] truncate hover:text-[var(--color-primary)]">
-                                            <a :href="'/Dishes/Details/' + dish.id" x-text="dish.name"></a>
-                                        </h3>
+                                <template x-if="recommendedDishes[0].rating > 0">
+                                    <span class="ai-rating-badge ai-tabular absolute top-2.5 end-2.5">
+                                        <span>&#9733;</span>
+                                        <span x-text="Number(recommendedDishes[0].rating).toFixed(1)"></span>
+                                    </span>
+                                </template>
+                            </a>
 
-                                        <div class="flex items-center gap-2 text-[11px] text-[var(--color-text-muted)]">
-                                            <template x-if="dish.rating > 0">
-                                                <span class="flex items-center gap-0.5 text-amber-500 font-semibold">
-                                                    <span>★</span>
-                                                    <span x-text="dish.rating.toFixed(1)"></span>
-                                                </span>
-                                            </template>
-                                            <span class="truncate" x-text="dish.area"></span>
-                                        </div>
+                            <div class="p-3.5 space-y-2.5">
+                                <div class="space-y-1">
+                                    <div class="flex items-center justify-between gap-2">
+                                        <span class="text-[12px] font-medium text-[var(--text-secondary)] truncate"
+                                              x-text="recommendedDishes[0].kitchenName + (recommendedDishes[0].area ? ' (' + recommendedDishes[0].area + ')' : '')"></span>
+                                    </div>
 
-                                        <div class="flex items-baseline gap-2 pt-0.5">
-                                            <span class="text-xs font-bold text-[var(--color-primary)]" x-text="Number(dish.price).toFixed(2) + ' EGP'"></span>
-                                            <template x-if="dish.originalPrice && dish.originalPrice > dish.price">
-                                                <span class="text-[10px] text-[var(--color-text-muted)] line-through" x-text="Number(dish.originalPrice).toFixed(2) + ' EGP'"></span>
-                                            </template>
-                                        </div>
+                                    <h3 class="font-bold text-[15px] text-[var(--text-primary)] leading-snug">
+                                        <a :href="'/Dishes/Details/' + recommendedDishes[0].id" class="hover:underline" x-text="recommendedDishes[0].name"></a>
+                                    </h3>
+
+                                    <div class="flex items-baseline gap-2 pt-0.5">
+                                        <span class="text-[15.5px] font-bold text-[var(--text-primary)] ai-tabular"
+                                              x-text="Number(recommendedDishes[0].price).toFixed(0) + ' EGP'"></span>
+                                        <template x-if="recommendedDishes[0].originalPrice && recommendedDishes[0].originalPrice > recommendedDishes[0].price">
+                                            <span class="text-[12px] text-[var(--text-muted)] line-through ai-tabular"
+                                                  x-text="Number(recommendedDishes[0].originalPrice).toFixed(0) + ' EGP'"></span>
+                                        </template>
                                     </div>
                                 </div>
 
-                                <div class="pt-2 border-t border-[var(--color-border-light)] flex items-center justify-between gap-2">
-                                    <a :href="'/Dishes/Details/' + dish.id"
-                                       class="text-xs font-semibold text-[var(--color-text)] hover:text-[var(--color-primary)] flex items-center gap-1">
-                                        <span>Details</span>
-                                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-right"></use></svg>
+                                <div class="pt-2.5 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                                    <a :href="'/Dishes/Details/' + recommendedDishes[0].id"
+                                       class="text-[12.5px] font-medium text-[var(--text-subtle)] hover:underline">
+                                        View Details
                                     </a>
 
-                                    <form method="post" action="/Cart/Add" class="inline">
+                                    <form method="post" action="/Cart/Add" class="inline" @@submit="cartPendingId = recommendedDishes[0].id">
                                         @Html.AntiForgeryToken()
-                                        <input type="hidden" name="dishId" :value="dish.id" />
+                                        <input type="hidden" name="dishId" :value="recommendedDishes[0].id" />
                                         <input type="hidden" name="quantity" value="1" />
                                         <button type="submit"
-                                                class="bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-bold px-3 py-1.5 rounded-full flex items-center gap-1.5 transition-colors cursor-pointer">
-                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#shopping-bag"></use></svg>
-                                            <span>Add to Cart</span>
+                                                :disabled="cartPendingId === recommendedDishes[0].id"
+                                                class="ai-cta-btn">
+                                            <span x-text="cartPendingId === recommendedDishes[0].id ? 'Adding...' : 'Add to Cart'"></span>
                                         </button>
                                     </form>
                                 </div>
                             </div>
-                        </template>
-                    </div>
+                        </article>
+                    </template>
+
+                    <template x-if="recommendedDishes.length > 1">
+                        <div class="space-y-2.5">
+                            <div class="text-[11.5px] font-semibold uppercase tracking-wide text-[var(--text-muted)] pt-1">
+                                <span x-text="'More Dishes (' + (recommendedDishes.length - 1) + ')'"></span>
+                            </div>
+
+                            <template x-for="dish in recommendedDishes.slice(1)" :key="dish.id">
+                                <article class="group border border-[var(--border-card)] hover:border-[var(--border-chip-hover)] rounded-2xl p-3 bg-[var(--bg-card-inline)] transition-colors flex flex-col gap-2.5">
+                                    <div class="flex items-start gap-3">
+                                        <a :href="'/Dishes/Details/' + dish.id" class="w-18 h-16 rounded-[10px] overflow-hidden bg-[var(--bg-surface-hover)] shrink-0 block">
+                                            <template x-if="dish.imageUrl">
+                                                <img :src="dish.imageUrl" :alt="dish.name" loading="lazy"
+                                                     class="w-full h-full object-cover" />
+                                            </template>
+                                            <template x-if="!dish.imageUrl">
+                                                <div class="w-full h-full flex items-center justify-center text-[var(--text-muted)]">
+                                                    <svg class="w-5 h-5 opacity-45" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2"/><path d="M7 2v20"/><path d="M21 15V2v0a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
+                                                </div>
+                                            </template>
+                                        </a>
+
+                                        <div class="flex-1 min-w-0 space-y-0.5">
+                                            <h3 class="font-bold text-[13.5px] text-[var(--text-primary)] truncate">
+                                                <a :href="'/Dishes/Details/' + dish.id" class="hover:underline" x-text="dish.name"></a>
+                                            </h3>
+                                            <p class="text-[12px] text-[var(--text-secondary)] truncate"
+                                               x-text="dish.kitchenName + (dish.area ? ' (' + dish.area + ')' : '')"></p>
+                                            <div class="flex items-center gap-2 pt-0.5">
+                                                <span class="text-[13.5px] font-bold text-[var(--text-primary)] ai-tabular"
+                                                      x-text="Number(dish.price).toFixed(0) + ' EGP'"></span>
+                                                <template x-if="dish.rating > 0">
+                                                    <span class="ai-rating-badge ai-tabular !py-0 !px-1.5 !text-[11px]">
+                                                        <span>&#9733;</span>
+                                                        <span x-text="Number(dish.rating).toFixed(1)"></span>
+                                                    </span>
+                                                </template>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                                        <a :href="'/Dishes/Details/' + dish.id"
+                                           class="text-[12px] font-medium text-[var(--text-subtle)] hover:underline">
+                                            View Details
+                                        </a>
+
+                                        <form method="post" action="/Cart/Add" class="inline" @@submit="cartPendingId = dish.id">
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="dishId" :value="dish.id" />
+                                            <input type="hidden" name="quantity" value="1" />
+                                            <button type="submit"
+                                                    :disabled="cartPendingId === dish.id"
+                                                    class="ai-cta-btn !py-1.5 !px-3 !text-[12px]">
+                                                <span x-text="cartPendingId === dish.id ? 'Adding...' : 'Add to Cart'"></span>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </article>
+                            </template>
+                        </div>
+                    </template>
                 </div>
 
-                <div class="bg-amber-500/5 border border-amber-500/20 rounded-2xl p-4 space-y-1.5 text-xs">
-                    <div class="flex items-center gap-2 font-bold text-[var(--color-text)]">
-                        <svg class="w-4 h-4 text-amber-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#shield-check"></use></svg>
-                        <span>100% Real Kitchen Inventory</span>
-                    </div>
-                    <p class="text-xs text-[var(--color-text-muted)] leading-relaxed">
-                        Every dish shown here is verified live from currently open SofraDayma kitchens — zero invented items or outdated prices.
-                    </p>
+                <div class="shrink-0 px-4 py-2.5 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center gap-2 text-[12px] text-[var(--text-secondary)]">
+                    <span><strong class="text-[var(--text-primary)]">Live Kitchen Inventory</strong> &bull; Verified menus &amp; pricing</span>
                 </div>
-            </div>
+            </aside>
         </div>
     </div>
+
+    <!-- Mobile & Tablet Responsive Recommendations Drawer (<dialog>) -->
+    <dialog x-ref="dishesDrawer"
+            closedby="any"
+            aria-labelledby="ai-drawer-title"
+            class="ai-dishes-drawer lg:hidden">
+
+        <div class="shrink-0 px-5 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-3 bg-[var(--bg-canvas)]">
+            <h1 id="ai-drawer-title" class="text-[14px] font-bold text-[var(--text-primary)] flex items-center gap-2">
+                <span x-text="hasMatchedDishes ? 'Matched Live Dishes' : 'Featured Live Dishes'"></span>
+                <span class="px-2 py-0.5 rounded-full bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-[var(--text-secondary)] text-[11.5px] font-semibold ai-tabular"
+                      x-text="recommendedDishes.length"></span>
+            </h1>
+
+            <form method="dialog">
+                <button type="submit"
+                        autofocus
+                        aria-label="Close recommendations"
+                        class="w-8 h-8 rounded-full border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer">
+                    &times;
+                </button>
+            </form>
+        </div>
+
+        <div x-show="drawerCartNotice"
+             x-cloak
+             role="status"
+             class="shrink-0 mx-4 mt-3 px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-[12.5px] font-medium text-emerald-800 dark:text-emerald-200">
+            <span x-text="drawerCartNotice"></span>
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto ai-scroll p-4 space-y-3">
+            <template x-if="recommendedDishes.length === 0">
+                <p class="text-[13px] text-[var(--text-muted)] py-8 text-center">No available dishes matched right now.</p>
+            </template>
+
+            <template x-for="dish in recommendedDishes" :key="dish.id">
+                <article class="border border-[var(--border-card)] rounded-2xl p-3 bg-[var(--bg-card-inline)] flex flex-col gap-2.5">
+                    <div class="flex items-start gap-3">
+                        <a :href="'/Dishes/Details/' + dish.id" class="w-20 h-16 rounded-[10px] overflow-hidden bg-[var(--bg-surface-hover)] shrink-0 block">
+                            <img :src="dish.imageUrl || '/images/placeholders/dish-default.png'" :alt="dish.name" loading="lazy" class="w-full h-full object-cover" />
+                        </a>
+                        <div class="flex-1 min-w-0 space-y-0.5">
+                            <h3 class="font-bold text-[14px] text-[var(--text-primary)] truncate">
+                                <a :href="'/Dishes/Details/' + dish.id" class="hover:underline" x-text="dish.name"></a>
+                            </h3>
+                            <p class="text-[12px] text-[var(--text-secondary)] truncate" x-text="dish.kitchenName + (dish.area ? ' (' + dish.area + ')' : '')"></p>
+                            <div class="flex items-center gap-2 pt-0.5">
+                                <span class="text-[14px] font-bold text-[var(--text-primary)] ai-tabular" x-text="Number(dish.price).toFixed(0) + ' EGP'"></span>
+                                <template x-if="dish.rating > 0">
+                                    <span class="ai-rating-badge ai-tabular !py-0 !px-1.5 !text-[11px]">
+                                        <span>&#9733;</span>
+                                        <span x-text="Number(dish.rating).toFixed(1)"></span>
+                                    </span>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="pt-2 border-t border-[var(--border-subtle)] flex items-center justify-between gap-2">
+                        <a :href="'/Dishes/Details/' + dish.id" class="text-[12px] font-medium text-[var(--text-subtle)] hover:underline">View Details</a>
+                        <form method="post" action="/Cart/Add" class="inline" @@submit="cartPendingId = dish.id">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="dishId" :value="dish.id" />
+                            <input type="hidden" name="quantity" value="1" />
+                            <button type="submit" :disabled="cartPendingId === dish.id" class="ai-cta-btn !py-1.5 !px-3 !text-[12px]">
+                                <span x-text="cartPendingId === dish.id ? 'Adding...' : 'Add to Cart'"></span>
+                            </button>
+                        </form>
+                    </div>
+                </article>
+            </template>
+        </div>
+    </dialog>
+
+    <!-- Mobile & Tablet Responsive Chat History Drawer (<dialog>) -->
+    <dialog x-ref="historyDrawer"
+            closedby="any"
+            aria-labelledby="ai-history-drawer-title"
+            class="ai-history-drawer lg:hidden">
+
+        <div class="shrink-0 h-14 px-4 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2 bg-[var(--bg-canvas)]">
+            <h1 id="ai-history-drawer-title" class="text-[14px] font-bold text-[var(--text-primary)]">
+                Conversations
+            </h1>
+
+            <form method="dialog">
+                <button type="submit"
+                        autofocus
+                        aria-label="Close chat history"
+                        class="w-8 h-8 rounded-full border border-[var(--border-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] flex items-center justify-center cursor-pointer">
+                    &times;
+                </button>
+            </form>
+        </div>
+
+        <div class="shrink-0 p-3 space-y-2 border-b border-[var(--border-subtle)]">
+            <button type="button"
+                    @@click="startNewChat(); closeHistoryDrawer()"
+                    class="w-full flex items-center gap-2 px-3 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[13px] font-semibold text-[var(--text-primary)] cursor-pointer">
+                <svg class="w-4 h-4 text-[var(--accent-primary)] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="12" cy="12" r="10"/>
+                    <path d="M8 12h8"/>
+                    <path d="M12 8v8"/>
+                </svg>
+                <span>New Chat</span>
+            </button>
+
+            @if (Model.IsAuthenticated)
+            {
+                <div x-show="recentConversations.length > 0" class="relative">
+                    <input type="search"
+                           x-model="chatSearch"
+                           placeholder="Search chats..."
+                           aria-label="Search conversations"
+                           class="w-full px-3 py-1.5 text-[12.5px] rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] focus:outline-hidden" />
+                </div>
+            }
+        </div>
+
+        <div class="flex-1 min-h-0 overflow-y-auto ai-scroll p-2.5 space-y-0.5">
+            @if (Model.IsAuthenticated)
+            {
+                <template x-if="filteredConversations().length === 0">
+                    <p class="text-[12.5px] text-[var(--text-muted)] text-center py-6 px-2"
+                       x-text="chatSearch.trim() ? 'No matching chats.' : 'No past chats yet.'"></p>
+                </template>
+
+                <template x-for="conv in filteredConversations()" :key="conv.id">
+                    <div :class="conversationId === conv.id ? 'bg-[var(--bg-surface-hover)] font-semibold' : 'hover:bg-[var(--bg-surface)]'"
+                         class="flex items-center gap-1 px-2.5 py-2 rounded-xl transition-colors">
+                        <button type="button"
+                                @@click="loadConversation(conv.id); closeHistoryDrawer()"
+                                class="flex-1 min-w-0 text-start cursor-pointer">
+                            <div class="text-[13px] text-[var(--text-primary)] truncate" x-text="conv.title"></div>
+                            <div class="text-[11px] text-[var(--text-secondary)] font-normal truncate ai-tabular"
+                                 x-text="conv.messageCount + ' msgs • ' + formatDate(conv.createdAt)"></div>
+                        </button>
+                        <button type="button"
+                                @@click.stop="deleteConversation(conv.id)"
+                                title="Delete chat"
+                                aria-label="Delete conversation"
+                                class="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-rose-600 cursor-pointer shrink-0">
+                            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <path d="M3 6h18"/>
+                                <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
+                                <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
+                            </svg>
+                        </button>
+                    </div>
+                </template>
+            }
+            else
+            {
+                <div class="p-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-2 text-[12.5px]">
+                    <p class="text-[var(--text-secondary)] leading-relaxed">
+                        Sign in to save your chat history &amp; allergies across sessions.
+                    </p>
+                    <a href="/Account/Login?ReturnUrl=/AIAssistant"
+                       class="inline-flex items-center gap-1 font-semibold text-[var(--accent-primary)] hover:underline">
+                        <span>Sign in</span>
+                    </a>
+                </div>
+            }
+        </div>
+    </dialog>
 </div>
 
 @section Scripts {
 <script>
     function aiAssistantPage() {
+        const initialFeaturedDishes = @Html.Raw(initialDishesJson);
+        const initialMessages = @Html.Raw(initialMessagesJson);
+        const customerArea = @Html.Raw(customerAreaJson);
+        const dietaryPrefs = @Html.Raw(dietaryJson);
+        const allergiesInfo = @Html.Raw(allergiesJson);
+
+        const savedIdsRaw = (() => {
+            try { return JSON.parse(localStorage.getItem('sofradayma_ai_saved_ids') || '[]'); }
+            catch { return []; }
+        })();
+
         return {
             conversationId: @(Model.ConversationId?.ToString() ?? "null"),
             remainingQuota: @Model.RemainingQuota,
-            messages: @Html.Raw(initialMessagesJson),
-            recommendedDishes: @Html.Raw(initialDishesJson),
+            messages: initialMessages.map(m => ({
+                role: m.role,
+                content: m.content,
+                thinkingSteps: [],
+                recommendedDishes: [],
+                showThinking: false,
+                elapsedSec: null,
+                modelUsed: null,
+                usedFallback: false,
+                streaming: false,
+                feedback: null,
+                copied: false
+            })),
+            initialFeaturedDishes,
+            recommendedDishes: [...initialFeaturedDishes],
             availableModels: @Html.Raw(availableModelsJson),
             recentConversations: @Html.Raw(recentConversationsJson),
+            savedConversationIds: Array.isArray(savedIdsRaw) ? savedIdsRaw : [],
             selectedModel: localStorage.getItem('homechef_ai_model') || '',
             modelMenuOpen: false,
-            historyMenuOpen: false,
+            settingsOpen: false,
+            historyTab: 'all',
+            sidebarCollapsed: (() => {
+                const saved = localStorage.getItem('sofradayma_ai_history_collapsed');
+                if (saved === '1') return true;
+                if (saved === '0') return false;
+                return true;
+            })(),
+            chatSearch: '',
+            hasMatchedDishes: false,
+            hasNewDishes: false,
+            isNearBottom: true,
+            drawerCartNotice: '',
+            drawerCartTimer: null,
+            cartPendingId: null,
             liveStatus: '',
-            inputValue: '',
+            inputText: '',
+            attachmentHint: '',
             thinkEnabled: true,
             loading: false,
+            abortController: null,
             errorMsg: '',
+
+            presets: [
+                { icon: '🍲', title: 'Traditional Egyptian Dinner', prompt: 'Recommend a traditional Egyptian dinner from available kitchens' },
+                { icon: '💰', title: 'Meals Under 200 EGP', prompt: 'Suggest delicious homemade dishes under 200 EGP' },
+                { icon: '🍯', title: 'Warm Homemade Desserts', prompt: 'What homemade desserts or sweet dishes are available right now?' },
+                { icon: '🔥', title: 'Chef Top-Rated Specials', prompt: 'What are the highest-rated signature dishes available today?' }
+            ],
+
+            get followUpChips() {
+                if (!this.messages || this.messages.length === 0) return [];
+                const areaLabel = customerArea ? `${customerArea} only` : 'Heliopolis only';
+                return [
+                    { label: 'Show savory mains', prompt: 'Show savory homemade main courses available right now' },
+                    { label: 'Under 200 EGP', prompt: 'Filter recommendations to dishes under 200 EGP' },
+                    { label: areaLabel, prompt: `Show dishes available in ${customerArea || 'Heliopolis'} right now` },
+                    { label: 'See active kitchens', prompt: 'Which kitchens are currently open and taking orders?' }
+                ];
+            },
+
+            init() {
+                if (this.messages.length > 0) {
+                    this.scrollToBottom(true);
+                }
+
+                if (!('closedBy' in HTMLDialogElement.prototype)) {
+                    [this.$refs.dishesDrawer, this.$refs.historyDrawer].forEach((dialog) => {
+                        if (!dialog) return;
+                        const isOutside = (e) => {
+                            const r = dialog.getBoundingClientRect();
+                            return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+                        };
+                        let pressedOutside = false;
+                        dialog.addEventListener('pointerdown', (e) => { pressedOutside = isOutside(e); });
+                        dialog.addEventListener('pointerup', (e) => {
+                            if (pressedOutside && isOutside(e)) dialog.close();
+                        });
+                    });
+                }
+            },
+
+            toggleHistorySidebar() {
+                this.sidebarCollapsed = !this.sidebarCollapsed;
+                localStorage.setItem('sofradayma_ai_history_collapsed', this.sidebarCollapsed ? '1' : '0');
+            },
+
+            openRecentsFromRail(tab = 'all') {
+                this.historyTab = tab;
+                this.sidebarCollapsed = false;
+                localStorage.setItem('sofradayma_ai_history_collapsed', '0');
+                this.$nextTick(() => this.$refs.chatSearchInput?.focus());
+            },
+
+            isSavedConversation(id) {
+                return this.savedConversationIds.includes(id);
+            },
+
+            toggleSavedConversation(id) {
+                if (this.isSavedConversation(id)) {
+                    this.savedConversationIds = this.savedConversationIds.filter(x => x !== id);
+                } else {
+                    this.savedConversationIds.push(id);
+                }
+                localStorage.setItem('sofradayma_ai_saved_ids', JSON.stringify(this.savedConversationIds));
+            },
+
+            openHistoryDrawer() {
+                this.$refs.historyDrawer?.showModal();
+            },
+
+            closeHistoryDrawer() {
+                this.$refs.historyDrawer?.close();
+            },
+
+            filteredConversations() {
+                let list = this.recentConversations;
+                if (this.historyTab === 'saved') {
+                    list = list.filter(c => this.savedConversationIds.includes(c.id));
+                }
+                const q = this.chatSearch.trim().toLowerCase();
+                if (!q) return list;
+                return list.filter(c => (c.title || '').toLowerCase().includes(q));
+            },
 
             formatDate(iso) {
                 if (!iso) return '';
@@ -452,55 +1061,133 @@
 
             selectedModelLabel() {
                 const match = this.availableModels.find(m => m.id === this.selectedModel);
-                return match ? match.label : 'Auto';
+                return match ? match.label : 'Gemini Auto';
             },
-            presets: [
-                { icon: '🍲', title: 'Traditional Egyptian Dinner', prompt: 'Recommend a traditional Egyptian dinner from available kitchens' },
-                { icon: '💰', title: 'Meals Under 200 EGP', prompt: 'Suggest delicious homemade dishes under 200 EGP' },
-                { icon: '🍯', title: 'Warm Homemade Desserts', prompt: 'What homemade desserts or sweet dishes are available right now?' },
-                { icon: '🔥', title: 'Chef Top-Rated Specials', prompt: 'What are the highest-rated signature dishes available today?' }
-            ],
+
+            toggleAttachmentHelper() {
+                if (this.attachmentHint) {
+                    this.attachmentHint = '';
+                    return;
+                }
+                const parts = [];
+                if (customerArea) parts.push(`Area: ${customerArea}`);
+                if (dietaryPrefs) parts.push(`Diet: ${dietaryPrefs}`);
+                if (allergiesInfo) parts.push(`Avoid: ${allergiesInfo}`);
+                this.attachmentHint = parts.length > 0
+                    ? `Active context (${parts.join(' • ')}) is automatically included in recommendations.`
+                    : 'Tip: You can mention neighborhood, spice preference, or budget right in your prompt.';
+            },
 
             getAntiForgeryToken() {
                 return document.querySelector('#__AjaxGlobalAntiForgeryForm input[name="__RequestVerificationToken"]')?.value || '';
             },
 
-            scrollToBottom() {
+            onChatScroll() {
+                const el = this.$refs.chatScroll;
+                if (!el) return;
+                this.isNearBottom = (el.scrollHeight - el.scrollTop - el.clientHeight) < 96;
+            },
+
+            scrollToBottom(force = false) {
+                if (!force && !this.isNearBottom) return;
                 this.$nextTick(() => {
                     const el = this.$refs.chatScroll;
-                    if (el) el.scrollTop = el.scrollHeight;
+                    if (el) {
+                        el.scrollTop = el.scrollHeight;
+                        this.isNearBottom = true;
+                    }
                 });
             },
 
+            openDishesDrawer() {
+                this.hasNewDishes = false;
+                this.$refs.dishesDrawer?.showModal();
+            },
+
+            onCartAdded(detail) {
+                this.cartPendingId = null;
+                if (!this.$refs.dishesDrawer?.open) return;
+                this.drawerCartNotice = detail?.message || 'Added to your cart!';
+                if (this.drawerCartTimer) clearTimeout(this.drawerCartTimer);
+                this.drawerCartTimer = setTimeout(() => { this.drawerCartNotice = ''; }, 3000);
+            },
+
+            onComposerKeydown(event) {
+                if (event.key === 'Enter' && !event.shiftKey) {
+                    event.preventDefault();
+                    if (event.isComposing || event.keyCode === 229) return;
+                    this.$refs.composerForm?.requestSubmit();
+                }
+            },
+
             askPreset(prompt) {
-                this.inputValue = prompt;
+                this.inputText = prompt;
                 this.sendMessage();
             },
 
+            stopGeneration() {
+                if (this.abortController) {
+                    this.abortController.abort();
+                }
+            },
+
+            async copyMessage(msg) {
+                if (!msg || !msg.content) return;
+                try {
+                    await navigator.clipboard.writeText(msg.content);
+                    msg.copied = true;
+                    setTimeout(() => { msg.copied = false; }, 1800);
+                } catch {}
+            },
+
+            setFeedback(msg, value) {
+                msg.feedback = msg.feedback === value ? null : value;
+            },
+
+            regenerateFrom(assistantIndex) {
+                if (this.loading) return;
+                for (let i = assistantIndex - 1; i >= 0; i--) {
+                    if (this.messages[i]?.role === 'user' && this.messages[i].content) {
+                        const prompt = this.messages[i].content;
+                        this.inputText = prompt;
+                        this.sendMessage();
+                        return;
+                    }
+                }
+            },
+
             async sendMessage() {
-                const prompt = this.inputValue.trim();
+                const prompt = this.inputText.trim();
                 if (!prompt || this.loading) return;
 
+                const startedAt = performance.now();
                 this.errorMsg = '';
-                this.liveStatus = 'Connecting to SofraDayma AI…';
-                this.inputValue = '';
+                this.liveStatus = 'Searching live kitchen menus...';
+                this.inputText = '';
                 this.messages.push({ role: 'user', content: prompt });
                 this.loading = true;
-                this.scrollToBottom();
+                this.abortController = new AbortController();
+                this.scrollToBottom(true);
 
-                const assistantMsg = {
+                let assistantMsg = {
                     role: 'assistant',
                     content: '',
-                    steps: [],
+                    thinkingSteps: [],
+                    recommendedDishes: [],
+                    showThinking: false,
+                    elapsedSec: null,
                     modelUsed: null,
                     usedFallback: false,
-                    streaming: true
+                    streaming: true,
+                    feedback: null,
+                    copied: false
                 };
                 let pushedAssistant = false;
 
                 try {
                     const res = await fetch('/AIAssistant/AskStream', {
                         method: 'POST',
+                        signal: this.abortController.signal,
                         headers: {
                             'Content-Type': 'application/json',
                             'RequestVerificationToken': this.getAntiForgeryToken()
@@ -514,7 +1201,7 @@
                     });
 
                     if (!res.ok) {
-                        let errText = 'Could not reach the AI Assistant right now.';
+                        let errText = 'Could not reach the AI Concierge right now.';
                         try {
                             const errData = await res.json();
                             if (errData && errData.errorMessage) errText = errData.errorMessage;
@@ -546,15 +1233,22 @@
 
                             if (ev.type === 'step' && ev.text) {
                                 this.liveStatus = ev.text;
+                                if (!pushedAssistant) {
+                                    this.messages.push(assistantMsg);
+                                    assistantMsg = this.messages[this.messages.length - 1];
+                                    pushedAssistant = true;
+                                }
+                                assistantMsg.thinkingSteps.push(ev.text);
                             } else if (ev.type === 'token' && ev.text) {
                                 if (!pushedAssistant) {
                                     this.messages.push(assistantMsg);
+                                    assistantMsg = this.messages[this.messages.length - 1];
                                     pushedAssistant = true;
                                 }
                                 assistantMsg.content += ev.text;
                                 this.scrollToBottom();
                             } else if (ev.type === 'error') {
-                                this.errorMsg = ev.errorMessage || 'Could not reach the AI Assistant right now.';
+                                this.errorMsg = ev.errorMessage || 'Could not reach the AI Concierge right now.';
                                 if (typeof ev.remainingQuota === 'number') {
                                     this.remainingQuota = ev.remainingQuota;
                                 }
@@ -569,34 +1263,48 @@
                                 }
                                 if (!pushedAssistant) {
                                     this.messages.push(assistantMsg);
+                                    assistantMsg = this.messages[this.messages.length - 1];
                                     pushedAssistant = true;
                                 }
                                 assistantMsg.content = data.reply || assistantMsg.content;
-                                assistantMsg.steps = data.thinkingSteps || [];
+                                assistantMsg.thinkingSteps = Array.isArray(data.thinkingSteps) ? data.thinkingSteps : assistantMsg.thinkingSteps;
+                                assistantMsg.recommendedDishes = Array.isArray(data.recommendedDishes) ? data.recommendedDishes : [];
+                                assistantMsg.showThinking = false;
+                                assistantMsg.elapsedSec = ((performance.now() - startedAt) / 1000).toFixed(1);
                                 assistantMsg.modelUsed = data.modelUsed || null;
                                 assistantMsg.usedFallback = Boolean(data.usedFallback);
                                 assistantMsg.streaming = false;
 
                                 if (Array.isArray(data.recommendedDishes)) {
                                     this.recommendedDishes = data.recommendedDishes;
+                                    this.hasMatchedDishes = true;
+                                    this.hasNewDishes = data.recommendedDishes.length > 0;
+                                    this.$nextTick(() => {
+                                        if (this.$refs.sidebarScroll) {
+                                            this.$refs.sidebarScroll.scrollTop = 0;
+                                        }
+                                    });
                                 }
                                 this.scrollToBottom();
                             }
                         }
                     }
                 } catch (e) {
-                    this.errorMsg = 'Network error while contacting the AI Assistant. Please try again.';
+                    if (e?.name !== 'AbortError') {
+                        this.errorMsg = 'Network error while contacting the AI Concierge. Please try again.';
+                    }
                 } finally {
                     assistantMsg.streaming = false;
                     this.liveStatus = '';
                     this.loading = false;
+                    this.abortController = null;
+                    this.$nextTick(() => this.$refs.composer?.focus());
                 }
             },
 
             async loadConversation(id) {
                 if (!id || this.loading) return;
                 this.errorMsg = '';
-                this.historyMenuOpen = false;
                 try {
                     const res = await fetch('/AIAssistant/Conversation/' + id);
                     if (res.ok) {
@@ -605,14 +1313,19 @@
                         this.messages = (data.messages || []).map(m => ({
                             role: m.role,
                             content: m.content,
-                            steps: [],
+                            thinkingSteps: [],
+                            recommendedDishes: [],
+                            showThinking: false,
+                            elapsedSec: null,
                             modelUsed: null,
                             usedFallback: false,
-                            streaming: false
+                            streaming: false,
+                            feedback: null,
+                            copied: false
                         }));
-                        this.scrollToBottom();
+                        this.scrollToBottom(true);
                     }
-                } catch (e) {
+                } catch {
                     this.errorMsg = 'Could not load that conversation.';
                 }
             },
@@ -632,14 +1345,22 @@
                         if (this.conversationId === id) {
                             this.conversationId = null;
                             this.messages = [];
+                            this.recommendedDishes = [...this.initialFeaturedDishes];
+                            this.hasMatchedDishes = false;
+                            this.hasNewDishes = false;
+                            this.isNearBottom = true;
                         }
                     }
-                } catch (e) {}
+                } catch {}
             },
 
             async startNewChat() {
                 this.errorMsg = '';
                 this.messages = [];
+                this.recommendedDishes = [...this.initialFeaturedDishes];
+                this.hasMatchedDishes = false;
+                this.hasNewDishes = false;
+                this.isNearBottom = true;
                 try {
                     const res = await fetch('/AIAssistant/NewChat', {
                         method: 'POST',
@@ -652,13 +1373,14 @@
                             this.recentConversations = data.recentConversations;
                         }
                     }
-                } catch (e) {}
+                } catch {}
+                this.$nextTick(() => this.$refs.composer?.focus());
             },
 
             renderMarkdown(raw) {
                 const formatInline = (text) => text
                     .replace(/\[([^\]]+)\]\((\/(?:Dishes|Chefs)\/Details\/\d+|\/Orders\/Track\/\d+|\/Account\/Login)\)/g,
-                        '<a href="$2" class="font-semibold text-[var(--color-primary)] underline hover:opacity-80">$1</a>')
+                        '<a href="$2">$1</a>')
                     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
                     .replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
 
@@ -688,7 +1410,7 @@
                     const headingMatch = line.match(/^#{1,4}\s+(.+)$/);
                     if (headingMatch) {
                         closeList();
-                        html += `<h4 class="font-bold text-[var(--color-text)] pt-1">${formatInline(headingMatch[1])}</h4>`;
+                        html += `<h4>${formatInline(headingMatch[1])}</h4>`;
                         continue;
                     }
 
@@ -696,7 +1418,7 @@
                     if (ulMatch) {
                         if (listType !== 'ul') {
                             closeList();
-                            html += '<ul class="list-disc ps-5 space-y-1">';
+                            html += '<ul>';
                             listType = 'ul';
                         }
                         html += `<li>${formatInline(ulMatch[1])}</li>`;
@@ -707,7 +1429,7 @@
                     if (olMatch) {
                         if (listType !== 'ol') {
                             closeList();
-                            html += '<ol class="list-decimal ps-5 space-y-1">';
+                            html += '<ol>';
                             listType = 'ol';
                         }
                         html += `<li>${formatInline(olMatch[1])}</li>`;

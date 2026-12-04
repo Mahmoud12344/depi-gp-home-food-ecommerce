@@ -1,0 +1,252 @@
+@model depiR5gp.ViewModels.NotificationHistoryVM
+@{
+    ViewData["Title"] = "Notification History";
+    if (User.IsInRole("Admin"))
+    {
+        Layout = "~/Views/Shared/_AdminLayout.cshtml";
+        ViewData["ActiveAdminTab"] = "notifications";
+    }
+    else if (User.IsInRole("Chef"))
+    {
+        Layout = "~/Views/Shared/_ChefLayout.cshtml";
+        ViewData["ActiveChefTab"] = "notifications";
+    }
+    else if (User.IsInRole("Customer"))
+    {
+        Layout = "~/Views/Shared/_CustomerLayout.cshtml";
+        ViewData["ActiveCustomerTab"] = "notifications";
+    }
+
+    var inPortal = User.IsInRole("Admin") || User.IsInRole("Chef") || User.IsInRole("Customer");
+
+    string TabClass(bool active) => active
+        ? "bg-[var(--color-primary)] text-white border-[var(--color-primary)] shadow-xs"
+        : "bg-[var(--color-card-bg)] text-[var(--color-text-muted)] border-[var(--color-border)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)]";
+}
+
+<div class="@(inPortal ? "w-full space-y-6" : "w-full max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6")">
+    <!-- Header & Actions -->
+    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div class="flex items-start gap-3">
+            <div class="w-11 h-11 rounded-2xl bg-[var(--color-primary-light)] text-[var(--color-primary)] flex items-center justify-center shrink-0 border border-[var(--color-border)]">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#bell"></use></svg>
+            </div>
+            <div>
+                <h1 class="text-xl sm:text-2xl font-bold text-[var(--color-text)]">Notification History</h1>
+                <p class="text-xs sm:text-sm text-[var(--color-text-muted)] mt-0.5">
+                    Unread alerts appear in your bell dropdown; seen alerts are archived here.
+                </p>
+            </div>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+            @if (Model.UnreadCount > 0)
+            {
+                <form asp-controller="Notifications" asp-action="MarkAllReadPage" method="post" class="inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="filter" value="@Model.Filter" />
+                    <button type="submit"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--color-border)] bg-[var(--color-card-bg)] hover:border-[var(--color-primary)] text-xs font-semibold text-[var(--color-primary)] transition-colors cursor-pointer">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#check-check"></use></svg>
+                        <span>Mark all as seen</span>
+                    </button>
+                </form>
+            }
+
+            @if (Model.ReadCount > 0)
+            {
+                <form asp-controller="Notifications" asp-action="ClearRead" method="post" class="inline">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="filter" value="@Model.Filter" />
+                    <button type="submit"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-[var(--color-border)] bg-[var(--color-card-bg)] hover:border-rose-500 text-xs font-semibold text-rose-600 dark:text-rose-400 transition-colors cursor-pointer">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#trash-2"></use></svg>
+                        <span>Delete seen</span>
+                    </button>
+                </form>
+            }
+        </div>
+    </div>
+
+    <!-- Filter Tabs -->
+    <div class="flex flex-wrap items-center gap-2">
+        <a href="/Notifications?filter=all"
+           class="px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors @TabClass(Model.Filter == "all")">
+            All (@Model.AllCount)
+        </a>
+        <a href="/Notifications?filter=unread"
+           class="px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors @TabClass(Model.Filter == "unread")">
+            Unread (@Model.UnreadCount)
+        </a>
+        <a href="/Notifications?filter=read"
+           class="px-3.5 py-1.5 rounded-full border text-xs font-semibold transition-colors @TabClass(Model.Filter == "read")">
+            Seen (@Model.ReadCount)
+        </a>
+    </div>
+
+    <!-- Notifications List -->
+    <div class="bg-[var(--color-card-bg)] border border-[var(--color-border)] rounded-2xl sm:rounded-3xl shadow-xs overflow-hidden">
+        @if (Model.Items.Count == 0)
+        {
+            var emptyTitle = Model.Filter switch
+            {
+                "unread" => "No unread notifications",
+                "read" => "No seen notifications yet",
+                _ => "No notifications yet"
+            };
+            var emptyDesc = Model.Filter switch
+            {
+                "unread" => "You're all caught up! Any new updates will appear in the bell dropdown.",
+                "read" => "Notifications you open or clear from the bell will be saved here.",
+                _ => "Order updates, chat messages, and platform alerts will appear here."
+            };
+            <div class="py-14 px-6 text-center space-y-2">
+                <div class="w-12 h-12 rounded-2xl bg-[var(--color-surface-subtle)] text-[var(--color-primary)] mx-auto flex items-center justify-center">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#check-circle-2"></use></svg>
+                </div>
+                <h2 class="text-sm font-bold text-[var(--color-text)]">@emptyTitle</h2>
+                <p class="text-xs text-[var(--color-text-muted)] max-w-sm mx-auto">@emptyDesc</p>
+            </div>
+        }
+        else
+        {
+            <div class="divide-y divide-[var(--color-border-light)]">
+                @foreach (var n in Model.Items)
+                {
+                    <div data-notif-row="@n.Id"
+                         class="p-4 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors @(n.IsRead ? "hover:bg-[var(--color-surface-subtle)]/50" : "bg-[var(--color-primary-light)]/50 hover:bg-[var(--color-primary-light)]")">
+                        <div class="flex-1 min-w-0 space-y-1.5">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="inline-flex items-center text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[var(--color-card-bg)] border border-[var(--color-border)] text-[var(--color-primary)]">
+                                    @(string.IsNullOrWhiteSpace(n.Type) ? "Update" : n.Type)
+                                </span>
+
+                                @if (!n.IsRead)
+                                {
+                                    <span data-notif-status class="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--color-primary)]">
+                                        <span class="w-1.5 h-1.5 rounded-full bg-[var(--color-primary)]"></span>
+                                        <span>New</span>
+                                    </span>
+                                }
+                                else
+                                {
+                                    <span class="text-[11px] font-medium text-[var(--color-text-muted)]">Seen</span>
+                                }
+
+                                <time data-notif-utc="@n.CreatedAt.ToString("o")"
+                                      class="text-xs text-[var(--color-text-muted)]">
+                                    @n.CreatedAt.ToString("yyyy-MM-dd HH:mm") UTC
+                                </time>
+                            </div>
+
+                            <p class="text-sm text-[var(--color-text)] @(n.IsRead ? "" : "font-medium") leading-relaxed break-words">
+                                @n.Message
+                            </p>
+                        </div>
+
+                        <div class="flex items-center gap-2 shrink-0">
+                            @if (!n.IsRead)
+                            {
+                                <button type="button"
+                                        data-mark-seen="@n.Id"
+                                        class="px-3 py-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-card-bg)] hover:border-[var(--color-primary)] text-xs font-semibold text-[var(--color-text-muted)] hover:text-[var(--color-primary)] transition-colors cursor-pointer">
+                                    Mark seen
+                                </button>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(n.Link))
+                            {
+                                <a href="/Notifications/Open/@n.Id"
+                                   class="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-[var(--color-primary)] hover:bg-[var(--color-primary-hover)] text-white text-xs font-semibold transition-colors">
+                                    <span>Open</span>
+                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-right"></use></svg>
+                                </a>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    <!-- Pagination -->
+    @if (Model.TotalPages > 1)
+    {
+        <nav aria-label="Notification history pagination" class="flex items-center justify-between gap-3 pt-1">
+            @if (Model.Page > 1)
+            {
+                <a href="/Notifications?filter=@Model.Filter&page=@(Model.Page - 1)"
+                   class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[var(--color-border)] bg-[var(--color-card-bg)] hover:border-[var(--color-primary)] text-xs font-semibold text-[var(--color-text)]">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-left"></use></svg>
+                    <span>Previous</span>
+                </a>
+            }
+            else
+            {
+                <span></span>
+            }
+
+            <span class="text-xs font-medium text-[var(--color-text-muted)]">
+                Page <strong class="text-[var(--color-text)]">@Model.Page</strong> of <strong class="text-[var(--color-text)]">@Model.TotalPages</strong>
+            </span>
+
+            @if (Model.Page < Model.TotalPages)
+            {
+                <a href="/Notifications?filter=@Model.Filter&page=@(Model.Page + 1)"
+                   class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full border border-[var(--color-border)] bg-[var(--color-card-bg)] hover:border-[var(--color-primary)] text-xs font-semibold text-[var(--color-text)]">
+                    <span>Next</span>
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#arrow-right"></use></svg>
+                </a>
+            }
+            else
+            {
+                <span></span>
+            }
+        </nav>
+    }
+</div>
+
+@section Scripts {
+<script>
+    (function () {
+        document.querySelectorAll('time[data-notif-utc]').forEach(el => {
+            const iso = el.getAttribute('data-notif-utc');
+            if (!iso) return;
+            try {
+                const d = new Date(iso);
+                if (!Number.isNaN(d.getTime())) {
+                    el.textContent = d.toLocaleString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        year: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit'
+                    });
+                }
+            } catch (e) {}
+        });
+
+        document.querySelectorAll('button[data-mark-seen]').forEach(btn => {
+            btn.addEventListener('click', async () => {
+                const id = btn.getAttribute('data-mark-seen');
+                const token = document.querySelector('#__AjaxGlobalAntiForgeryForm input[name="__RequestVerificationToken"]')?.value || '';
+                btn.disabled = true;
+                try {
+                    const res = await fetch('/Notifications/Dismiss/' + id, {
+                        method: 'POST',
+                        headers: { 'RequestVerificationToken': token },
+                        credentials: 'same-origin'
+                    });
+                    if (res.ok) {
+                        window.location.reload();
+                    } else {
+                        btn.disabled = false;
+                    }
+                } catch (e) {
+                    btn.disabled = false;
+                }
+            });
+        });
+    })();
+</script>
+}

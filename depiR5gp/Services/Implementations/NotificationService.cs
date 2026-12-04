@@ -15,7 +15,7 @@ public class NotificationService(ApplicationDbContext db, ILogger<NotificationSe
             .CountAsync(n => n.UserId == userId && !n.IsRead);
 
         var rows = await db.Notifications.AsNoTracking()
-            .Where(n => n.UserId == userId)
+            .Where(n => n.UserId == userId && !n.IsRead)
             .OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id)
             .Take(take)
             .Select(n => new { n.Id, n.Type, n.Message, n.Link, n.IsRead, n.CreatedAt })
@@ -47,13 +47,90 @@ public class NotificationService(ApplicationDbContext db, ILogger<NotificationSe
             n.IsRead = true;
             await db.SaveChangesAsync();
         }
-        return n.Link;
+        return n.Link ?? string.Empty;
+    }
+
+    public async Task<bool> MarkReadAsync(int userId, int notificationId)
+    {
+        int affected = await db.Notifications
+            .Where(n => n.Id == notificationId && n.UserId == userId && !n.IsRead)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true));
+        return affected > 0;
     }
 
     public Task MarkAllReadAsync(int userId)
         => db.Notifications
             .Where(n => n.UserId == userId && !n.IsRead)
             .ExecuteUpdateAsync(s => s.SetProperty(n => n.IsRead, true));
+
+    public async Task<NotificationHistoryVM> GetHistoryAsync(int userId, string filter = "all", int page = 1, int pageSize = 20)
+    {
+        string normalizedFilter = filter?.Trim().ToLowerInvariant() switch
+        {
+            "unread" => "unread",
+            "read" => "read",
+            _ => "all"
+        };
+
+        pageSize = Math.Clamp(pageSize, 1, 50);
+        page = Math.Max(1, page);
+
+        var baseQuery = db.Notifications.AsNoTracking().Where(n => n.UserId == userId);
+
+        int allCount = await baseQuery.CountAsync();
+        int unreadCount = await baseQuery.CountAsync(n => !n.IsRead);
+        int readCount = Math.Max(0, allCount - unreadCount);
+
+        var filteredQuery = normalizedFilter switch
+        {
+            "unread" => baseQuery.Where(n => !n.IsRead),
+            "read" => baseQuery.Where(n => n.IsRead),
+            _ => baseQuery
+        };
+
+        int totalCount = normalizedFilter switch
+        {
+            "unread" => unreadCount,
+            "read" => readCount,
+            _ => allCount
+        };
+
+        int totalPages = Math.Max(1, (int)Math.Ceiling(totalCount / (double)pageSize));
+        page = Math.Min(page, totalPages);
+
+        var rows = await filteredQuery
+            .OrderByDescending(n => n.CreatedAt).ThenByDescending(n => n.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(n => new { n.Id, n.Type, n.Message, n.Link, n.IsRead, n.CreatedAt })
+            .ToListAsync();
+
+        return new NotificationHistoryVM
+        {
+            Filter = normalizedFilter,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount,
+            TotalPages = totalPages,
+            AllCount = allCount,
+            UnreadCount = unreadCount,
+            ReadCount = readCount,
+            Items = rows.Select(n => new NotificationItemVM
+            {
+                Id = n.Id,
+                Type = n.Type,
+                Message = n.Message,
+                Link = n.Link,
+                IsRead = n.IsRead,
+                CreatedAt = DateTime.SpecifyKind(n.CreatedAt, DateTimeKind.Utc)
+            }).ToList()
+        };
+    }
+
+    public Task<int> ClearReadAsync(int userId)
+        => db.Notifications
+            .Where(n => n.UserId == userId && n.IsRead)
+            .ExecuteDeleteAsync();
 
     public async Task NotifyAsync(int userId, string type, string message, string? link = null, CancellationToken cancellationToken = default)
     {

@@ -1,0 +1,68 @@
+<template x-if="msg.recommendedDishes && msg.recommendedDishes.length > 0">
+    <div class="space-y-2.5 pt-1">
+        <template x-for="d in msg.recommendedDishes" :key="d.id">
+            <article class="ai-inline-dish-card">
+                <a :href="'/Dishes/Details/' + d.id" class="block shrink-0 overflow-hidden rounded-[10px]">
+                    <img :src="d.imageUrl || '/images/placeholders/dish-default.png'"
+                         :alt="d.name"
+                         class="ai-inline-dish-thumb"
+                         loading="lazy" />
+                </a>
+
+                <div class="flex-1 min-w-0 space-y-1">
+                    <h4 class="text-[15.5px] font-bold leading-snug text-[var(--text-primary)] truncate">
+                        <a :href="'/Dishes/Details/' + d.id" class="hover:underline" x-text="d.name"></a>
+                    </h4>
+
+                    <p class="text-[13px] text-[var(--text-secondary)] truncate">
+                        <span x-text="d.kitchenName"></span><template x-if="d.area"><span x-text="' (' + d.area + ')'"></span></template>
+                    </p>
+
+                    <div class="flex flex-wrap items-center gap-2 pt-0.5">
+                        <template x-if="d.rating > 0">
+                            <span class="ai-rating-badge ai-tabular">
+                                <span aria-hidden="true">&#9733;</span>
+                                <span x-text="Number(d.rating).toFixed(1)"></span>
+                            </span>
+                        </template>
+                        <span class="text-[12.5px] text-[var(--text-secondary)] truncate"
+                              x-text="[d.categoryName, d.cuisineName].filter(Boolean).join(' • ') || 'Fresh homemade dish'"></span>
+                    </div>
+                </div>
+
+                <div class="flex flex-row md:flex-col items-center md:items-end justify-between md:justify-center gap-2 shrink-0 pt-2.5 md:pt-0 border-t md:border-t-0 border-[var(--border-subtle)]">
+                    <div class="text-start md:text-end">
+                        <div class="text-[16px] font-bold text-[var(--text-primary)] ai-tabular"
+                             x-text="Number(d.price).toFixed(0) + ' EGP'"></div>
+                        <template x-if="d.originalPrice && Number(d.originalPrice) > Number(d.price)">
+                            <div class="text-[11.5px] text-[var(--text-muted)] line-through ai-tabular"
+                                 x-text="Number(d.originalPrice).toFixed(0) + ' EGP'"></div>
+                        </template>
+                    </div>
+
+                    <div class="flex md:flex-col items-center md:items-end gap-2 md:gap-1.5">
+                        <form action="/Cart/Add" method="post" @@submit="cartPendingId = d.id">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="dishId" :value="d.id" />
+                            <input type="hidden" name="quantity" value="1" />
+                            <button type="submit"
+                                    :disabled="cartPendingId === d.id"
+                                    class="ai-cta-btn">
+                                <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                    <path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/>
+                                    <path d="M3 6h18"/>
+                                    <path d="M16 10a4 4 0 0 1-8 0"/>
+                                </svg>
+                                <span x-text="cartPendingId === d.id ? 'Adding...' : 'Add to Cart'"></span>
+                            </button>
+                        </form>
+                        <a :href="'/Dishes/Details/' + d.id"
+                           class="text-[12.5px] font-medium text-[var(--text-subtle)] hover:underline px-1">
+                            View Details
+                        </a>
+                    </div>
+                </div>
+            </article>
+        </template>
+    </div>
+</template>
