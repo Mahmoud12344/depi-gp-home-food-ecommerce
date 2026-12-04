@@ -3,7 +3,7 @@
     ViewData["Title"] = Model.Name + " - Kitchen Profile";
     var avatarUrl = !string.IsNullOrEmpty(Model.PhotoUrl)
         ? Model.PhotoUrl
-        : $"https://ui-avatars.com/api/?name={Uri.EscapeDataString(Model.Name)}&background=7d4630&color=fff&size=256";
+        : "/images/defaults/default-chef-avatar.svg";
 }
 
 <div class="w-full pb-24">

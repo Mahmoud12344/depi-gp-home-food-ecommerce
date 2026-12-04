@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160" fill="none">
+  <defs>
+    <linearGradient id="chefBg" x1="0" y1="0" x2="160" y2="160" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBF3E8"/>
+      <stop offset="100%" stop-color="#F0DEC8"/>
+    </linearGradient>
+    <linearGradient id="chefAccent" x1="40" y1="30" x2="120" y2="135" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#9A4E2E"/>
+      <stop offset="100%" stop-color="#6F331B"/>
+    </linearGradient>
+  </defs>
+  <rect width="160" height="160" rx="80" fill="url(#chefBg)"/>
+  <circle cx="80" cy="80" r="76" stroke="#D9BFA3" stroke-width="2" stroke-opacity="0.7"/>
+  <!-- Chef Hat (Toque) -->
+  <path d="M53 76C45.5 74.5 41 68 42.5 60.5C44 53.5 50.5 49 57.5 50C61.5 41.5 70 36 80 36C90 36 98.5 41.5 102.5 50C109.5 49 116 53.5 117.5 60.5C119 68 114.5 74.5 107 76V88C107 90.2 105.2 92 103 92H57C54.8 92 53 90.2 53 88V76Z" fill="url(#chefAccent)"/>
+  <rect x="53" y="83" width="54" height="5" rx="2.5" fill="#FBF3E8" fill-opacity="0.35"/>
+  <!-- Shoulders / Apron Silhouette -->
+  <path d="M40 138C44 116 60 105 80 105C100 105 116 116 120 138" stroke="url(#chefAccent)" stroke-width="10" stroke-linecap="round"/>
+  <path d="M68 106L80 120L92 106" stroke="#D49A5A" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

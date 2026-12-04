@@ -3,7 +3,7 @@
 @{
     ViewData["Title"] = "Customer Profile";
     ViewData["CustomerActivePage"] = "Profile";
-    var avatarPath = string.IsNullOrWhiteSpace(Model.ProfileImagePath) ? "/icons/chibi-chef.png" : Model.ProfileImagePath;
+    var avatarPath = string.IsNullOrWhiteSpace(Model.ProfileImagePath) ? "/images/defaults/default-user-avatar.svg" : Model.ProfileImagePath;
 }
 
 <div class="w-full pb-24">
