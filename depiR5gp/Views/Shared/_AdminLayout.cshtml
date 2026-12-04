@@ -16,8 +16,8 @@
     var pendingSupport = await Db.SupportCases.AsNoTracking().CountAsync(c => c.Status == "Open");
 
     string NavClass(string tab) => activeTab == tab
-        ? "bg-[var(--color-surface-subtle)] text-[var(--color-text)] font-semibold"
-        : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]";
+        ? "sofra-nav-active"
+        : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)] rounded-xl";
 }
 
 <style>

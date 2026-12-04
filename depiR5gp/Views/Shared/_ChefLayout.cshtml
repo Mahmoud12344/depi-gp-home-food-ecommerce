@@ -29,6 +29,10 @@
         "Rejected" => "Rejected",
         _ => "Pending"
     };
+
+    string ChefNavClass(bool isActive) => isActive
+        ? "sofra-nav-active"
+        : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)] rounded-xl";
 }
 
 <style>
@@ -379,33 +383,33 @@
             </div>
 
             <!-- Navigation -->
-            <nav aria-label="Chef Portal Navigation" class="space-y-0.5">
+            <nav aria-label="Chef Portal Navigation" class="space-y-1">
                 <a href="/ChefDashboard"
-                   class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors @(activeTab == "overview" ? "bg-[var(--color-surface-subtle)] text-[var(--color-text)] font-semibold" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]")">
+                   class="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all @ChefNavClass(activeTab == "overview")">
                     <span class="flex items-center gap-2.5">
-                        <svg class="w-4 h-4 @(activeTab == "overview" ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#layout-grid"></use></svg>
+                        <svg class="w-4 h-4 @(activeTab == "overview" ? "text-white" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#layout-grid"></use></svg>
                         <span>Dashboard</span>
                     </span>
                 </a>
 
                 <a href="/ChefDashboard/Orders"
-                   class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors @(activeTab == "orders" ? "bg-[var(--color-surface-subtle)] text-[var(--color-text)] font-semibold" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]")">
+                   class="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all @ChefNavClass(activeTab == "orders")">
                     <span class="flex items-center gap-2.5">
-                        <svg class="w-4 h-4 @(activeTab == "orders" ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#shopping-bag"></use></svg>
+                        <svg class="w-4 h-4 @(activeTab == "orders" ? "text-white" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#shopping-bag"></use></svg>
                         <span>Live Orders</span>
                     </span>
-                    <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--color-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)]">
+                    <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--color-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)] sofra-tabular">
                         @header.ActiveOrdersCount
                     </span>
                 </a>
 
                 <a href="/MenuManagement"
-                   class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors @(activeTab == "menu" ? "bg-[var(--color-surface-subtle)] text-[var(--color-text)] font-semibold" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]")">
+                   class="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all @ChefNavClass(activeTab == "menu")">
                     <span class="flex items-center gap-2.5">
-                        <svg class="w-4 h-4 @(activeTab == "menu" ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#utensils"></use></svg>
+                        <svg class="w-4 h-4 @(activeTab == "menu" ? "text-white" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#utensils"></use></svg>
                         <span>Menu &amp; Dishes</span>
                     </span>
-                    <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--color-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)]">
+                    <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--color-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)] sofra-tabular">
                         @header.DishesCount
                     </span>
                 </a>
@@ -416,7 +420,7 @@
                 <div>
                     <button type="button"
                             @@click="profileGroupOpen = !profileGroupOpen"
-                            class="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors cursor-pointer @(isProfileGroup ? "bg-[var(--color-surface-subtle)] text-[var(--color-text)] font-semibold" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]")">
+                            class="w-full flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer @(isProfileGroup ? "bg-[var(--color-primary-light)] text-[var(--color-primary)] font-semibold" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]")">
                         <span class="flex items-center gap-2.5">
                             <svg class="w-4 h-4 @(isProfileGroup ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#sliders"></use></svg>
                             <span>Kitchen Profile</span>
@@ -426,17 +430,17 @@
                              fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#chevron-down"></use></svg>
                     </button>
 
-                    <div x-show="profileGroupOpen" x-transition class="mt-0.5 space-y-0.5 ps-7">
+                    <div x-show="profileGroupOpen" x-transition class="mt-1 space-y-1 ps-6">
                         <a href="/Chefs/EditProfile?tab=profile"
-                           class="block px-3 py-1.5 rounded-lg text-sm font-medium transition-colors @(activeTab == "profile" && (activeSubTab == "profile" || activeSubTab == "") ? "bg-[var(--color-surface-subtle)] text-[var(--color-text)] font-semibold" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]")">
+                           class="block px-3 py-1.5 rounded-xl text-sm font-medium transition-all @ChefNavClass(activeTab == "profile" && (activeSubTab == "profile" || activeSubTab == ""))">
                             Kitchen Details
                         </a>
                         <a href="/Chefs/EditProfile?tab=hours"
-                           class="block px-3 py-1.5 rounded-lg text-sm font-medium transition-colors @(activeTab == "profile" && activeSubTab == "hours" ? "bg-[var(--color-surface-subtle)] text-[var(--color-text)] font-semibold" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]")">
+                           class="block px-3 py-1.5 rounded-xl text-sm font-medium transition-all @ChefNavClass(activeTab == "profile" && activeSubTab == "hours")">
                             Working Hours
                         </a>
                         <a href="/Chefs/EditProfile?tab=documents"
-                           class="block px-3 py-1.5 rounded-lg text-sm font-medium transition-colors @(activeTab == "profile" && activeSubTab == "documents" ? "bg-[var(--color-surface-subtle)] text-[var(--color-text)] font-semibold" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]")">
+                           class="block px-3 py-1.5 rounded-xl text-sm font-medium transition-all @ChefNavClass(activeTab == "profile" && activeSubTab == "documents")">
                             Documents
                         </a>
                     </div>
@@ -445,42 +449,42 @@
                 <hr class="my-3 border-[var(--color-border)]" />
 
                 <a href="/ChefDashboard/History"
-                   class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors @(activeTab == "history" ? "bg-[var(--color-surface-subtle)] text-[var(--color-text)] font-semibold" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]")">
+                   class="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all @ChefNavClass(activeTab == "history")">
                     <span class="flex items-center gap-2.5">
-                        <svg class="w-4 h-4 @(activeTab == "history" ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#receipt"></use></svg>
+                        <svg class="w-4 h-4 @(activeTab == "history" ? "text-white" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#receipt"></use></svg>
                         <span>Order History</span>
                     </span>
                 </a>
 
                 <a href="/ChefDashboard/Reviews"
-                   class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors @(activeTab == "reviews" ? "bg-[var(--color-surface-subtle)] text-[var(--color-text)] font-semibold" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]")">
+                   class="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all @ChefNavClass(activeTab == "reviews")">
                     <span class="flex items-center gap-2.5">
-                        <svg class="w-4 h-4 @(activeTab == "reviews" ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#star"></use></svg>
+                        <svg class="w-4 h-4 @(activeTab == "reviews" ? "text-white" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#star"></use></svg>
                         <span>Reviews</span>
                     </span>
-                    <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--color-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)]">
+                    <span class="px-2 py-0.5 rounded-full text-xs font-medium bg-[var(--color-bg)] border border-[var(--color-border)] text-[var(--color-text-muted)] sofra-tabular">
                         @header.ReviewsCount
                     </span>
                 </a>
 
                 <a href="/ChefDashboard/Wallet"
-                   class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors @(activeTab == "wallet" ? "bg-[var(--color-surface-subtle)] text-[var(--color-text)] font-semibold" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]")">
+                   class="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all @ChefNavClass(activeTab == "wallet")">
                     <span class="flex items-center gap-2.5">
-                        <svg class="w-4 h-4 @(activeTab == "wallet" ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#wallet"></use></svg>
+                        <svg class="w-4 h-4 @(activeTab == "wallet" ? "text-white" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#wallet"></use></svg>
                         <span>Wallet &amp; Payouts</span>
                     </span>
                 </a>
-                                <a href="/Chat"
-                   class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors @(activeTab == "chat" ? "bg-[var(--color-surface-subtle)] text-[var(--color-text)] font-semibold" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]")">
+                <a href="/Chat"
+                   class="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all @ChefNavClass(activeTab == "chat")">
                     <span class="flex items-center gap-2.5">
-                        <svg class="w-4 h-4 @(activeTab == "chat" ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#message-circle"></use></svg>
+                        <svg class="w-4 h-4 @(activeTab == "chat" ? "text-white" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#message-circle"></use></svg>
                         <span>Messages</span>
                     </span>
                 </a>
                 <a href="/Support"
-                   class="flex items-center justify-between gap-2.5 px-3 py-2 rounded-lg text-sm font-medium transition-colors @(activeTab == "support" ? "bg-[var(--color-surface-subtle)] text-[var(--color-text)] font-semibold" : "text-[var(--color-text-muted)] hover:bg-[var(--color-surface-subtle)] hover:text-[var(--color-text)]")">
+                   class="flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl text-sm font-medium transition-all @ChefNavClass(activeTab == "support")">
                     <span class="flex items-center gap-2.5">
-                        <svg class="w-4 h-4 @(activeTab == "support" ? "text-[var(--color-primary)]" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#help-circle"></use></svg>
+                        <svg class="w-4 h-4 @(activeTab == "support" ? "text-white" : "opacity-75")" fill="none" stroke="currentColor" viewBox="0 0 24 24"><use href="#help-circle"></use></svg>
                         <span>Support</span>
                     </span>
                 </a>

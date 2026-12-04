@@ -386,10 +386,86 @@ body.sofra-customer-theme .hover-reveal-card:hover {
 
 /* Customer Portal Sub-pages (MyOrders, Favorites, Points, Reviews) Harmony */
 body.sofra-customer-theme .customer-shell h1,
-body.sofra-customer-theme .customer-shell h2.cp-serif {
+body.sofra-customer-theme .customer-shell h2.cp-serif,
+body.sofra-customer-theme .admin-main h1,
+body.sofra-customer-theme .chef-main h1 {
     font-family: var(--font-serif);
     color: var(--color-heading);
     letter-spacing: -0.015em;
+}
+
+/* ==========================================================================
+   Unified Admin & Chef Portal Sidebars, Active Pills, Cards & Tables
+   (Mirrors Customer Profile Sidebar & Editorial Card Language)
+   ========================================================================== */
+body.sofra-customer-theme .admin-sidebar,
+body.sofra-customer-theme .chef-sidebar {
+    background-color: var(--color-surface);
+    border-inline-end: 1px solid var(--color-border);
+    box-shadow: 4px 0 24px rgba(74, 40, 20, 0.04);
+}
+
+html.dark body.sofra-customer-theme .admin-sidebar,
+html.dark body.sofra-customer-theme .chef-sidebar,
+[data-theme="dark"] body.sofra-customer-theme .admin-sidebar,
+[data-theme="dark"] body.sofra-customer-theme .chef-sidebar {
+    box-shadow: 4px 0 28px rgba(0, 0, 0, 0.35);
+}
+
+/* Signature Terracotta Gradient Active Nav Pill (matches .cp-nav-item.is-active) */
+body.sofra-customer-theme .sofra-nav-active {
+    background-image: var(--sofra-cta-gradient) !important;
+    background-color: var(--color-primary) !important;
+    color: #FFFFFF !important;
+    font-weight: 600 !important;
+    border-radius: 12px;
+    box-shadow: var(--sofra-cta-glow);
+}
+
+body.sofra-customer-theme .sofra-nav-active svg {
+    color: #FFFFFF !important;
+    opacity: 1 !important;
+}
+
+body.sofra-customer-theme .sofra-nav-active span.rounded-full {
+    background-color: rgba(255, 255, 255, 0.22) !important;
+    border-color: rgba(255, 255, 255, 0.32) !important;
+    color: #FFFFFF !important;
+}
+
+/* Portal Cards, KPI Boxes & Data Tables */
+body.sofra-customer-theme .admin-main .rounded-xl.bg-\[var\(--color-card-bg\)\],
+body.sofra-customer-theme .chef-main .rounded-xl.bg-\[var\(--color-card-bg\)\],
+body.sofra-customer-theme .chef-card-fx {
+    background-color: var(--color-card-bg);
+    border-color: var(--color-border);
+    box-shadow: var(--sofra-card-shadow);
+    transition: transform 200ms cubic-bezier(0.2, 0, 0, 1),
+                box-shadow 200ms cubic-bezier(0.2, 0, 0, 1),
+                border-color 200ms ease;
+}
+
+body.sofra-customer-theme .chef-card-fx:hover {
+    border-color: rgba(var(--color-primary-rgb), 0.36);
+    box-shadow: var(--sofra-card-shadow-hover);
+    transform: translateY(-2px);
+}
+
+body.sofra-customer-theme .admin-main table,
+body.sofra-customer-theme .chef-main table {
+    font-variant-numeric: tabular-nums;
+}
+
+body.sofra-customer-theme .admin-main tbody tr:hover,
+body.sofra-customer-theme .chef-main tbody tr:hover {
+    background-color: var(--color-surface-subtle);
+}
+
+body.sofra-customer-theme .admin-icon-btn:hover,
+body.sofra-customer-theme .chef-icon-btn:hover {
+    border-color: var(--color-primary);
+    color: var(--color-primary);
+    box-shadow: 0 0 0 3px rgba(var(--color-primary-rgb), 0.14);
 }
 
 /* ==========================================================================
