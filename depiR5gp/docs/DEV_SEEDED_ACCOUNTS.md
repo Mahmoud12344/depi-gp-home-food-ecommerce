@@ -27,12 +27,17 @@ Use these accounts to test administrative features, review moderation dashboards
 
 These accounts represent home chefs with domestic kitchen profiles, various statuses (Active, Suspended, Deactivated), and kitchen specialties.
 
+### Showcase catalog
+
+The five approved active chefs below are the storefront showcase accounts. They collectively seed **35 available dishes**. Every dish has a local primary image, and its details gallery resolves at least two additional local images, for a minimum of **three images per dish**. Their profile photos are stored under `wwwroot/images/chefs/`.
+
 | Chef Name | Email | Status | Kitchen Name | Cuisine / Bio | Location | Moderation Audit Note |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Hassan Mostafa** | `chef.hassan@seed.homechef.test` | `Active` | Hassan's Traditional Grill | Authentic Egyptian grilled meats, kofta, and homestyle tajines. | Dokki, Giza | — |
-| **Layla Mahmoud** | `chef.layla@seed.homechef.test` | `Active` | Layla's Artisanal Patisserie | Freshly baked French-Egyptian pastries, kunafa rolls, and cakes. | Heliopolis, Cairo | — |
-| **Tarek Salem** | `chef.tarek@seed.homechef.test` | `Active` | Tarek's Alexandria Seafood | Fresh Mediterranean fish, sayadeya rice, and spiced seafood platters. | Maadi, Cairo | — |
-| **Mona Ezzat** | `chef.mona@seed.homechef.test` | `Active` | Mona's Vegan Healthy Kitchen | Nutritious plant-based Middle Eastern bowls and vegan koshari. | Maadi, Cairo | — |
+| **Amina Mansour** | `chef.amina.heritage@seed.homechef.test` | `Active` | Amina's Heritage Kitchen | Traditional Egyptian family cooking, clay tagines, and baladi poultry. | Maadi, Cairo | Showcase profile with local photo and seven seeded dishes. |
+| **Hassan Mostafa** | `chef.hassan@seed.homechef.test` | `Active` | Hassan's Charcoal & Oven | Egyptian-Levantine grills, oven-baked pies, and burgers. | Heliopolis, Cairo | Showcase profile with local photo and seven seeded dishes. |
+| **Layla Mahmoud** | `chef.layla@seed.homechef.test` | `Active` | Layla's Artisanal Patisserie | Egyptian sweets, artisan bakery items, tiramisu, and dumplings. | Zamalek, Cairo | Showcase profile with local photo and seven seeded dishes. |
+| **Tarek Salem** | `chef.tarek@seed.homechef.test` | `Active` | Tarek's Alexandria Seafood | Alexandrian seafood plus Japanese ramen and sushi. | Dokki, Giza | Showcase profile with local photo and seven seeded dishes. |
+| **Mona Ezzat** | `chef.mona@seed.homechef.test` | `Active` | Mona's Green Table | Mediterranean, plant-based, Italian, and Japanese-inspired meals. | New Cairo | Showcase profile with local photo and seven seeded dishes. |
 | **Karim Farouk** | `chef.karim@seed.homechef.test` | `Suspended` | Karim's Slow-Cooked Smoked Meats | Smoked brisket, ribs, and homemade BBQ sides. | Abbasia, Cairo | *Multiple hygiene reports flagged for verification during routine platform audit.* |
 | **Nour El-Din** | `chef.nour@seed.homechef.test` | `Suspended` | Nour's Oriental Delights | Traditional Egyptian desserts and sweets. | Downtown, Cairo | *High rate of unfulfilled orders without prior notice to customers.* |
 | **Samir Adel** | `chef.samir@seed.homechef.test` | `Deleted` | Samir's Gourmet Burgers | Hand-crafted beef burgers and loaded waffle fries. | Sphinx St, Giza | *Permanent account deactivation requested by chef owner.* |
