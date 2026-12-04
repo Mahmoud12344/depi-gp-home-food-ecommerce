@@ -64,7 +64,7 @@
                                     </div>
                                 </div>
                                 <div class="sm:col-span-3 flex items-center justify-center gap-2 w-full sm:w-auto">
-                                     <form method="post" action="/Cart/UpdateQuantity" class="flex items-center border border-[var(--color-border)] rounded-full bg-white dark:bg-neutral-800 p-1" data-cart-quantity-form>
+                                     <form method="post" action="/Cart/UpdateQuantity" class="flex items-center border border-[var(--color-border)] rounded-full bg-[var(--color-surface-subtle)] p-1" data-cart-quantity-form>
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="itemId" value="@item.Id" />
                                          <button type="button" data-quantity-step="-1" class="px-2 text-xs font-semibold cursor-pointer" aria-label="Decrease quantity">−</button>
