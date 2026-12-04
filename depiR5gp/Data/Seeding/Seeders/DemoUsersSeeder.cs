@@ -243,6 +243,16 @@ public class DemoUsersSeeder : ISeeder
 
         await context.DbContext.SaveChangesAsync();
 
+        // Clear Layla's old profile photo so she uses the default avatar
+        var laylaProfiles = await context.DbContext.ChefProfiles
+            .Where(c => c.KitchenName == "Layla's Artisanal Patisserie" && c.PhotoUrl != null)
+            .ToListAsync(context.CancellationToken);
+        if (laylaProfiles.Count > 0)
+        {
+            foreach (var lp in laylaProfiles) lp.PhotoUrl = null;
+            await context.DbContext.SaveChangesAsync(context.CancellationToken);
+        }
+
         // Backfill missing Area for existing chefs so area filters work out of the box
         var chefsWithoutArea = await context.DbContext.ChefProfiles
             .Where(c => c.Area == null && c.Address != null)
