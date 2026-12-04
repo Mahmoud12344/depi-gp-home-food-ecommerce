@@ -8,8 +8,8 @@
 }
 
 <div class="w-full pb-24">
-    <!-- 1. Profile Identity Bar (Spans same wide container as navbar) -->
-    <div class="w-full bg-[var(--color-card-bg)] border-b border-[var(--color-border)] shadow-[var(--sofra-card-shadow)]">
+    <!-- 1. Profile Identity Bar (Matches top banner color across all customer pages) -->
+    <div class="sofra-page-banner w-full bg-[var(--color-surface-subtle)] border-b border-[var(--color-border)]">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
             <!-- Clean Breadcrumb -->
             <nav aria-label="Breadcrumb" class="flex items-center text-xs text-[var(--color-text-muted)] gap-2 flex-wrap">
@@ -29,7 +29,7 @@
                     <div class="shrink-0">
                         <img src="@avatarUrl"
                              alt="@Model.Name Profile Photo"
-                             class="w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover ring-4 ring-[var(--color-surface-subtle)] border border-[var(--color-border)] shadow-md bg-[var(--color-card-bg)]" />
+                             class="w-24 h-24 sm:w-28 sm:h-28 rounded-full object-cover ring-4 ring-[var(--color-card-bg)] border border-[var(--color-border)] shadow-md bg-[var(--color-card-bg)]" />
                     </div>
 
                     <div class="space-y-2 min-w-0">
