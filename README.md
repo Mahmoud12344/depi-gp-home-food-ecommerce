@@ -16,6 +16,14 @@
 
 <!-- readme-gen:start:intro -->
 <p align="center">
+  <a href="https://sufradayma-g0b2c3d3ehhgfrd9.uaenorth-01.azurewebsites.net/home/"><img src="https://img.shields.io/badge/Live%20Demo-Azure%20App%20Service-C35426?style=for-the-badge&amp;logo=microsoftazure&amp;logoColor=white" alt="Live demo on Azure App Service" height="32" /></a>
+  <br />
+  <a href="https://sufradayma-g0b2c3d3ehhgfrd9.uaenorth-01.azurewebsites.net/home/"><strong>↗ Launch SofraDayma</strong></a>
+  <br />
+  <sub>Hosted on Microsoft Azure · Proof-of-concept deployment</sub>
+</p>
+
+<p align="center">
   <a href="#product-tour">Product tour</a> ·
   <a href="#architecture">Architecture</a> ·
   <a href="#cicd-pipeline">CI/CD</a> ·
@@ -24,7 +32,11 @@
 
 **SofraDayma** connects home chefs with customers across Cairo and Giza. Customers can reserve a tray of kunafa for the evening, message the chef and track their order until pickup. For card orders, Stripe places a hold at checkout and collects payment when the chef accepts.
 
+> [!NOTE]
+> The [live demo](https://sufradayma-g0b2c3d3ehhgfrd9.uaenorth-01.azurewebsites.net/home/) can load slowly. Its performance may differ from a production deployment.
+
 <a href="depiR5gp/docs/imgs/hero.png"><img src="depiR5gp/docs/imgs/hero.png" width="100%" alt="SofraDayma homepage with a dish search box and links to browse food or meet the chefs" /></a>
+
 <!-- readme-gen:end:intro -->
 
 <!-- readme-gen:start:features -->
@@ -62,7 +74,7 @@
 Select any screenshot to open it at full size.
 
 <details>
-<summary><strong>Customers</strong> · Menu assistant, discovery and account · 7 screens</summary>
+<summary><img src="https://api.iconify.design/lucide/shopping-bag.svg?color=%23888888" width="16" height="16" alt="" /> <strong>Customers</strong> · Menu assistant, discovery and account · 7 screens</summary>
 
 <table>
   <tr>
@@ -106,7 +118,7 @@ Select any screenshot to open it at full size.
 </details>
 
 <details>
-<summary><strong>Chefs</strong> · Orders, schedules and earnings · 6 screens</summary>
+<summary><img src="https://api.iconify.design/lucide/chef-hat.svg?color=%23888888" width="16" height="16" alt="" /> <strong>Chefs</strong> · Orders, schedules and earnings · 6 screens</summary>
 
 <table>
   <tr>
@@ -144,7 +156,7 @@ Select any screenshot to open it at full size.
 </details>
 
 <details>
-<summary><strong>Admins</strong> · Balances, approvals and moderation · 3 screens</summary>
+<summary><img src="https://api.iconify.design/lucide/shield.svg?color=%23888888" width="16" height="16" alt="" /> <strong>Admins</strong> · Balances, approvals and moderation · 3 screens</summary>
 
 <table>
   <tr>
@@ -168,6 +180,37 @@ Select any screenshot to open it at full size.
 </details>
 <!-- readme-gen:end:features -->
 
+<!-- readme-gen:start:my-role -->
+<img src="https://capsule-render.vercel.app/api?type=rect&amp;color=0:572916,55:993F21,100:C35426&amp;height=2" alt="" width="100%" />
+
+## My role & contributions
+
+### Team Leader · Scrum Master · Full-Stack .NET Developer
+
+I led our six-person team and focused on orders, payments, admin tools and Azure deployment.
+
+#### Leadership & project management
+
+- Planned and ran sprints.
+- Reviewed and refined epics and user stories with the team.
+- Coordinated work across feature branches.
+- Reviewed pull requests and merged changes into `main`.
+
+#### Technical contributions
+
+| Area                     | Contributions                                                                                                                                                                                                                    | References                                                                                                                                                             |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Project setup & CI/CD    | Set up the solution and development environment and wrote the GitHub Actions workflow that deploys to Azure App Service.                                                                                                         | [deploy.yml](.github/workflows/deploy.yml)                                                                                                                             |
+| Azure deployment         | Moved uploads and Data Protection keys to persistent storage on Azure App Service.                                                                                                                                               | [StorageOptions.cs](depiR5gp/Options/StorageOptions.cs)                                                                                                                |
+| Orders & Stripe payments | Built the order lifecycle, single-kitchen cart, Stripe Checkout, cancellations and the admin refund queue. Added a 14-day pre-order window and card capture on chef acceptance.                                                  | [#24](https://github.com/Mahmoud12344/depi-gp-home-food-ecommerce/pull/24), [#36](https://github.com/Mahmoud12344/depi-gp-home-food-ecommerce/pull/36)                 |
+| Chef payouts & finance   | Implemented chef balances, Stripe Connect payouts, the commission rate, admin settlements, cash reconciliation and loyalty points.                                                                                               | [ChefBalanceService.cs](depiR5gp/Services/Implementations/ChefBalanceService.cs), [LoyaltyPointsService.cs](depiR5gp/Services/Implementations/LoyaltyPointsService.cs) |
+| Admin moderation         | Built customer and chef account management, chef suspension that waits for active orders to finish, review moderation and commission agreement validation.                                                                       | [#9](https://github.com/Mahmoud12344/depi-gp-home-food-ecommerce/pull/9), [#16](https://github.com/Mahmoud12344/depi-gp-home-food-ecommerce/pull/16)                   |
+| Kitchen availability     | Added working hours, a manual availability override and automatic opening on approval.                                                                                                                                           | [ChefAvailabilityHelper.cs](depiR5gp/Models/Chefs/ChefAvailabilityHelper.cs)                                                                                           |
+| Seeding & data safety    | Separated core seeders from demo seeders and made demo data opt-in for production.                                                                                                                                               | [#14](https://github.com/Mahmoud12344/depi-gp-home-food-ecommerce/pull/14)                                                                                             |
+| Security & refactoring   | Hardened authentication and file handling, and moved file uploads into a service layer.                                                                                                                                          | [LocalFileService.cs](depiR5gp/Services/Implementations/LocalFileService.cs)                                                                                           |
+
+<!-- readme-gen:end:my-role -->
+
 <!-- readme-gen:start:tech-stack -->
 <img src="https://capsule-render.vercel.app/api?type=rect&amp;color=0:572916,55:993F21,100:C35426&amp;height=2" alt="" width="100%" />
 
@@ -178,17 +221,19 @@ Select any screenshot to open it at full size.
 </p>
 
 One [ASP.NET Core MVC application](depiR5gp/Program.cs) serves the storefront, chef workspace and admin portal. ASP.NET Core Identity controls access by role. Razor, Tailwind CSS and Alpine.js power the interface, and Entity Framework Core stores orders, payments and messages in SQL Server.
+
 <!-- readme-gen:end:tech-stack -->
 
 <!-- readme-gen:start:architecture -->
+
 [![The three portals share MVC services, Identity, SQL Server and SignalR, with file storage, Stripe and optional Gemini integrations](docs/diagrams/platform.svg)](docs/diagrams/platform.svg)
 
-| What happens if… | How the app handles it |
-| --- | --- |
-| A customer submits checkout twice? | [Checkout](depiR5gp/Controllers/CheckoutController.cs#L58-L70) checks the submission token against that customer’s orders and redirects repeat submissions to the existing confirmation. |
-| The kitchen closes before checkout? | The server [checks availability again](depiR5gp/Controllers/CheckoutController.cs#L85-L118). A customer can schedule a later pickup during [kitchen hours](depiR5gp/Models/Chefs/ChefAvailabilityHelper.cs) unless the chef has paused orders. |
-| A chat connection drops? | The [chat service](depiR5gp/Services/Implementations/ChatService.cs#L141-L189) saves messages before SignalR delivers them. On reconnect, the [browser](depiR5gp/wwwroot/js/chat.js#L301-L312) rejoins the conversation and fetches missed messages. |
-| Gemini is unavailable? | The [menu assistant](depiR5gp/Services/Implementations/AiAssistantService.cs#L261-L306) searches the local catalog. This also works without an API key. |
+| What happens if…                    | How the app handles it                                                                                                                                                                                                                               |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A customer submits checkout twice?  | [Checkout](depiR5gp/Controllers/CheckoutController.cs#L58-L70) checks the submission token against that customer’s orders and redirects repeat submissions to the existing confirmation.                                                             |
+| The kitchen closes before checkout? | The server [checks availability again](depiR5gp/Controllers/CheckoutController.cs#L86-L115). A customer can schedule a later pickup during [kitchen hours](depiR5gp/Models/Chefs/ChefAvailabilityHelper.cs) unless the chef has paused orders.       |
+| A chat connection drops?            | The [chat service](depiR5gp/Services/Implementations/ChatService.cs#L141-L189) saves messages before SignalR delivers them. On reconnect, the [browser](depiR5gp/wwwroot/js/chat.js#L301-L339) rejoins the conversation and fetches missed messages. |
+| Gemini is unavailable?              | The [menu assistant](depiR5gp/Services/Implementations/AiAssistantService.cs#L261-L306) searches the local catalog. This also works without an API key.                                                                                              |
 
 [Explore all four diagrams](docs/diagrams/overview.md) · [Read the platform policies](PLATFORM_POLICIES.md)
 
@@ -196,8 +241,8 @@ One [ASP.NET Core MVC application](depiR5gp/Program.cs) serves the storefront, c
 
 Each cart belongs to one kitchen. Cash orders go straight to the chef. Card orders wait for Stripe to confirm the authorization. If [capturing the hold](depiR5gp/Controllers/ChefDashboardController.cs#L284-L334) fails when the chef accepts, the order stays pending.
 
-<details>
-<summary><strong>Order lifecycle diagram</strong> · Cash, card, cancellation and pickup</summary>
+<details open>
+<summary><img src="https://api.iconify.design/lucide/refresh-cw.svg?color=%23888888" width="16" height="16" alt="" /> <strong>Order lifecycle diagram</strong> · Cash, card, cancellation and pickup</summary>
 
 [![Cash and card orders converge at Pending and progress through Accepted, Preparing and Ready to Completed, with expiry, rejection and cancellation paths](docs/diagrams/order-lifecycle.svg)](docs/diagrams/order-lifecycle.svg)
 
@@ -209,8 +254,8 @@ The customer can [cancel](depiR5gp/Controllers/OrdersController.cs#L157-L309) an
 
 A chef keeps the cash collected at pickup, so the platform deducts the commission on those orders from card earnings. The [balance calculation](depiR5gp/Services/Implementations/ChefBalanceService.cs#L23-L56) also subtracts pending and completed payouts. An admin approves each transfer through Stripe Connect.
 
-<details>
-<summary><strong>Financial ledger diagram</strong> · Refunds, loyalty points and chef balances</summary>
+<details open>
+<summary><img src="https://api.iconify.design/lucide/wallet.svg?color=%23888888" width="16" height="16" alt="" /> <strong>Financial ledger diagram</strong> · Refunds, loyalty points and chef balances</summary>
 
 [![How card and cash payments, cancellations and refunds affect loyalty points and the balance available for a chef payout](docs/diagrams/financial-ledger.svg)](docs/diagrams/financial-ledger.svg)
 
@@ -220,6 +265,7 @@ The [webhook handler](depiR5gp/Controllers/StripeWebhookController.cs#L35-L68) c
 <!-- readme-gen:end:architecture -->
 
 <!-- readme-gen:start:deployment -->
+
 ## CI/CD pipeline
 
 <a href="https://github.com/Mahmoud12344/depi-gp-home-food-ecommerce/actions/workflows/deploy.yml"><img src="https://img.shields.io/github/actions/workflow/status/Mahmoud12344/depi-gp-home-food-ecommerce/deploy.yml?branch=deploy&amp;style=for-the-badge&amp;logo=githubactions&amp;logoColor=white&amp;label=Azure%20deploy" alt="Azure deployment status for the deploy branch" /></a>
@@ -229,6 +275,7 @@ Only a push to `deploy` starts the [GitHub Actions workflow](.github/workflows/d
 [![A reviewed feature merges into main. Fast-forwarding deploy triggers the Tailwind build, .NET publish and deployment to Azure App Service.](docs/diagrams/ci-cd.svg)](docs/diagrams/ci-cd.svg)
 
 The workflow deploys `./publish_output` to the Azure App Service named `SufraDayma` using the `AZURE_WEBAPP_PUBLISH_PROFILE` GitHub secret. It has no automated test step. The [pickup walkthrough](#try-a-pickup-order) covers the main order flow for manual testing.
+
 <!-- readme-gen:end:deployment -->
 
 <!-- readme-gen:start:quick-start -->
@@ -260,7 +307,7 @@ dotnet user-secrets set "Stripe:WebhookSecret" "<webhook signing secret>"
 dotnet user-secrets set "App:BaseUrl" "https://localhost:7101"
 ```
 
-Choose a demo password with uppercase and lowercase letters, a number and a symbol before the first launch. Changing the setting later leaves existing accounts unchanged.
+Before the first launch, choose a demo password of at least six characters with uppercase and lowercase letters, a digit and a symbol. Changing the setting later leaves existing accounts unchanged.
 
 ### 3. Start the app
 
@@ -270,9 +317,11 @@ dotnet run --launch-profile https
 ```
 
 Open **https://localhost:7101**. On startup, the app [applies migrations and seeds data](depiR5gp/Program.cs#L258-L294). Check the logs for warnings if the catalog is empty or sign-in fails. The server can keep running after a database error.
+
 <!-- readme-gen:end:quick-start -->
 
 <!-- readme-gen:start:usage -->
+
 ### Try a pickup order
 
 Use separate browser profiles for the customer and chef. These [development accounts](depiR5gp/Data/Seeding/Seeders/DemoUsersSeeder.cs) share the password you set above.
@@ -283,22 +332,31 @@ Use separate browser profiles for the customer and chef. These [development acco
 4. **Check the balance** as `admin@seed.homechef.test`. Open the payout dashboard to see how the cash commission affects Layla’s balance.
 <!-- readme-gen:end:usage -->
 
+<!-- readme-gen:start:dev-reference -->
+<img src="https://capsule-render.vercel.app/api?type=rect&amp;color=0:572916,55:993F21,100:C35426&amp;height=2" alt="" width="100%" />
+
+## Developer reference
+<!-- readme-gen:end:dev-reference -->
+
+<table>
+<tr><td width="100%">
 <!-- readme-gen:start:configuration -->
 <details>
-<summary><strong>Development settings and integrations</strong></summary>
+<summary><img src="https://api.iconify.design/lucide/settings.svg?color=%23888888" width="16" height="16" alt="" /> <strong>Development settings and integrations</strong></summary>
 
 - **Live reload** works with `npm run dev` in a POSIX shell. On Windows, run `dotnet watch run --launch-profile https` and `npm run css:watch` in separate terminals.
 - **Stripe test events** go to `POST https://localhost:7101/stripe/webhook`. Forward `checkout.session.completed`, `checkout.session.expired` and `payment_intent.canceled`. Use the listener’s signing secret for `Stripe:WebhookSecret`.
 - **Menu recommendations** use Gemini when you set `AiAssistant:ApiKey`. Leave it unset for local menu search.
 - **Demo data** loads by default in Development. Set `Seeding:EnableDemoData` to `false` to skip demo seeding on future runs.
-- **File storage** uses [configurable paths](depiR5gp/Options/StorageOptions.cs) for uploads, chat attachments and data protection keys.
+- **File storage** uses [configurable paths](depiR5gp/Options/StorageOptions.cs) for uploads, chat attachments and Data Protection keys.
 
 </details>
 <!-- readme-gen:end:configuration -->
-
+</td></tr>
+<tr><td width="100%">
 <!-- readme-gen:start:tree -->
 <details>
-<summary><strong>Source map</strong></summary>
+<summary><img src="https://api.iconify.design/lucide/folder-tree.svg?color=%23888888" width="16" height="16" alt="" /> <strong>Source map</strong></summary>
 
 ```text
 depiR5gp/
@@ -316,32 +374,46 @@ depiR5gp/
 
 </details>
 <!-- readme-gen:end:tree -->
-
+</td></tr>
+<tr><td width="100%">
 <!-- readme-gen:start:health -->
-<details>
-<summary><strong>Project health and verification</strong></summary>
+<details open >
+<summary><img src="https://api.iconify.design/lucide/clipboard-check.svg?color=%23888888" width="16" height="16" alt="" /> <strong>Project health and verification</strong></summary>
 
 Each bar counts the listed checks that passed or are configured in the repository.
 
-| Checks | Result |
-| --- | --- |
-| Tailwind compilation, .NET build and publish | `████████████████████` 3/3 |
-| Push trigger, publish step and Azure deploy step | `████████████████████` 3/3 |
+| Checks                                                          | Result                     |
+| --------------------------------------------------------------- | -------------------------- |
+| Tailwind compilation, .NET build and publish                    | `████████████████████` 3/3 |
+| Push trigger, publish step and Azure deploy step                | `████████████████████` 3/3 |
 | C# [nullable reference types](depiR5gp/depiR5gp.csproj) enabled | `████████████████████` 1/1 |
-| Setup guide, platform policies and diagrams | `████████████████████` 3/3 |
-| Automated test project and test step in CI | `░░░░░░░░░░░░░░░░░░░░` 0/2 |
-| Coverage setup and reporting in CI | `░░░░░░░░░░░░░░░░░░░░` 0/2 |
+| Setup guide, platform policies and diagrams                     | `████████████████████` 3/3 |
+| Automated test project and test step in CI                      | `░░░░░░░░░░░░░░░░░░░░` 0/2 |
 
 To reproduce the build from `depiR5gp/`, run `npm ci`, `npm run css:build` and `dotnet publish -c Release`. Use the pickup walkthrough above to check the order flow manually.
 
 </details>
 <!-- readme-gen:end:health -->
+</td></tr>
+</table>
 
-<!-- readme-gen:start:contributing -->
-## Contributing
+<!-- readme-gen:start:acknowledgments -->
+<img src="https://capsule-render.vercel.app/api?type=rect&amp;color=0:572916,55:993F21,100:C35426&amp;height=2" alt="" width="100%" />
 
-Create a `feature/*` branch from the latest `main`, test the change locally and open a pull request into `main` for review. The team releases by fast-forwarding `deploy` from `main`. Do not commit directly to either branch.
-<!-- readme-gen:end:contributing -->
+## Team & acknowledgments
+
+SofraDayma was built by six of us as our graduation project for the Digital Egypt Pioneers Initiative (DEPI).
+
+- **Mahmoud Mohsen** ([@Mahmoud12344](https://github.com/Mahmoud12344)) · team lead, orders, payments, admin tools and Azure deployment
+- **Mariam Gamal** ([@MariamGamal11](https://github.com/MariamGamal11)) · authentication, the data layer, the Gemini menu assistant, the chef portal and much of the UI
+- **Shehab Ahmed** ([@shehab4567ahmed-glitch](https://github.com/shehab4567ahmed-glitch)) · chef onboarding, application review and chef profiles
+- **Mohamed Fathy** ([@MohamedFathy610](https://github.com/MohamedFathy610)) · real-time chat, support tickets, notifications, search and filters
+- **Mohamed Sayed** ([@Mohamedsayed101](https://github.com/Mohamedsayed101)) · cart, favorites, order tracking and the customer profile
+- **Hossam** ([@HossamIbrahim-55](https://github.com/HossamIbrahim-55)) · menu management
+
+Thanks to everyone on the team for the long sprints, the patient code reviews and the merge conflicts we sorted out together. I learned a lot from working with each of you.
+
+<!-- readme-gen:end:acknowledgments -->
 
 <!-- readme-gen:start:footer -->
 <div align="center">
